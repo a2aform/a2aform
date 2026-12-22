@@ -132,9 +132,9 @@ describe("Applicant FixtureClient & Domain Flows (G04 P0 Acceptance)", () => {
     expect(parsed.valid).toBe(true);
     // leaseStart is overwrite -> NOT pre-selected per design-system.md
     expect(parsed.candidates).toHaveLength(1);
-    expect(parsed.candidates[0].key).toBe("leaseStart");
-    expect(parsed.candidates[0].isOverwrite).toBe(true);
-    expect(parsed.candidates[0].selected).toBe(false);
+    expect(parsed.candidates[0]!.key).toBe("leaseStart");
+    expect(parsed.candidates[0]!.isOverwrite).toBe(true);
+    expect(parsed.candidates[0]!.selected).toBe(false);
 
     // Rejected items preserve original draft
     const reasons = new Map(parsed.rejected.map((r) => [r.key, r.reasonKey]));
@@ -144,7 +144,7 @@ describe("Applicant FixtureClient & Domain Flows (G04 P0 Acceptance)", () => {
     expect(reasons.get("bankAccountWebOnly")).toBe("paste.reasonWebOnly");
 
     // User manually selects leaseStart and applies -> remains DRAFT, 0 receipts
-    parsed.candidates[0].selected = true;
+    parsed.candidates[0]!.selected = true;
     const updated = await client.patchCase(
       draft.caseId,
       draft.version,
@@ -175,7 +175,7 @@ describe("Applicant FixtureClient & Domain Flows (G04 P0 Acceptance)", () => {
 
     const afterFail = await client.getCase("c_017", "zh-CN");
     expect(afterFail.attachments).toHaveLength(1);
-    expect(afterFail.attachments[0].key).toBe("leasePages");
+    expect(afterFail.attachments[0]!.key).toBe("leasePages");
 
     const afterRetry = await client.uploadAttachment(
       afterFail.caseId,
@@ -200,8 +200,8 @@ describe("Applicant FixtureClient & Domain Flows (G04 P0 Acceptance)", () => {
     expect(pc1.passed).toBe(false);
     expect(pc2.passed).toBe(false);
     expect(pc1.issues).toHaveLength(1);
-    expect(pc1.issues[0].code).toBe("MISSING_PROOF");
-    expect(pc1.issues[0].key).toBe("signedProof");
+    expect(pc1.issues[0]!.code).toBe("MISSING_PROOF");
+    expect(pc1.issues[0]!.key).toBe("signedProof");
     expect(after.status).toBe("DRAFT");
     expect(after.version).toBe(before.version);
     expect(after.attachments).toHaveLength(1);
@@ -297,7 +297,7 @@ describe("Applicant FixtureClient & Domain Flows (G04 P0 Acceptance)", () => {
     expect(sub2.caseId).toBe("c_017");
     expect(sub2.status).toBe("SUBMITTED");
     expect(sub2.receipts).toHaveLength(2);
-    expect(sub2.receipts[0].receiptId).not.toBe(sub2.receipts[1].receiptId);
+    expect(sub2.receipts[0]!.receiptId).not.toBe(sub2.receipts[1]!.receiptId);
     expect(sub2.fields.renterName).toBe("林夏");
     expect(sub2.attachments.find((a) => a.key === "leasePages")?.fileName).toBe(
       "lease-ZL-2846-pages1-2.pdf"
@@ -329,10 +329,10 @@ describe("Applicant FixtureClient & Domain Flows (G04 P0 Acceptance)", () => {
       extraWebOnlyField: true,
     });
     const grants = await client.listGrants();
-    expect(grants[0].allowedFields).not.toContain("bankAccountWebOnly");
-    expect(grants[0].excludedWebOnly).toContain("bankAccountWebOnly");
+    expect(grants[0]!.allowedFields).not.toContain("bankAccountWebOnly");
+    expect(grants[0]!.excludedWebOnly).toContain("bankAccountWebOnly");
 
-    const afterRevoke = await client.revokeGrant(grants[0].grantId);
-    expect(afterRevoke[0].revoked).toBe(true);
+    const afterRevoke = await client.revokeGrant(grants[0]!.grantId);
+    expect(afterRevoke[0]!.revoked).toBe(true);
   });
 });

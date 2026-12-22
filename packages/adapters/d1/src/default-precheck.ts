@@ -118,6 +118,7 @@ export function defaultPrecheckEvaluator(ctx: PrecheckContext): PrecheckIssue[] 
   for (const rule of manifest.rules ?? []) {
     if (rule.op === "dateOrder" && rule.keys.length === 2) {
       const [startKey, endKey] = rule.keys;
+      if (!startKey || !endKey) continue;
       const startVal = fields[startKey];
       const endVal = fields[endKey];
       if (isValidIsoDate(startVal) && isValidIsoDate(endVal) && startVal > endVal) {
@@ -146,6 +147,7 @@ export function defaultPrecheckEvaluator(ctx: PrecheckContext): PrecheckIssue[] 
       }
     } else if (rule.op === "matchingDocumentNumber" && rule.keys.length >= 2) {
       const [numberKey, ...attKeys] = rule.keys;
+      if (!numberKey) continue;
       const expectedNo = fields[numberKey];
       if (typeof expectedNo === "string" && expectedNo.trim() !== "") {
         for (const attKey of attKeys) {

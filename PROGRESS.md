@@ -1,23 +1,15 @@
-# A2A Form MVP Progress Log
+# A2A Form Progress Log
 
-Last updated: 2026-12-22 (UTC+8)
-
-## Current Phase
-**Phase 0 — Engineering Baseline** (G00 skeleton complete on `bot/g00`, ready for PR to `main`).
-
-## Baselines Verified
-- Public repo (`a2aform/a2aform`, baseline commit `8174903`): `python -B tools/verify.py` passed (4 dictionaries x 100 keys, internal links, 9 lanes / 56 acceptance cases, OpenAPI contract + 23-step replay, 18 reference flow tests, 12 D1 candidate schema tests).
-- Private repo (`a2aform/saas`, baseline commit `ce425ab`): `node --test tests/*.test.mjs` passed 9/9. `render-config` is currently blocked because `coreSha` is empty until a verified public core commit is published.
-
-## Completed in G00 (`bot/g00`)
-- Initialized pnpm workspace (Node 24, `pnpm@10.33.0`, `wrangler@4.176.0`, TypeScript 5.9.3, React 19.3.1, Vite 8.4.5, Vitest 5.1.2, ESLint 10.17.0).
-- Built `@a2aform/contracts` with OpenAPI v0.1 types, structured error envelope, BCP 47 four-locale i18n loader (`zh-CN`, `en`, `ja`, `es`), DI ports, and fixture-based fake `ApiClient`.
-- Built `apps/worker` (`fetch`, `queue`, `scheduled`) with pluggable sub-routers for G02/G03/G05/G06/G07, `/healthz`, `/readyz`, strict `/api/*` 404 handling, and `Link rel="alternate"` on `/f/:slug`.
-- Built `apps/web` entry, accessible shell, four-locale switcher, real HTTP `ApiClient`, and route mount points for G02/G04/G05.
-- Added GitHub Actions CI (`.github/workflows/ci.yml`) with read-only permissions and zero deploy secrets.
-- Verified `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (7/7), `pnpm build` (`dist/public/index.html` + `dist/worker/index.js`), and `pnpm verify`.
-- Confirmed `pnpm test:e2e`, `pnpm test:load`, and `pnpm smoke` fail loudly (`NOT_IMPLEMENTED`, exit code 1) until G08 delivers real suites.
-
-## Blockers / Open Risks
-- Product implementation for G01–G08 is in progress in parallel worktrees; all 56 product acceptance cases remain `NOT_RUN`.
-- Private `a2aform/saas` `render-config` awaits a verified `main` core commit SHA.
+## 2026-12-22 — Integration Round 1 (`integration/round1`)
+- Merged all 8 finished lanes (`bot/g01`.. `bot/g08`) cleanly onto `integration/round1` (from `bot/g00` `25a0a3f`) with **0 git merge conflicts**.
+- Normalized workspace packages (14 workspace projects in `pnpm-workspace.yaml`), installed `@playwright/test`, and wired `pnpm test`, `pnpm test:e2e`, `pnpm smoke`, `pnpm test:load`, and `pnpm verify`.
+- Replaced `node:crypto` in G06 runtime paths (`idempotency.ts`, `a2a/client.ts`, `a2a/server.ts`) with Web-standard `crypto.randomUUID()` and separated test-only `mock-service.ts` from runtime `agents/handlers.ts` so the Worker bundles cleanly with `esbuild --platform=neutral` (zero `node:*` imports).
+- Wired `apps/worker/src/wiring.ts` and `apps/worker/src/index.ts`:
+  - G01 `evaluatePrecheck` bridged into G03 `D1CaseRepository` (`createDomainPrecheckEvaluator`)
+  - G02 `PrincipalResolver` wired into G03 `AuthResolver`, G05 `StaffPrincipal`, and G06 `OAuthDelegationHook`
+  - G03 `createCasesRouter` mounted on `/api/v1/forms/*`, `/api/v1/cases/*`, `/api/v1/confirmations/*`, and JSON `/confirm/:confirmationId`
+  - G05 `createStaffRouter` mounted on `/api/v1/admin/*` and `/api/v1/staff/*`; 15 admin/staff operations added to `contracts/openapi.yaml` (25 paths, 29 operations)
+  - G06 `handleMcp`, `handleA2A`, `agentCard`, `protectedResourceMetadata`, `handleFormManifest` mounted ahead of static assets and backed by `D1CaseRepository`
+  - G07 `handleNotifyBatch`, `handleDeadLetterBatch`, and `runScheduledJobs` wired into `queue()` and `scheduled()`
+- Wired `apps/web/src/router.tsx` to mount G04's `ApplicantApp` on `/f/:slug`, `/confirm/:confirmationId`, and `/me/cases` backed by a real HTTP `ApplicantClient` (`apps/web/src/lib/http-applicant-client.ts`) sending `Accept-Language`, `Idempotency-Key`, and `X-CSRF-Token`.
+- Verified locally with `wrangler dev --local` serving both the Applicant SPA (`dist/public/`) and live Worker APIs (`/healthz`, `/f/relocation`, `/.well-known/agent-card.json`, `/api/v1/unknown` 404 JSON, `POST /mcp` `tools/list`).

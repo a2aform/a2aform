@@ -272,7 +272,7 @@ export class MockA2AFormService
       throw new AgentError(401, "INVALID_TOKEN", "Authorization header must be Bearer token.", requestId);
     }
 
-    const grant = this.grants.get(match[1].trim());
+    const grant = this.grants.get(match[1]!.trim());
     if (!grant || grant.revoked || grant.tenantId !== tenant.tenantId) {
       throw new AgentError(
         401,
@@ -792,7 +792,7 @@ export class MockA2AFormService
     allPartiesSigned?: boolean;
   } {
     const docMatch = fileName.match(/(ZL-\d+)/i);
-    const documentNumber = docMatch ? docMatch[1].toUpperCase() : undefined;
+    const documentNumber = docMatch?.[1] ? docMatch[1].toUpperCase() : undefined;
     const lower = fileName.toLowerCase();
     const evidenceType = lower.includes("electronic")
       ? "electronicCompletion"
@@ -883,8 +883,8 @@ export class MockA2AFormService
       // 2. Rules from manifest
       for (const rule of manifest.rules ?? []) {
         if (rule.op === "dateOrder") {
-          const start = stored.fields[rule.keys[0]];
-          const end = stored.fields[rule.keys[1]];
+          const start = stored.fields[rule.keys[0]!];
+          const end = stored.fields[rule.keys[1]!];
           if (typeof start === "string" && typeof end === "string" && start > end) {
             issues.push({
               key: rule.keys[1],
@@ -901,7 +901,7 @@ export class MockA2AFormService
             });
           }
         } else if (rule.op === "allowedEvidence") {
-          const att = stored.attachments.get(rule.keys[0]);
+          const att = stored.attachments.get(rule.keys[0]!);
           if (att && rule.accepts && att.evidenceType && !rule.accepts.includes(att.evidenceType as "signedPage" | "electronicCompletion")) {
             issues.push({
               key: rule.keys[0],
@@ -918,8 +918,8 @@ export class MockA2AFormService
             });
           }
         } else if (rule.op === "matchingDocumentNumber") {
-          const expectedNo = typeof stored.fields[rule.keys[0]] === "string" ? String(stored.fields[rule.keys[0]]).toUpperCase() : undefined;
-          const proofKey = rule.keys[rule.keys.length - 1];
+          const expectedNo = typeof stored.fields[rule.keys[0]!] === "string" ? String(stored.fields[rule.keys[0]!]).toUpperCase() : undefined;
+          const proofKey = rule.keys[rule.keys.length - 1]!;
           const proof = stored.attachments.get(proofKey);
           if (expectedNo && proof?.documentNumber && proof.documentNumber.toUpperCase() !== expectedNo) {
             issues.push({
@@ -937,7 +937,7 @@ export class MockA2AFormService
             });
           }
         } else if (rule.op === "allPartiesSigned") {
-          const att = stored.attachments.get(rule.keys[0]);
+          const att = stored.attachments.get(rule.keys[0]!);
           if (att && att.allPartiesSigned === false) {
             issues.push({
               key: rule.keys[0],

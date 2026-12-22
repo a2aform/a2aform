@@ -1,5 +1,7 @@
 import type { Locale } from "@a2aform/contracts";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ApplicantApp } from "./applicant/ApplicantApp.tsx";
+import { createHttpApplicantClient } from "./lib/http-applicant-client.ts";
 import { LOCALE_LABELS, useI18n } from "./lib/i18n.tsx";
 import { matchRoute, type WebRouteMounts } from "./lib/routes.ts";
 
@@ -31,6 +33,7 @@ function MountPlaceholder({
 export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
   const { locale, setLocale, t, locales } = useI18n();
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
+  const httpClient = useMemo(() => createHttpApplicantClient(), []);
 
   useEffect(() => {
     const onPopState = () => setPathname(window.location.pathname);
@@ -39,6 +42,37 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
   }, []);
 
   const route = matchRoute(pathname);
+
+  // Applicant routes (/f/:slug, /confirm/:confirmationId, /me/cases) render G04's full ApplicantApp
+  // backed by the real HTTP ApplicantClient talking to /api/v1/* (unless overridden via mounts).
+  if (route.kind === "form" && !mounts.FormPage) {
+    return (
+      <ApplicantApp
+        slug={route.slug}
+        client={httpClient}
+        initialLocale={locale}
+        initialRoute={{ name: "entry" }}
+      />
+    );
+  }
+  if (route.kind === "confirm" && !mounts.ConfirmationPage) {
+    return (
+      <ApplicantApp
+        client={httpClient}
+        initialLocale={locale}
+        initialRoute={{ name: "confirmation", confirmationId: route.confirmationId }}
+      />
+    );
+  }
+  if (route.kind === "myCases" && !mounts.MyCasesPage) {
+    return (
+      <ApplicantApp
+        client={httpClient}
+        initialLocale={locale}
+        initialRoute={{ name: "my-cases" }}
+      />
+    );
+  }
 
   let content: ReactNode;
   switch (route.kind) {
@@ -89,33 +123,15 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
       );
       break;
     case "form":
-      content = mounts.FormPage ? (
-        <mounts.FormPage slug={route.slug} />
-      ) : (
-        <MountPlaceholder
-          title={`/f/${route.slug}`}
-          lane="G04"
-          detail={t("entry.storage")}
-        />
-      );
+      content = mounts.FormPage ? <mounts.FormPage slug={route.slug} /> : null;
       break;
     case "confirm":
       content = mounts.ConfirmationPage ? (
         <mounts.ConfirmationPage confirmationId={route.confirmationId} />
-      ) : (
-        <MountPlaceholder
-          title={`/confirm/${route.confirmationId}`}
-          lane="G04"
-          detail={t("action.submit")}
-        />
-      );
+      ) : null;
       break;
     case "myCases":
-      content = mounts.MyCasesPage ? (
-        <mounts.MyCasesPage />
-      ) : (
-        <MountPlaceholder title={t("nav.myCases")} lane="G04" detail={t("entry.existing")} />
-      );
+      content = mounts.MyCasesPage ? <mounts.MyCasesPage /> : null;
       break;
     case "myGrants":
       content = mounts.GrantsPage ? (

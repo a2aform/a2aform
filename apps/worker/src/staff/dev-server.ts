@@ -1,6 +1,6 @@
 // A2A Form · G05 · 本地演示服务器（仅回环地址）。使用内存替身仓储与演示身份切换，全部为虚构数据。
 // 运行：node apps/worker/src/staff/dev-server.ts  然后访问 http://127.0.0.1:8787/staff/inbox?as=rev_a
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import { randomUUID } from "node:crypto";
 import { createStaffRouter } from "./router.ts";
 import { PublishingService } from "./publishing.ts";
@@ -56,7 +56,7 @@ const web = createStaffWeb({
   resolvePrincipal: async (req) => identity(req, new URL(req.url)),
 });
 
-async function toRequest(req: import("node:http").IncomingMessage): Promise<Request> {
+async function toRequest(req: IncomingMessage): Promise<Request> {
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);
   const body = Buffer.concat(chunks);

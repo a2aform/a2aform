@@ -144,7 +144,7 @@ export class ReviewService {
       if (idx < 0) fail(400, "INVALID_REQUEST");
       start = idx + 1;
     }
-    const page = rows.slice(start, start + limit).map(({ sortAt, ...r }) => r);
+    const page = rows.slice(start, start + limit).map(({ sortAt: _sortAt, ...r }) => r);
     const nextCursor = start + limit < rows.length ? page[page.length - 1]!.caseId : null;
     return { items: page, nextCursor };
   }

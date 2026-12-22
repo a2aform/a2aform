@@ -1,5 +1,6 @@
+import type {
+  D1CaseRepository} from "../../../../packages/adapters/d1/src/index.ts";
 import {
-  D1CaseRepository,
   RepositoryError,
   type TenantContext,
   type UploadMetadata,
@@ -36,7 +37,7 @@ export function negotiateLanguage(
   const parts = acceptLanguage
     .split(",")
     .map((p) => {
-      const [tag, ...params] = p.trim().split(";");
+      const [tag = '', ...params] = p.trim().split(";");
       const qParam = params.find((x) => x.trim().startsWith("q="));
       const q = qParam ? Number(qParam.trim().slice(2)) : 1;
       return { tag: tag.trim().toLowerCase(), q: Number.isFinite(q) ? q : 0 };
@@ -183,7 +184,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
         if (method !== "GET") {
           return errorResponse(405, "METHOD_NOT_ALLOWED", "Method not allowed.", requestId, reqLang);
         }
-        const form = await repo.getPublishedFormBySlug(ctx.tenantId, manifestMatch[1]);
+        const form = await repo.getPublishedFormBySlug(ctx.tenantId, manifestMatch[1]!);
         if (!form || !form.enabled) {
           return errorResponse(404, "NOT_FOUND", "Form not found.", requestId, reqLang);
         }
@@ -197,7 +198,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
 
       // 2. GET / POST /api/v1/forms/:slug/cases
       if (formCasesMatch) {
-        const slug = formCasesMatch[1];
+        const slug = formCasesMatch[1]!;
         if (method === "GET") {
           const cursor = url.searchParams.get("cursor") ?? undefined;
           const result = await repo.listMyCases(ctx, slug, { cursor });
@@ -218,7 +219,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
 
       // 3. GET / PATCH /api/v1/cases/:caseId
       if (caseMatch) {
-        const caseId = decodeURIComponent(caseMatch[1]);
+        const caseId = decodeURIComponent(caseMatch[1]!);
         if (method === "GET") {
           const view = await repo.getCase(ctx, caseId);
           return jsonResponse(view, 200, reqLang);
@@ -253,8 +254,8 @@ export function createCasesRouter(deps: CasesRouterDeps) {
 
       // 4. Case sub-routes
       if (caseSubMatch) {
-        const caseId = decodeURIComponent(caseSubMatch[1]);
-        const sub = caseSubMatch[2];
+        const caseId = decodeURIComponent(caseSubMatch[1]!);
+        const sub = caseSubMatch[2]!;
         if (method !== "POST") {
           return errorResponse(405, "METHOD_NOT_ALLOWED", "Method not allowed.", requestId, reqLang);
         }
@@ -365,7 +366,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
         }
         const updated = await repo.resolveEscalatedCorrection(
           ctx,
-          decodeURIComponent(corrResolveMatch[1]),
+          decodeURIComponent(corrResolveMatch[1]!),
           { version, resolutionNote: body.resolutionNote },
           idemKey,
         );
@@ -377,7 +378,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
         if (method !== "GET") {
           return errorResponse(405, "METHOD_NOT_ALLOWED", "Method not allowed.", requestId, reqLang);
         }
-        const preview = await repo.getConfirmationPreview(ctx, decodeURIComponent(confirmPageMatch[1]));
+        const preview = await repo.getConfirmationPreview(ctx, decodeURIComponent(confirmPageMatch[1]!));
         const accept = request.headers.get("Accept") ?? "";
         if (accept.includes("application/json")) {
           return jsonResponse(preview, 200, reqLang);
@@ -417,7 +418,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
         }
         const submitted = await repo.approveConfirmation(
           ctx,
-          decodeURIComponent(confirmApproveMatch[1]),
+          decodeURIComponent(confirmApproveMatch[1]!),
           { version, approved: true },
           idemKey,
         );
@@ -442,7 +443,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
         const ver = verParam ? Number(verParam) : undefined;
         const detail = await repo.getReviewerSubmission(
           ctx,
-          decodeURIComponent(reviewerCaseMatch[1]),
+          decodeURIComponent(reviewerCaseMatch[1]!),
           ver && Number.isInteger(ver) ? ver : undefined,
         );
         return jsonResponse(detail, 200, reqLang);

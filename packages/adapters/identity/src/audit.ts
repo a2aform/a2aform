@@ -15,10 +15,10 @@ const FORBIDDEN_LOG_KEY_RE =
   /^(cookie|set-cookie|__host-a2aform|sessionid|session_id|csrftoken|csrf_token|authorization|bearer|access_token|accesstoken|refresh_token|refreshtoken|id_token|idtoken|code|code_verifier|codeverifier|code_challenge|codechallenge|state|nonce|password|secret|token|attachmentcontent|filebytes|rawmaterial|objectkey|object_key|signedurl|signed_url|downloadurl|download_url|r2url|fields|identitycheck|webonly|emailbody|members|tenants|stack)$/i;
 
 const FORBIDDEN_VALUE_PATTERNS = [
-  /Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi,
+  /Bearer\s+[A-Za-z0-9._~+/-]+=*/gi,
   /__Host-a2aform=[^;\s]+/gi,
   /a2a_at_[A-Za-z0-9_-]+/g,
-  /https?:\/\/[^\/\s]+\.r2\.cloudflarestorage\.com\S*/gi,
+  /https?:\/\/[^/\s]+\.r2\.cloudflarestorage\.com\S*/gi,
 ];
 
 export function sanitizeLogString(value: string): string {

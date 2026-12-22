@@ -1,6 +1,7 @@
+import type {
+  PrincipalResolver} from "../../../../packages/adapters/identity/src/index.ts";
 import {
   IdentityError,
-  PrincipalResolver,
   negotiateLocale,
   type Action,
   type Locale,

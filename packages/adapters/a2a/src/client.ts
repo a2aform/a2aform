@@ -1,5 +1,4 @@
 // Independent A2A v1.0.1 JSON-RPC HTTP client for end-to-end verification.
-import { randomUUID } from "node:crypto";
 import type { A2AFormPayload, A2ATask, AgentCard } from "./types.ts";
 
 export interface A2AClientOptions {
@@ -71,7 +70,7 @@ export class A2AClient {
       "message/send",
       {
         message: {
-          messageId: `msg_${randomUUID().slice(0, 8)}`,
+          messageId: `msg_${crypto.randomUUID().slice(0, 8)}`,
           role: "user",
           ...(params.contextId ? { contextId: params.contextId } : {}),
           ...(params.taskId ? { taskId: params.taskId } : {}),

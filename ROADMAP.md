@@ -1,28 +1,27 @@
 # A2A Form MVP Roadmap
 
-Reference plan: [docs/delivery/plan.md](docs/delivery/plan.md) and [plan/lanes.json](plan/lanes.json).
+## Phase 0 — Engineering Skeleton & Contracts (Complete)
+- Monorepo workspace (`pnpm`, TypeScript 5.9, ESLint 10, Vitest 5, Vite 8, esbuild, Wrangler 4)
+- Shared `@a2aform/contracts` types, error envelopes, 4-locale dictionary loader, DI ports, fixture fake client
+- GitHub Actions CI (`.github/workflows/ci.yml`) & `pnpm verify` gate
 
-## Phase 0 — Engineering Baseline (In Progress)
-- [x] Verify public repo baseline (`8174903`) and private SaaS repo baseline (`ce425ab`)
-- [x] Create isolated git worktrees for lanes G00–G08
-- [x] G00: Initialize pnpm workspace (Node 24, pnpm 10.33.0, Wrangler 4.176.0), `@a2aform/contracts`, Worker/Web entrypoints & routers, four-locale loader, fixture fake client, CI workflow
-- [ ] Merge G00 PR to `main` and rebase/sync G01–G08
+## Phase 1 — Parallel Lane Implementation & Round 1 Integration (Complete on `integration/round1`)
+- **G01** (`bot/g01` `77c8930`): Pure TypeScript domain engine, state machine, rule evaluator, 18 reference tests + 23-step trace replay
+- **G02** (`bot/g02` `2257c7d`): Verified host-to-tenant mapping, OIDC + PKCE, isolated sessions + CSRF, OAuth grants & revocation, RBAC, web-only field filter, audit sanitization
+- **G03** (`bot/g03` `ae321fd`): Formal D1 migrations (`0001`, `0002`), `D1CaseRepository`, `SqliteD1Database` harness, applicant & reviewer REST router
+- **G04** (`bot/g04` `9e23975`): 4-locale UI dictionaries (191 keys each), shared UI design system, Applicant SPA (`ApplicantApp`)
+- **G05** (`bot/g05` `b6c5a10`): Form templates, publish self-checks, preview, QR SVG, staff review inbox/snapshots/corrections/specialist takeover
+- **G06** (`bot/g06` `a7b2f87`): MCP Streamable HTTP server (8 delegated tools, no approve shortcut), A2A v1.0.1 server & Agent Card, client integration guides
+- **G07** (`bot/g07` `a92ed68`): Private R2/object store, magic-byte & size validation, deterministic PDF text extraction, 4-locale email templates, outbox consumer/DLQ/reconciliation/Cron
+- **G08** (`bot/g08` `4cd01e6`): 56-case acceptance ledger, contract tests, Playwright E2E suite, smoke & AF-056 load harnesses
+- **G00 Round 1 Integration**: All 8 lanes merged cleanly onto `integration/round1`; Worker entry wires G01+G02+G03+G05+G06+G07; Web SPA mounts `ApplicantApp` with real HTTP `ApplicantClient`; G05 routes added to `contracts/openapi.yaml` (25 paths, 29 operations); verified locally via `wrangler dev --local`
 
-## Phase 1 — Minimal End-to-End Business Loop
-- [ ] G01: Migrate reference flow rules, precheck, state machine, and receipt rules to `packages/domain/`
-- [ ] G02: OIDC login, session + CSRF, OAuth + PKCE, multi-tenant isolation, RBAC, grant revocation
-- [ ] G03: Formal D1 migrations (`migrations/d1/`), atomic case API, snapshots, receipts, corrections
-- [ ] G04: Responsive applicant UI, design system components, attachment upload, precheck feedback, confirmation page, correction flow, four-locale switcher
-- [ ] G07: Private R2 upload validation, extraction adapter, Queues + DLQ + Cron notifications
+## Phase 2 — Persistence Completion & Live Local E2E (Next)
+- D1 migration `0003` for remaining schema gaps (G07 outbox delivery journal/state columns, G02 OIDC/OAuth/domain-verification tables, G06 `a2a_tasks` persistence)
+- Replace in-memory stores in Worker wiring (G02 `InMemoryIdentityStore`, G05 `MemoryStaffStore`, G07 `MemoryOutboxStore`/`MemoryUploadMetadata`) with D1-backed implementations
+- Wire G02 local test auth hook (`E2E_AUTH_DIR`) and run full Playwright E2E suite against local `wrangler dev` with seeded D1
 
-## Phase 2 — Enterprise Admin, Review & Multilingual Polish
-- [ ] G05: Enterprise form builder, preview/publish/pause, QR/link sharing, reviewer inbox, assignment, correction requests, specialist escalation, acceptance
-
-## Phase 3 — AI Protocol Integration (MCP & A2A)
-- [ ] G06: Machine-readable manifest, 8 MCP tools (no agent final approval), A2A Agent Card & task lifecycle, WorkBuddy/ChatGPT client guides, real client verification
-
-## Phase 4 — Cloudflare Deployment (Staging -> Production)
-- [ ] S01 (private `a2aform/saas`): Provision/verify isolated staging D1, R2, Queues/DLQ, Cron, OIDC/email secrets, deploy verified core SHA, run `pnpm smoke` and full acceptance, promote identical artifact to production
-
-## Phase 5 — Acceptance & Defect Closure
-- [ ] G08: Implement `pnpm test:e2e`, `pnpm test:load`, `pnpm smoke`, execute all 56 cases in [qa/acceptance.csv](qa/acceptance.csv) (54 P0 must PASS before MVP sign-off)
+## Phase 3 — Cloudflare Staging & Production Rollout
+- Provision isolated staging D1, R2, Queues + DLQ, Cron, OIDC, and Mail secrets via private `a2aform/saas`
+- Execute live `pnpm smoke`, full 56-case acceptance run (54 P0 + 2 P1), and AF-056 20-VU 15-minute load test
+- Promote verified artifact SHA to production

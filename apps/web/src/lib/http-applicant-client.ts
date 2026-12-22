@@ -1,0 +1,342 @@
+import type { SupportedLocale } from "../i18n";
+import {
+  ApplicantApiError,
+  type AgentGrant,
+  type ApplicantClient,
+  type ApplicantSession,
+  type Case,
+  type CaseSummary,
+  type Confirmation,
+  type FieldsMap,
+  type Manifest,
+  type ManifestResponse,
+  type ManualReviewReason,
+  type Precheck,
+  type UploadFileInput,
+} from "../applicant/types";
+
+export interface HttpApplicantClientOptions {
+  baseUrl?: string;
+  fetchImpl?: typeof fetch;
+  getCsrfToken?: () => string | null;
+}
+
+function readCsrfCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = /(?:^|;\s*)(?:__Host-a2aform-csrf|a2aform_csrf)=([^;]+)/.exec(document.cookie);
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
+}
+
+function randomIdemKey(prefix: string): string {
+  const rand =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID().replaceAll("-", "")
+      : `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+  return `${prefix}_${rand}`.slice(0, 128);
+}
+
+/**
+ * Real HTTP implementation of G04's ApplicantClient talking to the Worker's /api/v1/* endpoints.
+ * Sends Accept-Language, Idempotency-Key (on writes), X-CSRF-Token (when present), and credentials: "include".
+ */
+export function createHttpApplicantClient(
+  opts: HttpApplicantClientOptions = {},
+): ApplicantClient {
+  const base = (opts.baseUrl ?? "").replace(/\/+$/, "");
+  const fetchFn = opts.fetchImpl ?? ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args));
+  let cachedCsrf: string | null = null;
+
+  const resolveCsrf = (): string | null => opts.getCsrfToken?.() ?? cachedCsrf ?? readCsrfCookie();
+
+  async function requestJson<T>(
+    method: string,
+    path: string,
+    options: {
+      locale?: string;
+      idempotencyKey?: string;
+      body?: unknown;
+      headers?: Record<string, string>;
+    } = {},
+  ): Promise<{ data: T; response: Response }> {
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      ...(options.headers ?? {}),
+    };
+    if (options.locale) headers["Accept-Language"] = options.locale;
+    if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+    const isWrite = method !== "GET" && method !== "HEAD";
+    if (isWrite) {
+      const csrf = resolveCsrf();
+      if (csrf) headers["X-CSRF-Token"] = csrf;
+    }
+    let bodyInit: BodyInit | undefined;
+    if (options.body instanceof FormData) {
+      bodyInit = options.body;
+    } else if (options.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      bodyInit = JSON.stringify(options.body);
+    }
+
+    const response = await fetchFn(`${base}${path}`, {
+      method,
+      headers,
+      body: bodyInit,
+      credentials: "include",
+    });
+
+    const text = await response.text();
+    let parsed: unknown = null;
+    if (text) {
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = { message: text };
+      }
+    }
+
+    if (!response.ok) {
+      const errObj = (parsed && typeof parsed === "object" ? parsed : {}) as Record<string, unknown>;
+      throw new ApplicantApiError({
+        status: response.status,
+        code: typeof errObj.code === "string" ? errObj.code : "HTTP_ERROR",
+        message: typeof errObj.message === "string" ? errObj.message : `Request failed (${response.status})`,
+        requestId: typeof errObj.requestId === "string" ? errObj.requestId : "req_http",
+        key: typeof errObj.key === "string" ? errObj.key : undefined,
+      });
+    }
+
+    return { data: parsed as T, response };
+  }
+
+  return {
+    isFixture: false,
+
+    async getManifest(slug: string, locale: string, lockedVersion?: number): Promise<ManifestResponse> {
+      const qs = lockedVersion ? `?formVersion=${encodeURIComponent(String(lockedVersion))}` : "";
+      const { data, response } = await requestJson<Manifest>(
+        "GET",
+        `/api/v1/forms/${encodeURIComponent(slug)}/manifest${qs}`,
+        { locale },
+      );
+      return {
+        manifest: data,
+        contentLanguage: (response.headers.get("content-language") ?? locale) as SupportedLocale,
+      };
+    },
+
+    async getSession(): Promise<ApplicantSession> {
+      try {
+        const { data } = await requestJson<{
+          authenticated?: boolean;
+          signedIn?: boolean;
+          principalId?: string;
+          displayName?: string;
+          organization?: string;
+          email?: string;
+          csrfToken?: string;
+        }>("GET", "/auth/session");
+        if (data.csrfToken) cachedCsrf = data.csrfToken;
+        const signedIn = Boolean(data.authenticated ?? data.signedIn);
+        return {
+          signedIn,
+          userId: data.principalId,
+          displayName: data.displayName,
+          organization: data.organization,
+          email: data.email,
+        };
+      } catch {
+        return { signedIn: false };
+      }
+    },
+
+    async signIn(): Promise<ApplicantSession> {
+      if (typeof window !== "undefined") {
+        const returnTo = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.assign(`${base}/auth/login?returnTo=${returnTo}`);
+      }
+      return { signedIn: false };
+    },
+
+    async signOut(): Promise<ApplicantSession> {
+      try {
+        await requestJson("POST", "/auth/logout", {
+          idempotencyKey: randomIdemKey("logout"),
+        });
+      } catch {
+        // Ignore if already signed out
+      }
+      cachedCsrf = null;
+      return { signedIn: false };
+    },
+
+    async listMyCases(slug: string, locale: string): Promise<CaseSummary[]> {
+      const { data } = await requestJson<{ items: CaseSummary[] }>(
+        "GET",
+        `/api/v1/forms/${encodeURIComponent(slug)}/cases`,
+        { locale },
+      );
+      return data.items ?? [];
+    },
+
+    async getCase(caseId: string, locale: string): Promise<Case> {
+      const { data } = await requestJson<Case>(
+        "GET",
+        `/api/v1/cases/${encodeURIComponent(caseId)}`,
+        { locale },
+      );
+      return data;
+    },
+
+    async createCase(
+      slug: string,
+      formVersion: number,
+      idempotencyKey: string,
+      locale: string,
+    ): Promise<Case> {
+      const { data } = await requestJson<Case>(
+        "POST",
+        `/api/v1/forms/${encodeURIComponent(slug)}/cases`,
+        { locale, idempotencyKey, body: { formVersion } },
+      );
+      return data;
+    },
+
+    async patchCase(
+      caseId: string,
+      version: number,
+      patch: { fields?: FieldsMap; manualReviewReason?: ManualReviewReason },
+      locale: string,
+    ): Promise<Case> {
+      const { data } = await requestJson<Case>(
+        "PATCH",
+        `/api/v1/cases/${encodeURIComponent(caseId)}`,
+        {
+          locale,
+          idempotencyKey: randomIdemKey("patch"),
+          body: { version, ...patch },
+        },
+      );
+      return data;
+    },
+
+    async uploadAttachment(
+      caseId: string,
+      version: number,
+      key: string,
+      file: UploadFileInput,
+      idempotencyKey: string,
+      locale: string,
+    ): Promise<Case> {
+      const form = new FormData();
+      form.append("version", String(version));
+      form.append("key", key);
+      const blob = new Blob([file.previewText ?? ""], {
+        type: file.type || "application/octet-stream",
+      });
+      form.append("file", blob, file.name);
+      const { data } = await requestJson<Case>(
+        "POST",
+        `/api/v1/cases/${encodeURIComponent(caseId)}/attachments`,
+        { locale, idempotencyKey, body: form },
+      );
+      return data;
+    },
+
+    async precheckCase(caseId: string, locale: string): Promise<Precheck> {
+      const { data } = await requestJson<Precheck>(
+        "POST",
+        `/api/v1/cases/${encodeURIComponent(caseId)}/prechecks`,
+        { locale, idempotencyKey: randomIdemKey("precheck"), body: {} },
+      );
+      return data;
+    },
+
+    async requestConfirmation(
+      caseId: string,
+      version: number,
+      precheckId: string,
+      idempotencyKey: string,
+      locale: string,
+    ): Promise<Confirmation> {
+      const { data } = await requestJson<Confirmation>(
+        "POST",
+        `/api/v1/cases/${encodeURIComponent(caseId)}/confirmations`,
+        { locale, idempotencyKey, body: { version, precheckId } },
+      );
+      return data;
+    },
+
+    async getConfirmation(
+      confirmationId: string,
+      locale: string,
+    ): Promise<{ confirmation: Confirmation; caseData: Case; manifest: Manifest }> {
+      const { data } = await requestJson<{
+        confirmationId: string;
+        caseId: string;
+        version?: number;
+        expiresAt: string;
+        slug?: string;
+      }>("GET", `/confirm/${encodeURIComponent(confirmationId)}`, { locale });
+      const caseData = await this.getCase(data.caseId, locale);
+      const slug = data.slug ?? caseData.manifest?.slug ?? "relocation";
+      const manifestRes = await this.getManifest(slug, locale, caseData.formVersion);
+      return {
+        confirmation: {
+          confirmationId: data.confirmationId,
+          caseId: data.caseId,
+          version: data.version ?? caseData.version,
+          status: "AWAITING_CONFIRMATION",
+          confirmationUrl: `/confirm/${data.confirmationId}`,
+          expiresAt: data.expiresAt,
+        },
+        caseData,
+        manifest: manifestRes.manifest,
+      };
+    },
+
+    async approveConfirmation(
+      confirmationId: string,
+      version: number,
+      idempotencyKey: string,
+      locale: string,
+    ): Promise<Case> {
+      const { data } = await requestJson<Case>(
+        "POST",
+        `/api/v1/confirmations/${encodeURIComponent(confirmationId)}/approve`,
+        { locale, idempotencyKey, body: { version, approved: true } },
+      );
+      return data;
+    },
+
+    async withdrawCase(
+      caseId: string,
+      version: number,
+      idempotencyKey: string,
+      locale: string,
+    ): Promise<Case> {
+      const { data } = await requestJson<Case>(
+        "POST",
+        `/api/v1/cases/${encodeURIComponent(caseId)}/withdraw`,
+        { locale, idempotencyKey, body: { version } },
+      );
+      return data;
+    },
+
+    async listGrants(): Promise<AgentGrant[]> {
+      try {
+        const { data } = await requestJson<{ items?: AgentGrant[] }>("GET", "/api/v1/me/grants");
+        return data.items ?? [];
+      } catch {
+        return [];
+      }
+    },
+
+    async revokeGrant(grantId: string): Promise<AgentGrant[]> {
+      await requestJson("POST", `/api/v1/me/grants/${encodeURIComponent(grantId)}/revoke`, {
+        idempotencyKey: randomIdemKey("revoke"),
+        body: {},
+      });
+      return this.listGrants();
+    },
+  };
+}

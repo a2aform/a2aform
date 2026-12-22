@@ -1,11 +1,9 @@
 // Adapter-side idempotency key manager (24-hour window, reuse on identical retry, new key on changed payload).
-import { createHash, randomUUID } from "node:crypto";
-
 const TTL_MS = 24 * 60 * 60 * 1000;
 
 interface IdempotencyEntry {
   key: string;
-  payloadHash: string;
+  payloadFingerprint: string;
   createdAtMs: number;
 }
 
@@ -40,18 +38,18 @@ export class AdapterIdempotencyStore {
    * Changed payload or expired entry generates a new key.
    */
   resolveKey(intentScope: string, payload: unknown): { key: string; reused: boolean } {
-    const hash = createHash("sha256").update(stableStringify(payload)).digest("hex");
+    const fingerprint = stableStringify(payload);
     const nowMs = this.now();
     const existing = this.entries.get(intentScope);
 
-    if (existing && nowMs - existing.createdAtMs < TTL_MS && existing.payloadHash === hash) {
+    if (existing && nowMs - existing.createdAtMs < TTL_MS && existing.payloadFingerprint === fingerprint) {
       return { key: existing.key, reused: true };
     }
 
-    const key = `idem_${randomUUID().replaceAll("-", "")}`;
+    const key = `idem_${crypto.randomUUID().replaceAll("-", "")}`;
     this.entries.set(intentScope, {
       key,
-      payloadHash: hash,
+      payloadFingerprint: fingerprint,
       createdAtMs: nowMs,
     });
     return { key, reused: false };

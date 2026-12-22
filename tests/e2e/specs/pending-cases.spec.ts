@@ -83,7 +83,7 @@ const map = parseCsv(readFileSync(path.join(REPO_ROOT, "qa/results/acceptance-ma
 test.describe("尚未自动化的 AF 用例（显式 NOT_RUN）", () => {
   for (const [id, reason] of Object.entries(PENDING)) {
     const row = map.find((r) => r.case === id);
-    test(`${id} ${row?.priority ?? ""} ${row?.scenario ?? ""} pending`, async ({}, testInfo) => {
+    test(`${id} ${row?.priority ?? ""} ${row?.scenario ?? ""} pending`, async ({ browserName: _browserName }, testInfo) => {
       if (!row) throw new Error(`${id} missing from qa/results/acceptance-map.csv`);
       notRun(testInfo, `${id} has no executable acceptance test yet: ${reason}`);
     });

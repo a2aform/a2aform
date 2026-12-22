@@ -2,7 +2,6 @@
 // Enforces: no credentials in messages, immutable terminal tasks (AF-039),
 // TASK_STATE_INPUT_REQUIRED -> TASK_STATE_AUTH_REQUIRED -> TASK_STATE_COMPLETED (only after browser receipt),
 // and cancellation limited to agent task execution (never withdraws case or deletes receipts).
-import { randomUUID } from "node:crypto";
 import {
   AgentError,
   negotiateLocale,
@@ -362,8 +361,8 @@ export class A2AFormProtocolServer {
       }
     }
 
-    const contextId = message.contextId ?? storedTask?.task.contextId ?? `ctx_${randomUUID().slice(0, 12)}`;
-    const taskId = storedTask?.task.id ?? `task_${randomUUID().slice(0, 12)}`;
+    const contextId = message.contextId ?? storedTask?.task.contextId ?? `ctx_${crypto.randomUUID().slice(0, 12)}`;
+    const taskId = storedTask?.task.id ?? `task_${crypto.randomUUID().slice(0, 12)}`;
     const nowIso = this.now().toISOString();
 
     // Read-only status actions -> TASK_STATE_COMPLETED (with readOnly: true, submitted: false)
@@ -376,7 +375,7 @@ export class A2AFormProtocolServer {
           state: "TASK_STATE_COMPLETED",
           timestamp: nowIso,
           message: {
-            messageId: `msg_${randomUUID().slice(0, 8)}`,
+            messageId: `msg_${crypto.randomUUID().slice(0, 8)}`,
             role: "agent",
             contextId,
             taskId,
@@ -464,7 +463,7 @@ export class A2AFormProtocolServer {
   ): Promise<A2ATask> {
     const nowIso = this.now().toISOString();
     let caseId = payload.caseId ?? existingTask?.caseId;
-    let formUrl = resolvedFormUrl ?? existingTask?.formUrl;
+    const formUrl = resolvedFormUrl ?? existingTask?.formUrl;
     let currentCase = caseId ? (await this.deps.cases.getCase(ctx, caseId, locale)).record : undefined;
     const receiptCountAtStart = existingTask?.receiptCountAtStart ?? (currentCase?.receipts.length ?? 0);
 
@@ -568,7 +567,7 @@ export class A2AFormProtocolServer {
           state: "TASK_STATE_AUTH_REQUIRED",
           timestamp: nowIso,
           message: {
-            messageId: `msg_${randomUUID().slice(0, 8)}`,
+            messageId: `msg_${crypto.randomUUID().slice(0, 8)}`,
             role: "agent",
             contextId,
             taskId,
@@ -620,7 +619,7 @@ export class A2AFormProtocolServer {
         state: "TASK_STATE_INPUT_REQUIRED",
         timestamp: nowIso,
         message: {
-          messageId: `msg_${randomUUID().slice(0, 8)}`,
+          messageId: `msg_${crypto.randomUUID().slice(0, 8)}`,
           role: "agent",
           contextId,
           taskId,
@@ -690,7 +689,7 @@ export class A2AFormProtocolServer {
             state: "TASK_STATE_COMPLETED",
             timestamp: this.now().toISOString(),
             message: {
-              messageId: `msg_${randomUUID().slice(0, 8)}`,
+              messageId: `msg_${crypto.randomUUID().slice(0, 8)}`,
               role: "agent",
               contextId: stored.task.contextId,
               taskId: stored.task.id,
@@ -701,8 +700,8 @@ export class A2AFormProtocolServer {
                     profile: "a2a-form/0.1",
                     caseId: record.caseId,
                     status: record.status,
-                    receiptId: latestReceipt.receiptId,
-                    submittedAt: latestReceipt.submittedAt,
+                    receiptId: latestReceipt!.receiptId,
+                    submittedAt: latestReceipt!.submittedAt,
                   },
                 },
               ],

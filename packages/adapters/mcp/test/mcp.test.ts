@@ -18,7 +18,7 @@ import { McpStreamableHttpClient } from "../src/client.ts";
 
 const ORIGIN = "https://forms.example.org";
 const FORM_URL = `${ORIGIN}/f/relocation`;
-const PRIVATE_FORM_URL = `${ORIGIN}/f/relocation-private`;
+const _PRIVATE_FORM_URL = `${ORIGIN}/f/relocation-private`;
 const FORM_B_URL = `${ORIGIN}/f/travel-grant`;
 const WEBONLY_FORM_URL = `${ORIGIN}/f/relocation-webonly`;
 

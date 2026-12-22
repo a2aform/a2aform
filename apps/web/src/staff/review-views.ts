@@ -53,7 +53,7 @@ export interface DetailOptions {
 
 export function renderCaseDetail(t: Translator, d: Detail, o: DetailOptions): string {
   const L = o.locale;
-  const hidden = (action: string) =>
+  const hidden = (_action: string) =>
     '<input type="hidden" name="csrf" value="' + esc(o.csrf) + '"><input type="hidden" name="version" value="' + d.version + '"><input type="hidden" name="lang" value="' + L + '"><input type="hidden" name="idem" value="' + esc(o.idem()) + '"><input type="hidden" name="receiptId" value="' + esc(d.snapshot.receiptId) + '">';
   const base = "/staff/cases/" + encodeURIComponent(d.caseId);
   const s = d.snapshot;

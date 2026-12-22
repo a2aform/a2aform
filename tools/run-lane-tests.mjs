@@ -1,0 +1,56 @@
+import { spawnSync } from "node:child_process";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+const suites = [
+  ["G01 domain", [
+    "packages/domain/src/__tests__/flow.test.ts",
+    "packages/domain/src/__tests__/replay.test.ts",
+    "packages/domain/src/__tests__/acceptance.test.ts",
+  ]],
+  ["G02 identity", [
+    "packages/adapters/identity/test/identity.test.ts",
+    "packages/adapters/identity/test/security-edges.test.ts",
+    "apps/worker/src/identity/routes.test.ts",
+    "apps/web/src/identity/identity.test.ts",
+  ]],
+  ["G03 d1 & cases", [
+    "packages/adapters/d1/test/case-repository.test.ts",
+    "apps/worker/src/cases/router.test.ts",
+  ]],
+  ["G05 forms & staff", [
+    "packages/forms/src/forms.test.ts",
+    "apps/worker/src/staff/review.test.ts",
+    "apps/web/src/staff/staff-web.test.ts",
+  ]],
+  ["G06 mcp & a2a", [
+    "packages/adapters/mcp/test/mcp.test.ts",
+    "packages/adapters/a2a/test/a2a.test.ts",
+    "apps/worker/src/agents/agents.test.ts",
+  ]],
+  ["G07 files, extract, notify & jobs", [
+    "packages/adapters/files/files.test.ts",
+    "packages/adapters/files/sharing.test.ts",
+    "packages/adapters/extract/extract.test.ts",
+    "apps/worker/src/jobs/jobs.test.ts",
+  ]],
+  ["G00 integration wiring", [
+    "apps/worker/src/wiring.test.ts",
+  ]],
+];
+
+for (const [label, files] of suites) {
+  console.log(`\n==> Running lane suite: ${label}`);
+  const res = spawnSync(process.execPath, ["--test", ...files], {
+    cwd: root,
+    stdio: "inherit",
+  });
+  if (res.status !== 0) {
+    console.error(`FAIL: lane suite ${label} exited with code ${res.status ?? 1}`);
+    process.exit(res.status ?? 1);
+  }
+}
+
+console.log("\nAll lane Node test suites passed.");

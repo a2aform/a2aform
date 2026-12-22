@@ -53,7 +53,7 @@ for path, actions in spec["paths"].items():
         check_media(expand(op.get("requestBody",{})).get("content",{}))
         for response in op["responses"].values():
             check_media(expand(response).get("content",{}))
-assert len(operations)==14
+assert len(operations)==29
 print(f"OpenAPI 与内嵌样例通过，{len(spec['paths'])} 条路径，{len(operations)} 个操作。")
 def active_fields(fields, values):
     index = {f['key']: f for f in fields}

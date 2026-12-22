@@ -8,7 +8,6 @@ import {
   type CaseSummaryView,
   type CaseView,
   type ConfirmationView,
-  type CorrectionView,
   type FieldsMap,
   type FormManifest,
   type ManualReviewReason,
@@ -944,7 +943,7 @@ export class D1CaseRepository {
     );
 
     const results = await this.#db.batch(stmts);
-    if (results[0].meta.changes !== 1) {
+    if (results[0]?.meta.changes !== 1) {
       throw new RepositoryError("VERSION_CONFLICT", 409, "Concurrent modification detected.");
     }
 
@@ -1188,7 +1187,7 @@ export class D1CaseRepository {
     );
 
     const results = await this.#db.batch(stmts);
-    if (results[2].meta.changes !== 1) {
+    if (results[2]?.meta.changes !== 1) {
       throw new RepositoryError("VERSION_CONFLICT", 409, "Concurrent modification detected.");
     }
 
@@ -1446,7 +1445,7 @@ export class D1CaseRepository {
       ),
     ]);
 
-    if (results[0].meta.changes !== 1) {
+    if (results[0]?.meta.changes !== 1) {
       throw new RepositoryError("VERSION_CONFLICT", 409, "Concurrent modification detected.");
     }
 
@@ -1904,7 +1903,7 @@ export class D1CaseRepository {
 
     try {
       const results = await this.#db.batch(stmts);
-      if (results[0].meta.changes !== 1 || results[1].meta.changes !== 1) {
+      if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
         throw new RepositoryError(
           "CONFIRMATION_INVALIDATED",
           409,
@@ -2018,7 +2017,7 @@ export class D1CaseRepository {
     ];
 
     const results = await this.#db.batch(stmts);
-    if (results[2].meta.changes !== 1) {
+    if (results[2]?.meta.changes !== 1) {
       throw new RepositoryError("VERSION_CONFLICT", 409, "Concurrent modification detected.");
     }
 
@@ -2261,7 +2260,7 @@ export class D1CaseRepository {
       }),
     ]);
 
-    if (res[0].meta.changes !== 1) {
+    if (res[0]?.meta.changes !== 1) {
       throw new RepositoryError("NOT_FOUND", 404, "Assignment not found.");
     }
   }
@@ -2484,7 +2483,7 @@ export class D1CaseRepository {
       ),
     ]);
 
-    if (results[0].meta.changes !== 1) {
+    if (results[0]?.meta.changes !== 1) {
       throw new RepositoryError("VERSION_CONFLICT", 409, "Concurrent modification detected.");
     }
 
@@ -2579,7 +2578,7 @@ export class D1CaseRepository {
       ),
     ]);
 
-    if (results[0].meta.changes !== 1 || results[1].meta.changes !== 1) {
+    if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
       throw new RepositoryError("VERSION_CONFLICT", 409, "Concurrent modification detected.");
     }
 
@@ -2674,7 +2673,7 @@ export class D1CaseRepository {
       ),
     ]);
 
-    if (results[0].meta.changes !== 1) {
+    if (results[0]?.meta.changes !== 1) {
       throw new RepositoryError("VERSION_CONFLICT", 409, "Concurrent modification detected.");
     }
 
@@ -2732,7 +2731,7 @@ export class D1CaseRepository {
             item.awaiting_version,
           ),
       ]);
-      if (res[0].meta.changes === 1) expiredCount += 1;
+      if (res[0]?.meta.changes === 1) expiredCount += 1;
     }
     return expiredCount;
   }

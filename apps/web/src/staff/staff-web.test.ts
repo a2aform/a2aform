@@ -43,14 +43,14 @@ test("web: anonymous is refused; assigned reviewer sees inbox, others see nothin
 test("web: detail renders four languages with html lang and escaped free text", async () => {
   const a = await webApp(principal("rev_a"));
   const c = submittedCase();
-  c.corrections.push({ correctionId: "cr_x", sourceVersion: 7, keys: ["signedProof"], reason: "<script>alert(1)<\/script>", reviewerId: "rev_a", state: "CLOSED", createdAt: "x", round: 1 });
+  c.corrections.push({ correctionId: "cr_x", sourceVersion: 7, keys: ["signedProof"], reason: "<script>alert(1)</script>", reviewerId: "rev_a", state: "CLOSED", createdAt: "x", round: 1 });
   a.store.seedCase(c);
   for (const [l, marker] of [["zh-CN", "要求补件"], ["en", "Request more information"], ["ja", "追加資料を依頼"], ["es", "Solicitar información adicional"]] as const) {
     const res = await a.get("/staff/cases/c_017/submissions/receipt_017_01?lang=" + l);
     const html = await res!.text();
     assert.match(html, new RegExp('<html lang="' + l + '"'));
     assert.ok(html.includes(marker), l);
-    assert.ok(!html.includes("<script>alert(1)<\/script>"));
+    assert.ok(!html.includes("<script>alert(1)</script>"));
     assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
     assert.equal(res!.headers.get("Content-Language"), l);
   }

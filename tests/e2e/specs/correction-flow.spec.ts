@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import { FILES, LOCALES, SLUG, messages, requireReachable, requireTarget, syntheticPdf, trace } from "../support/fixtures";
-import { Api } from "../support/api";
 import { storageStateFor } from "../support/auth";
 
 /**

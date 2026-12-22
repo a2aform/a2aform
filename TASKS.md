@@ -1,14 +1,43 @@
-# A2A Form MVP Task Board
+# A2A Form MVP Task Board & Integration Gaps
 
-| Lane | Branch | Responsibility | Status | Key Deliverables |
-| --- | --- | --- | --- | --- |
-| G00 | `bot/g00` | Chief Architect & Integration Baseline | READY_FOR_PR | pnpm workspace, `@a2aform/contracts`, Worker/Web routers, 4-locale loader, fixture fake client, CI, tracking docs |
-| G01 | `bot/g01` | Domain & Rule Engine | IN_PROGRESS | `packages/domain/` rules, precheck, state machine, receipts |
-| G02 | `bot/g02` | Identity, AuthZ & Multi-Tenancy | IN_PROGRESS | OIDC, OAuth+PKCE, sessions, CSRF, RBAC, tenant isolation, revocation |
-| G03 | `bot/g03` | D1 Database & Case API | IN_PROGRESS | `migrations/d1/`, atomic D1 repositories, OpenAPI case endpoints |
-| G04 | `bot/g04` | Applicant Web UI & Design System | IN_PROGRESS | Applicant form, attachments, precheck, confirmation, corrections, i18n |
-| G05 | `bot/g05` | Enterprise Admin & Staff Review | IN_PROGRESS | Form builder/publisher, reviewer inbox, assignment, corrections, acceptance |
-| G06 | `bot/g06` | AI, MCP & A2A Protocol | IN_PROGRESS | 8 MCP tools, A2A Agent Card & tasks, client guides & verification |
-| G07 | `bot/g07` | Files, Extraction & Notifications | IN_PROGRESS | R2 storage, file checks, OCR/model adapter, Queues/DLQ/Cron, email |
-| G08 | `bot/g08` | QA & Automated Acceptance | IN_PROGRESS | Playwright E2E, load test, smoke test, 56-case acceptance matrix |
-| S01 | private `a2aform/saas` | Cloudflare & SaaS Ops | WAITING_CORE_SHA | Staging/production config rendering, D1/R2/Queues/Cron deployment |
+## Round 1 Merge Status (`integration/round1`)
+| Lane | Branch | Merged SHA | Status |
+| --- | --- | --- | --- |
+| G00 | `bot/g00` -> `integration/round1` | `25a0a3f` + integration | Merged & wired |
+| G01 | `bot/g01` | `77c8930` | Merged; wired as `D1CaseRepository` precheck evaluator |
+| G02 | `bot/g02` | `2257c7d` | Merged; mounted on `/auth/*`, `/oauth/*`, `/api/v1/me/grants*`; wired as `AuthResolver` & `OAuthDelegationHook` |
+| G03 | `bot/g03` | `ae321fd` | Merged; mounted on `/api/v1/forms/*`, `/api/v1/cases/*`, `/api/v1/confirmations/*` |
+| G04 | `bot/g04` | `9e23975` | Merged; `ApplicantApp` mounted in `apps/web/src/router.tsx` with real HTTP `ApplicantClient` |
+| G05 | `bot/g05` | `b6c5a10` | Merged; mounted on `/api/v1/admin/*`, `/api/v1/staff/*`; added 15 operations to `contracts/openapi.yaml` |
+| G06 | `bot/g06` | `a7b2f87` | Merged; mounted on `/mcp`, `/a2a`, `/.well-known/agent-card.json`, `/.well-known/oauth-protected-resource` |
+| G07 | `bot/g07` | `a92ed68` | Merged; wired into Worker `queue()` (notify + DLQ) and `scheduled()` |
+| G08 | `bot/g08` | `4cd01e6` | Merged; `@playwright/test` installed; `pnpm test:e2e`, `pnpm smoke`, `pnpm test:load` wired |
+
+## Schema Gaps for G03 (Migration `0003`)
+
+### Already Covered by G03 Migration `0002_operational_and_audit.sql`
+- `uploads.sha256` — **COVERED** (`ALTER TABLE uploads ADD COLUMN sha256 TEXT;` in `0002`)
+- `form_drafts` (`tenant_id, form_id, draft_version, definition_json, updated_by, updated_at`) — **COVERED** in `0002` (satisfies G05 draft + draftRevision storage)
+- `form_routing_policies` (`default_reviewer_id, default_specialist_id`) — **COVERED** in `0002`
+- `sessions` (`tenant_id, session_id, principal_id, csrf_token_hash, auth_level, created_at, expires_at, revoked_at, revoked_reason`) — **COVERED** in `0002`
+- `outbox.payload_json` and `outbox.last_error` — **COVERED** in `0002`
+
+### Remaining Schema Gaps Requiring Migration `0003`
+1. **G07 Outbox Delivery Tracking**: `outbox` still lacks columns (or a companion `outbox_delivery_journal` table) for:
+   - `delivery_state` / unknown-delivery pending reconciliation state
+   - `suppression_reason` (when obsolete notifications are suppressed before send)
+   - `dead_letter_reason`
+   - `replay_operator` (manual DLQ replay actor audit)
+   - `queued_at` (timestamp for stale-queued recovery)
+2. **G02 Identity & OAuth Persistence**: `sessions` exists in `0002`, and `agent_grants`/`tenant_hosts` exist in `0001`, but G02 still needs D1 tables for:
+   - OIDC PKCE transaction state/nonce/code_verifier (`oidc_transactions`)
+   - OAuth authorization codes (`oauth_authorization_codes`)
+   - OAuth access/refresh token hashes (`oauth_access_tokens`)
+   - Custom domain DNS TXT verification tokens/challenges (`tenant_hosts.verification_token`, `verified_at`, `https_enabled`)
+3. **G06 A2A Task Persistence**: `A2AFormProtocolServer` currently stores A2A tasks in memory per Worker isolate; needs a D1 `a2a_tasks` table keyed by `(tenant_id, task_id)` to survive isolate restarts and prevent stale task resurrection across isolates.
+
+## Remaining Runtime Integration Gaps (Round 2)
+- **G02 -> D1**: Replace `InMemoryIdentityStore` in `apps/worker/src/wiring.ts` with a D1-backed `IdentityStore`.
+- **G05 -> D1 & Web UI**: Replace `MemoryStaffStore` with a D1-backed `StaffStore` (using `form_drafts` and `reviewer_submissions`), wire `SubmissionFileReader` to G07's `R2ObjectStore`/`readAttachment`, and mount React staff/admin views in `apps/web/src/router.tsx` (G05's current `apps/web/src/staff/` is Node SSR HTML using `node:fs`).
+- **G07 -> D1 & R2**: Replace `MemoryOutboxStore` and `MemoryUploadMetadata` in `wiring.ts` with D1-backed stores, and wire `createCasesRouter`'s `AttachmentIngress` to G07's upload/scan/R2 pipeline.
+- **G08 E2E Auth Hook**: Provide local Playwright storageState seeding (`E2E_AUTH_DIR`) and seed script for local `wrangler dev` D1 so all 56 acceptance cases can run end-to-end against the real Worker.

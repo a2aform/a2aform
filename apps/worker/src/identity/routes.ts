@@ -1,11 +1,12 @@
-import {
+import type {
   AuditLogger,
   CustomDomainService,
-  IdentityError,
   OAuthGrantService,
   OidcAuthService,
   PrincipalResolver,
-  SessionManager,
+  SessionManager} from "../../../../packages/adapters/identity/src/index.ts";
+import {
+  IdentityError,
   buildHealthPayload,
   formatClearSessionCookie,
   formatSetSessionCookie,

@@ -3,11 +3,9 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: [
-      "packages/**/*.test.ts",
-      "packages/**/*.test.tsx",
-      "apps/**/*.test.ts",
-      "apps/**/*.test.tsx",
-      "tests/**/*.test.ts",
+      "packages/contracts/src/**/*.test.ts",
+      "apps/web/src/i18n/**/*.test.ts",
+      "apps/web/src/applicant/**/*.test.ts",
     ],
     exclude: ["**/node_modules/**", "**/dist/**", "**/.wrangler/**"],
   },

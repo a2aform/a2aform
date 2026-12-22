@@ -155,7 +155,15 @@ export function createWorkerHandler(
           idGen,
         };
 
-        // 2. Identity & OAuth routes (G02)
+        // 2a. OAuth Protected Resource Metadata (RFC 9728, G06) ahead of G02 /.well-known/oauth-*
+        if (pathname === "/.well-known/oauth-protected-resource") {
+          if (deps.agentRoutes) {
+            const res = await deps.agentRoutes.handle(rc);
+            if (res) return res;
+          }
+        }
+
+        // 2b. Identity & OAuth routes (G02)
         if (
           pathname.startsWith("/auth/") ||
           pathname.startsWith("/oauth/") ||
@@ -214,7 +222,9 @@ export function createWorkerHandler(
         if (
           pathname.startsWith("/api/v1/forms/") ||
           pathname.startsWith("/api/v1/cases/") ||
-          pathname.startsWith("/api/v1/confirmations/")
+          pathname.startsWith("/api/v1/confirmations/") ||
+          (pathname.startsWith("/confirm/") &&
+            ((request.headers.get("accept") ?? "").includes("application/json") || !env.ASSETS))
         ) {
           if (!deps.casesRoutes) {
             notImplementedLane("G03", pathname);

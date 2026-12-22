@@ -83,7 +83,7 @@ export function resolveFormUrl(
   }
 
   const match = parsed.pathname.match(/^\/f\/([^/]+)$/);
-  if (!match || !SLUG_PATTERN.test(match[1])) {
+  if (!match?.[1] || !SLUG_PATTERN.test(match[1])) {
     throw new AgentError(
       400,
       "INVALID_FORM_PATH",
@@ -99,7 +99,7 @@ export function resolveFormUrl(
   return {
     tenant,
     origin: tenant.origin,
-    slug,
+    slug: slug!,
     canonicalFormUrl,
     manifestUrl,
   };

@@ -397,6 +397,287 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/CaseResult'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/forms:
+    get:
+      operationId: listAdminForms
+      tags: [管理]
+      summary: 列出当前机构内已授权管理的表单
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Language'}
+      responses:
+        '200':
+          description: 表单摘要列表
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: createAdminForm
+      tags: [管理]
+      summary: 创建表单草案（可基于安家补贴或空白模板）
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Idempotency'}
+        - {$ref: '#/components/parameters/Language'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '201':
+          description: 已创建表单草案
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/forms/{slug}:
+    get:
+      operationId: getAdminFormDraft
+      tags: [管理]
+      summary: 读取指定表单的最新草案定义
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Slug'}
+        - {$ref: '#/components/parameters/Language'}
+      responses:
+        '200':
+          description: 表单草案
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+    patch:
+      operationId: updateAdminFormDraft
+      tags: [管理]
+      summary: 更新表单草案（含 draftRevision 乐观锁）
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Slug'}
+        - {$ref: '#/components/parameters/Idempotency'}
+        - {$ref: '#/components/parameters/Language'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: 更新后的表单草案
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/forms/{slug}/preview:
+    post:
+      operationId: previewAdminForm
+      tags: [管理]
+      summary: 无副作用预览表单草案（四语与典型场景）
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Slug'}
+        - {$ref: '#/components/parameters/Language'}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: 预览结果
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/forms/{slug}/publish:
+    post:
+      operationId: publishAdminForm
+      tags: [管理]
+      summary: 执行发布自检并冻结不可变表单版本
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Slug'}
+        - {$ref: '#/components/parameters/Idempotency'}
+        - {$ref: '#/components/parameters/Language'}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: 发布成功
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/forms/{slug}/pause:
+    post:
+      operationId: pauseAdminForm
+      tags: [管理]
+      summary: 暂停表单新建申请
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Slug'}
+        - {$ref: '#/components/parameters/Idempotency'}
+      responses:
+        '200':
+          description: 已暂停
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/forms/{slug}/resume:
+    post:
+      operationId: resumeAdminForm
+      tags: [管理]
+      summary: 恢复表单新建申请
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Slug'}
+        - {$ref: '#/components/parameters/Idempotency'}
+      responses:
+        '200':
+          description: 已恢复
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/forms/{slug}/channels:
+    post:
+      operationId: setAdminFormChannel
+      tags: [管理]
+      summary: 独立启停该表单的 MCP 或 A2A 通道
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Slug'}
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel, enabled]
+              properties:
+                channel: {type: string, enum: [mcp, a2a]}
+                enabled: {type: boolean}
+      responses:
+        '200':
+          description: 通道状态已更新
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/forms/{slug}/share:
+    get:
+      operationId: getAdminFormShare
+      tags: [管理]
+      summary: 获取表单规范 HTTPS 分享链接与说明
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Slug'}
+        - {$ref: '#/components/parameters/Language'}
+      responses:
+        '200':
+          description: 分享信息
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/forms/{slug}/qr.svg:
+    get:
+      operationId: getAdminFormQr
+      tags: [管理]
+      summary: 生成表单规范链接的 SVG 二维码
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Slug'}
+      responses:
+        '200':
+          description: SVG 二维码
+          content:
+            image/svg+xml:
+              schema: {type: string}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/staff/inbox:
+    get:
+      operationId: listStaffInbox
+      tags: [经办]
+      summary: 经办人查看本机构已分配的正式提交待办列表
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Language'}
+      responses:
+        '200':
+          description: 经办待办列表
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/staff/cases/{caseId}/submissions/{version}:
+    get:
+      operationId: getStaffSubmission
+      tags: [经办]
+      summary: 查看正式提交轮次的不可变快照与差异
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+        - in: path
+          name: version
+          required: true
+          schema: {type: string}
+        - {$ref: '#/components/parameters/Language'}
+      responses:
+        '200':
+          description: 正式提交快照详情
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/staff/cases/{caseId}/assign:
+    post:
+      operationId: assignStaffCase
+      tags: [经办]
+      summary: 将已提交申请转派给本机构同表有效经办人
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: 转派成功
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/staff/cases/{caseId}/resolve-exception:
+    post:
+      operationId: resolveStaffException
+      tags: [经办]
+      summary: 专员处置升级的例外补件或复核事项
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: 处置结果
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
 components:
   securitySchemes:
     Session:

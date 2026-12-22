@@ -1,13 +1,13 @@
 # Changelog
 
-All notable changes to A2A Form are documented in this file.
+## [Unreleased] — `integration/round1` (2026-12-22)
+### Added
+- Integrated all 8 implementation lanes (G01–G08) into the `pnpm` monorepo workspace (14 workspace projects).
+- Added `apps/worker/src/wiring.ts` and `apps/worker/src/wiring.test.ts` wiring G01, G02, G03, G05, G06, and G07 into the production Worker entry (`apps/worker/src/index.ts`).
+- Added `apps/web/src/lib/http-applicant-client.ts` and mounted G04's `ApplicantApp` in `apps/web/src/router.tsx` for `/f/:slug`, `/confirm/:confirmationId`, and `/me/cases`.
+- Added 15 G05 admin/staff operations to `contracts/openapi.yaml` (now 25 paths, 29 operations).
+- Added `@playwright/test` and wired `pnpm test:e2e`, `pnpm smoke`, `pnpm test:load`, and `tools/run-lane-tests.mjs`.
 
-## [Unreleased]
-
-### Added (G00 — Engineering Baseline)
-- Initialized pnpm workspace (`pnpm@10.33.0`, Node 24, `wrangler@4.176.0`, TypeScript, React, Vite, Vitest, ESLint).
-- Created `@a2aform/contracts` with OpenAPI 3.1 types, error envelope utilities, four-locale i18n loader (`zh-CN`, `en`, `ja`, `es`), dependency-injection ports, and fixture-based fake client.
-- Created `apps/worker` entrypoint (`fetch`, `queue`, `scheduled`) and pluggable router with `/healthz`, `/readyz`, strict `/api/*` 404s, and lane mount points for G02, G03, G05, G06, G07.
-- Created `apps/web` entrypoint, four-locale provider, HTTP API client, accessible base styles, and route mount points for G02, G04, G05.
-- Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) without deployment credentials.
-- Added lane integration documentation ([docs/engineering/lane-integration-contracts.md](docs/engineering/lane-integration-contracts.md)) and root project tracking files (`ROADMAP.md`, `TASKS.md`, `PROGRESS.md`, `CHANGELOG.md`, `TEST-REPORT.md`).
+### Changed
+- Made G06 runtime handlers 100% Web-standard / Workers-compatible (removed `node:crypto` and separated `mock-service.ts` from `apps/worker/src/agents/handlers.ts`).
+- Resolved strict `noUncheckedIndexedAccess` and ESLint issues across merged lanes without weakening strict mode or tests.

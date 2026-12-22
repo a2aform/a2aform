@@ -545,6 +545,7 @@ export class FixtureApplicantClient implements ApplicantClient {
     for (const rule of manifest.rules ?? []) {
       if (rule.op === "dateOrder" && rule.keys.length === 2) {
         const [startKey, endKey] = rule.keys;
+        if (!startKey || !endKey) continue;
         const start = c.fields[startKey];
         const end = c.fields[endKey];
         if (isValidIsoDate(start) && isValidIsoDate(end) && start > end) {

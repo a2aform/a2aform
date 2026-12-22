@@ -182,7 +182,7 @@ export class A2AFormMcpServer {
     }
 
     if (rpc.method === "initialize") {
-      const requestedVersion = typeof rpc.params?.protocolVersion === "string" ? rpc.params.protocolVersion : SUPPORTED_PROTOCOL_VERSIONS[0];
+      const requestedVersion = typeof rpc.params?.protocolVersion === "string" ? rpc.params.protocolVersion : SUPPORTED_PROTOCOL_VERSIONS[0]!;
       const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requestedVersion)
         ? requestedVersion
         : SUPPORTED_PROTOCOL_VERSIONS[0];
