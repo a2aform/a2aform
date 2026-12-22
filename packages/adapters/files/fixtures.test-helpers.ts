@@ -8,18 +8,12 @@ export function pdfWithText(lines: string[], opts: { compress?: boolean; extra?:
   if (opts.compress) {
     // 同步压缩不可用，调用方使用 pdfWithCompressedText
   }
-  const body = `%PDF-1.4
-1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
-${opts.extra ?? ""}
-4 0 obj << /Length ${streamBytes.length} ${filter}>>
-stream
-${new TextDecoder("latin1").decode(streamBytes)}
-endstream
-endobj
-trailer << /Root 1 0 R >>
-%%EOF
-`;
-  return enc.encode(body);
+  // 按字节拼接，避免 TextDecoder("latin1")（实为 windows-1252）改变非 ASCII 字节。
+  return concat(
+    `%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n${opts.extra ?? ""}\n4 0 obj << /Length ${streamBytes.length} ${filter}>>\nstream\n`,
+    streamBytes,
+    "\nendstream\nendobj\ntrailer << /Root 1 0 R >>\n%%EOF\n",
+  );
 }
 
 export async function pdfWithCompressedText(lines: string[]): Promise<Uint8Array> {
