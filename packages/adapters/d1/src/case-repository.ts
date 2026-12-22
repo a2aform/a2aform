@@ -1887,9 +1887,9 @@ export class D1CaseRepository {
           this.#id("out"),
           initialRow.case_id,
           submittedVersion,
-          eventKind,
+          "REVIEW_ASSIGNED",
           shouldEscalate ? "SPECIALIST" : "REVIEWER",
-          now,
+          (typeof now === "number" ? (now > 1e12 ? Math.floor(now / 1000) : Math.floor(now)) : Math.floor(Date.parse(String(now)) / 1000)),
           JSON.stringify({ receiptId, caseId: initialRow.case_id, version: submittedVersion }),
         ),
       this.#db
@@ -1904,8 +1904,8 @@ export class D1CaseRepository {
           this.#id("out"),
           initialRow.case_id,
           submittedVersion,
-          eventKind,
-          now,
+          "CASE_SUBMITTED",
+          (typeof now === "number" ? (now > 1e12 ? Math.floor(now / 1000) : Math.floor(now)) : Math.floor(Date.parse(String(now)) / 1000)),
           JSON.stringify({ receiptId, caseId: initialRow.case_id, version: submittedVersion }),
         ),
       this.#insertAuditStmt(ctx, initialRow.case_id, submittedVersion, eventKind, now, {
@@ -2480,14 +2480,14 @@ export class D1CaseRepository {
           `INSERT INTO outbox (
              tenant_id, event_id, case_id, version, kind, audience,
              state, attempt_count, next_attempt_at, payload_json
-           ) VALUES (?1, ?2, ?3, ?4, 'CORRECTION_REQUESTED', 'APPLICANT', 'PENDING', 0, ?5, ?6)`,
+           ) VALUES (?1, ?2, ?3, ?4, 'NEEDS_INFO', 'APPLICANT', 'PENDING', 0, ?5, ?6)`,
         )
         .bind(
           caseRow.tenant_id,
           this.#id("out"),
           caseRow.case_id,
           nextVersion,
-          now,
+          (typeof now === "number" ? (now > 1e12 ? Math.floor(now / 1000) : Math.floor(now)) : Math.floor(Date.parse(String(now)) / 1000)),
           JSON.stringify({ correctionId, keys: uniqueKeys }),
         ),
       this.#insertAuditStmt(ctx, caseRow.case_id, nextVersion, "CORRECTION_REQUESTED", now, {
@@ -2680,7 +2680,7 @@ export class D1CaseRepository {
           this.#id("out"),
           caseRow.case_id,
           nextVersion,
-          now,
+          (typeof now === "number" ? (now > 1e12 ? Math.floor(now / 1000) : Math.floor(now)) : Math.floor(Date.parse(String(now)) / 1000)),
           JSON.stringify({ caseId: caseRow.case_id, version: nextVersion }),
         ),
       this.#insertAuditStmt(ctx, caseRow.case_id, nextVersion, "CASE_ACCEPTED", now),
