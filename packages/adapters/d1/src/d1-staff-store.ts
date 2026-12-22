@@ -318,6 +318,7 @@ export class D1StaffStore implements StaffStore {
          FROM cases c
          JOIN forms f ON f.tenant_id = c.tenant_id AND f.form_id = c.form_id
          WHERE c.tenant_id = ?1
+           AND EXISTS (SELECT 1 FROM submissions s WHERE s.tenant_id = c.tenant_id AND s.case_id = c.case_id)
          ORDER BY c.updated_at DESC`,
       )
       .bind(tenantId)

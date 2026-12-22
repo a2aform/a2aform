@@ -136,7 +136,7 @@ export class ReviewService {
     if (filter.caseId) rows = rows.filter((r) => r.caseId === filter.caseId);
     if (filter.from) rows = rows.filter((r) => r.submittedAt >= (filter.from as string));
     if (filter.to) rows = rows.filter((r) => r.submittedAt <= (filter.to as string));
-    rows.sort((a, b) => (a.sortAt === b.sortAt ? a.caseId.localeCompare(b.caseId) : a.sortAt.localeCompare(b.sortAt)));
+    rows.sort((a, b) => (a.sortAt === b.sortAt ? b.caseId.localeCompare(a.caseId) : b.sortAt.localeCompare(a.sortAt)));
     const limit = Math.min(Math.max(filter.limit ?? 20, 1), 100);
     let start = 0;
     if (filter.cursor) {

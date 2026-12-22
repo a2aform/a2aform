@@ -105,14 +105,24 @@ export function StaffConsoleApp({
 
   const loadQueue = useCallback(async () => {
     setError(null);
-    const res = await fetch("/api/v1/staff/inbox?limit=100", { credentials: "same-origin" });
-    if (!res.ok) {
-      const text = await res.text();
-      setError(`Failed to load staff queue (${res.status}): ${text}`);
-      return;
+    // Follow nextCursor so every assigned case stays reachable once the queue exceeds one page.
+    const all: StaffCaseSummary[] = [];
+    let cursor: string | null = null;
+    for (let guard = 0; guard < 1000; guard++) {
+      const qs = new URLSearchParams({ limit: "100" });
+      if (cursor) qs.set("cursor", cursor);
+      const res = await fetch(`/api/v1/staff/inbox?${qs.toString()}`, { credentials: "same-origin" });
+      if (!res.ok) {
+        const text = await res.text();
+        setError(`Failed to load staff queue (${res.status}): ${text}`);
+        return;
+      }
+      const data = (await res.json()) as { items?: StaffCaseSummary[]; cases?: StaffCaseSummary[]; nextCursor?: string | null };
+      all.push(...(data.items ?? data.cases ?? []));
+      cursor = data.nextCursor ?? null;
+      if (!cursor) break;
     }
-    const data = (await res.json()) as { items?: StaffCaseSummary[]; cases?: StaffCaseSummary[] };
-    setCases(data.items ?? data.cases ?? []);
+    setCases(all);
   }, []);
 
   const loadCaseDetail = useCallback(async (id: string) => {
