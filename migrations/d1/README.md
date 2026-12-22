@@ -1,0 +1,20 @@
+# D1 Migrations
+
+Formal Cloudflare D1 (SQLite) migrations owned by lane G03.
+
+## Files
+
+- `0001_initial_schema.sql`: Core 21 tables and `reviewer_submissions` staff view, formalized from `design/d1/001-proposed.sql` with additional operational indexes and `SPECIALIST` role support in `form_roles`.
+- `0002_operational_and_audit.sql`: Fills schema review gaps identified in `docs/engineering/data-model.md` and `docs/engineering/integration.md`:
+  - `tenant_roles` (org admin RBAC)
+  - `form_drafts` (mutable editor drafts before append-only `form_versions` publish)
+  - `form_routing_policies` (default reviewer & specialist required for atomic first-submit assignment and escalation takeover)
+  - `sessions` (server-side browser session & revocation store)
+  - `config_audit_events` (non-case-scoped configuration & role audit log)
+  - `retention_policies` and `cleanup_runs` (per-tenant retention windows and Cron cleanup tracking)
+  - Additive metadata columns on `cases`, `uploads`, `corrections`, `audit_events`, and `outbox`.
+
+## Verification
+
+- All 12 baseline invariant tests in `tools/check-d1.py` pass against `0001_initial_schema.sql` and against `0001 + 0002`.
+- Local Node 24 `node:sqlite` integration tests in `packages/adapters/d1/` apply these migrations in order with `PRAGMA foreign_keys = ON`.
