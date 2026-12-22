@@ -165,7 +165,23 @@ export function CaseEditorView({
     }
   };
 
-  const handleFileUpload = async (key: string, input: UploadFileInput) => {
+  // Uploads still in flight. Precheck waits for them so a check started right after
+  // choosing a file never evaluates the previous attachment (stale result race).
+  const pendingUploadsRef = useRef<Set<Promise<unknown>>>(new Set());
+  const [uploadsInFlight, setUploadsInFlight] = useState(0);
+
+  const handleFileUpload = (key: string, input: UploadFileInput): Promise<void> => {
+    const task = runFileUpload(key, input);
+    pendingUploadsRef.current.add(task);
+    setUploadsInFlight(pendingUploadsRef.current.size);
+    void task.finally(() => {
+      pendingUploadsRef.current.delete(task);
+      setUploadsInFlight(pendingUploadsRef.current.size);
+    });
+    return task;
+  };
+
+  const runFileUpload = async (key: string, input: UploadFileInput) => {
     setUploadErrors((prev) => {
       const next = { ...prev };
       delete next[key];
@@ -204,6 +220,9 @@ export function CaseEditorView({
     setBusyAction(true);
     setErrorBanner(null);
     try {
+      while (pendingUploadsRef.current.size > 0) {
+        await Promise.allSettled([...pendingUploadsRef.current]);
+      }
       if (saveState === "unsynced") {
         const ok = await handleSave();
         if (!ok) return;
@@ -703,6 +722,7 @@ export function CaseEditorView({
               variant={precheckIsCurrent ? "secondary" : "primary"}
               onClick={() => void handlePrecheck()}
               loading={busyAction}
+              disabled={uploadsInFlight > 0}
             >
               {t("action.precheck")}
             </Button>
