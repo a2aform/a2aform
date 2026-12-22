@@ -71,7 +71,7 @@ export async function uploadAttachment(deps: UploadDeps, input: UploadInput): Pr
   if (!sniffed || !limits.acceptedMediaTypes.includes(sniffed)) {
     return { ok: false, code: "UNSUPPORTED_MEDIA_TYPE", httpStatus: 415, retryable: true, acceptedMediaTypes: limits.acceptedMediaTypes };
   }
-  const declared = input.declaredMediaType?.split(";")[0].trim().toLowerCase();
+  const declared = input.declaredMediaType?.split(";")[0]?.trim().toLowerCase();
   if (declared && declared !== "application/octet-stream" && declared !== sniffed) {
     return { ok: false, code: "MEDIA_TYPE_MISMATCH", httpStatus: 415, retryable: true, acceptedMediaTypes: limits.acceptedMediaTypes };
   }

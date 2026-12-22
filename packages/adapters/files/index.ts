@@ -6,3 +6,4 @@ export * from "./scanner.ts";
 export * from "./upload.ts";
 export * from "./access.ts";
 export * from "./cleanup.ts";
+export * from "./sharing.ts";

@@ -14,7 +14,7 @@ const decodeText = (latin: string) => {
   const bytes = fromLatin1Bytes(latin);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) {
     let s = "";
-    for (let i = 2; i + 1 < bytes.length; i += 2) s += String.fromCharCode((bytes[i] << 8) | bytes[i + 1]);
+    for (let i = 2; i + 1 < bytes.length; i += 2) s += String.fromCharCode(((bytes[i] ?? 0) << 8) | (bytes[i + 1] ?? 0));
     return s;
   }
   try {

@@ -14,7 +14,7 @@ export interface ParsedDocument {
   leaseEnd: string | null;
 }
 
-const NO_LABEL = /(?:合同编号|合同号|契約番号|契約書番号|Contract\s*(?:No\.?|Number|#)|Lease\s*(?:No\.?|Number)|N[úu]mero\s+de\s+contrato|N\.º\s+de\s+contrato)\s*[:：#]?\s*([A-Za-z0-9][A-Za-z0-9\-]{1,39})/i;
+const NO_LABEL = /(?:合同编号|合同号|契約番号|契約書番号|Contract\s*(?:No\.?|Number|#)|Lease\s*(?:No\.?|Number)|N[úu]mero\s+de\s+contrato|N\.º\s+de\s+contrato)\s*[:：#]?\s*([A-Za-z0-9][A-Za-z0-9-]{1,39})/i;
 
 const normalizeNo = (v: string) =>
   v
@@ -25,14 +25,14 @@ const normalizeNo = (v: string) =>
 function line(text: string, labels: RegExp): string | null {
   const m = labels.exec(text);
   if (!m) return null;
-  const v = m[1].split(/\r?\n/)[0].trim();
+  const v = ((m[1] ?? "").split(/\r?\n/)[0] ?? "").trim();
   return v || null;
 }
 
 export function parseDocumentText(text: string, fieldKey: string): ParsedDocument {
   const t = text.replace(/\u00a0/g, " ").normalize("NFKC");
   const noMatch = NO_LABEL.exec(t);
-  const documentNo = noMatch ? normalizeNo(noMatch[1]) : null;
+  const documentNo = noMatch?.[1] ? normalizeNo(noMatch[1]) : null;
 
   let evidenceKind: EvidenceKind | null = null;
   if (fieldKey === "signedProof") {
@@ -44,7 +44,7 @@ export function parseDocumentText(text: string, fieldKey: string): ParsedDocumen
   let signatureExcerpt: string | undefined;
   const statusLine = /(?:签署状态|签名状态|署名状況|Signature\s+status|Signing\s+status|Estado\s+de\s+(?:la\s+)?firma)\s*[:：]\s*([^\n\r]+)/i.exec(t);
   if (statusLine) {
-    const v = statusLine[1];
+    const v = statusLine[1] ?? "";
     signatureExcerpt = statusLine[0].slice(0, 120);
     if (/双方.{0,6}(已|均已).{0,4}(签署|签字)|completed|fully\s+signed|all\s+parties\s+signed|全員.{0,3}署名済|firmado\s+por\s+(ambas|todas)/i.test(v) && !/未|not|pending|incomplete/i.test(v)) allPartiesSigned = true;
     else if (/未完成|未签|待|仅一方|一方|pending|incomplete|not\s+(yet\s+)?signed|awaiting|未署名|pendiente/i.test(v)) allPartiesSigned = false;
@@ -55,11 +55,11 @@ export function parseDocumentText(text: string, fieldKey: string): ParsedDocumen
     if (landlord && tenant) {
       const signed = (v: string) => v.trim().length > 0 && !/^[_\-—\s]*$|未签|unsigned/i.test(v.trim());
       signatureExcerpt = `${landlord[0]} | ${tenant[0]}`.slice(0, 120);
-      allPartiesSigned = signed(landlord[1]) && signed(tenant[1]) ? true : false;
+      allPartiesSigned = signed(landlord[1] ?? "") && signed(tenant[1] ?? "") ? true : false;
     }
   }
 
-  const dates = [...t.matchAll(/(\d{4})[-\/.年](\d{1,2})[-\/.月](\d{1,2})日?/g)].map((m) => `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`);
+  const dates = [...t.matchAll(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?/g)].map((m) => `${m[1]}-${(m[2] ?? "").padStart(2, "0")}-${(m[3] ?? "").padStart(2, "0")}`);
   return {
     documentNo,
     documentNoExcerpt: noMatch ? noMatch[0].slice(0, 120) : undefined,

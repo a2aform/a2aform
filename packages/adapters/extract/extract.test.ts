@@ -47,7 +47,7 @@ test("AF-018: proof from another contract ZL-1730 and partially signed ZL-2846 a
 
   const i1 = checkMaterialConsistency({ leaseNo: "ZL-2846", files: { signedProof: { documentNo: "ZL-1730", allPartiesSigned: true, evidenceKind: "electronicCompletion" } } });
   assert.deepEqual(i1.map((i) => [i.code, i.severity]), [["LEASE_NO_MISMATCH", "BLOCKING"]]);
-  assert.deepEqual(i1[0].params, { actual: "ZL-1730", expected: "ZL-2846" });
+  assert.deepEqual(i1[0]!.params, { actual: "ZL-1730", expected: "ZL-2846" });
   const i2 = checkMaterialConsistency({ leaseNo: "ZL-2846", files: { signedProof: { documentNo: "ZL-2846", allPartiesSigned: false, evidenceKind: "electronicCompletion" } } });
   assert.deepEqual(i2.map((i) => i.code), ["SIGNATURES_INCOMPLETE"]);
 });
@@ -89,10 +89,10 @@ test("AF-036: misread ZL-2848 corrected by applicant; later checks use ZL-2846; 
   assert.equal(cand.value, "ZL-2848");
   let ledger = reviewCandidate(emptyLedger(), cand, { kind: "CORRECT", value: "ZL-2846" }, { principalId: "u1", role: "applicant" }, 200);
   const p = ledger.fields.leaseNo;
-  assert.equal(p.value, "ZL-2846");
-  assert.equal(p.origin, "HUMAN_CORRECTED");
-  assert.equal(p.extracted?.value, "ZL-2848");
-  assert.equal(p.correctedBy, "u1");
+  assert.equal(p!.value, "ZL-2846");
+  assert.equal(p!.origin, "HUMAN_CORRECTED");
+  assert.equal(p!.extracted?.value, "ZL-2848");
+  assert.equal(p!.correctedBy, "u1");
   assert.equal(effectiveValue(ledger, "leaseNo"), "ZL-2846");
   const issues = checkMaterialConsistency({ leaseNo: String(effectiveValue(ledger, "leaseNo")), files: { signedProof: { documentNo: "ZL-2846", allPartiesSigned: true, evidenceKind: "signedPage" } } });
   assert.deepEqual(issues, []);
@@ -101,16 +101,16 @@ test("AF-036: misread ZL-2848 corrected by applicant; later checks use ZL-2846; 
   assert.equal(await sha256Hex(after), rec.sha256Hex);
   // 经办人复核再更正
   ledger = reviewCandidate(ledger, cand, { kind: "CORRECT", value: "ZL-2846" }, { principalId: "rv1", role: "reviewer" }, 300);
-  assert.equal(ledger.fields.leaseNo.origin, "REVIEWER_CORRECTED");
+  assert.equal(ledger.fields.leaseNo!.origin, "REVIEWER_CORRECTED");
   assert.equal(ledger.history.length, 2);
 });
 
 test("accepting a candidate records origin EXTRACTED_ACCEPTED; manual entry without extraction is USER_ENTERED", () => {
   const cand = { key: "leaseNo", value: "ZL-2846", confidence: 0.9, extractor: "pdf-text-layer", source: { attachmentId: "a", sha256Hex: "h" } };
   const l = reviewCandidate(emptyLedger(), cand, { kind: "ACCEPT" }, { principalId: "u1", role: "applicant" }, 1);
-  assert.equal(l.fields.leaseNo.origin, "EXTRACTED_ACCEPTED");
+  assert.equal(l.fields.leaseNo!.origin, "EXTRACTED_ACCEPTED");
   const m = recordUserEntry(emptyLedger(), "leaseNo", "ZL-2846", 1);
-  assert.equal(m.fields.leaseNo.origin, "USER_ENTERED");
+  assert.equal(m.fields.leaseNo!.origin, "USER_ENTERED");
 });
 
 test("AF-006: model disabled -> extraction UNAVAILABLE, upload + deterministic checks with declared facts still work", async () => {
@@ -126,7 +126,7 @@ test("AF-006: model disabled -> extraction UNAVAILABLE, upload + deterministic c
   const metadata = new MemoryUploadMetadata();
   const deps = { objects, metadata, scanner: new LocalHeuristicScanner(), now: () => 1 };
   const a = await uploadAttachment(deps, { tenantId: "tA", caseId: "c1", fieldKey: "leasePages", expectedVersion: 1, filename: "l.pdf", body: pdfWithText(["scan"]) });
-  const b = await uploadAttachment(deps, { tenantId: "tA", caseId: "c1", fieldKey: "signedProof", expectedVersion: 2, filename: "p.png", body: png() });
+  const b = await uploadAttachment(deps, { tenantId: "tA", caseId: "c1", fieldKey: "signedProof", expectedVersion: 2, filename: "p!.png", body: png() });
   assert.ok(a.ok && b.ok);
   const declared = (id: string, fieldKey: string, no: string, signed: boolean | null, kind: string | null): AttachmentFacts => ({
     attachmentId: id, fieldKey, ready: true,

@@ -3,11 +3,8 @@ const enc = new TextEncoder();
 
 export function pdfWithText(lines: string[], opts: { compress?: boolean; extra?: string } = {}): Uint8Array {
   const content = `BT /F1 12 Tf 50 750 Td ${lines.map((l, i) => `${i ? "0 -20 Td " : ""}(${l.replace(/[\\()]/g, (c) => "\\" + c)}) Tj`).join(" ")} ET`;
-  let streamBytes: Uint8Array = enc.encode(content);
-  let filter = "";
-  if (opts.compress) {
-    // 同步压缩不可用，调用方使用 pdfWithCompressedText
-  }
+  const streamBytes: Uint8Array = enc.encode(content);
+  const filter = "";
   // 按字节拼接，避免 TextDecoder("latin1")（实为 windows-1252）改变非 ASCII 字节。
   return concat(
     `%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n${opts.extra ?? ""}\n4 0 obj << /Length ${streamBytes.length} ${filter}>>\nstream\n`,

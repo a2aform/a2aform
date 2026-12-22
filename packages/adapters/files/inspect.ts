@@ -121,7 +121,7 @@ export async function sha256Hex(b: Uint8Array): Promise<string> {
 /** 文件名仅作展示数据：去掉路径、控制字符与双向控制符，限制长度。 */
 export function sanitizeFilename(name: string, media: MediaType): string {
   const base = String(name ?? "").split(/[\\/]/).pop() ?? "";
-  const cleaned = base.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 200);
+  const cleaned = stripControl(base, false).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 200);
   if (cleaned) return cleaned;
   return media === "application/pdf" ? "attachment.pdf" : media === "image/png" ? "attachment.png" : "attachment.jpg";
 }
@@ -130,4 +130,14 @@ export function randomId(prefix: string): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   return prefix + [...bytes].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function stripControl(s: string, keepNewline: boolean): string {
+  let out = "";
+  for (const ch of s) {
+    const c = ch.codePointAt(0) ?? 0;
+    if ((c < 0x20 && !(keepNewline && c === 0x0a)) || c === 0x7f) out += " ";
+    else out += ch;
+  }
+  return out;
 }
