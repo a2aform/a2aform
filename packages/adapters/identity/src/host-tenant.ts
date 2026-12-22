@@ -1,0 +1,318 @@
+import {
+  IdentityError,
+  defaultClock,
+  defaultIdGenerator,
+  type Clock,
+  type IdGenerator,
+  type IdentityStore,
+  type TenantHostRecord,
+  type TenantRecord,
+} from "./types.ts";
+
+export interface DnsTxtVerifier {
+  lookupTxtRecords(recordName: string): Promise<string[]>;
+  checkHttpsReady(hostname: string): Promise<boolean>;
+}
+
+/**
+ * Production default: fails closed when DNS/certificate verification service is not configured.
+ */
+export class UnconfiguredDnsTxtVerifier implements DnsTxtVerifier {
+  async lookupTxtRecords(): Promise<string[]> {
+    throw new IdentityError({
+      code: "SERVICE_UNCONFIGURED",
+      status: 503,
+      message: "Domain verification service is not configured.",
+    });
+  }
+
+  async checkHttpsReady(): Promise<boolean> {
+    throw new IdentityError({
+      code: "SERVICE_UNCONFIGURED",
+      status: 503,
+      message: "TLS verification service is not configured.",
+    });
+  }
+}
+
+const HOSTNAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const LOCALHOST_RE = /^(?:(?:[a-z0-9-]+\.)*localhost|127\.0\.0\.1)(?::\d{1,5})?$/;
+
+export function normalizeHostname(rawHost: string | null | undefined, allowLocalhost = false): string | null {
+  if (!rawHost) return null;
+  const trimmed = rawHost.trim().toLowerCase();
+  if (!trimmed || /[\s/\\@#?]/.test(trimmed)) return null;
+
+  if (allowLocalhost && LOCALHOST_RE.test(trimmed)) {
+    return trimmed.split(":")[0] ?? null;
+  }
+
+  // Strip explicit :443 only; reject arbitrary ports in production host matching
+  const withoutDefaultPort = trimmed.endsWith(":443") ? trimmed.slice(0, -4) : trimmed;
+  if (withoutDefaultPort.includes(":")) {
+    return null;
+  }
+  if (withoutDefaultPort.length > 253 || !HOSTNAME_RE.test(withoutDefaultPort)) {
+    return null;
+  }
+  return withoutDefaultPort;
+}
+
+export interface DomainVerificationResult {
+  verified: boolean;
+  reason?: "TXT_RECORD_MISSING" | "TXT_RECORD_MISMATCH" | "HTTPS_NOT_READY";
+  record: TenantHostRecord;
+}
+
+export interface CustomDomainServiceOptions {
+  store: IdentityStore;
+  dnsVerifier?: DnsTxtVerifier;
+  clock?: Clock;
+  idGenerator?: IdGenerator;
+  allowInsecureLocalhost?: boolean;
+}
+
+export class CustomDomainService {
+  private readonly store: IdentityStore;
+  private readonly dnsVerifier: DnsTxtVerifier;
+  private readonly clock: Clock;
+  private readonly idGenerator: IdGenerator;
+  private readonly allowInsecureLocalhost: boolean;
+
+  constructor(options: CustomDomainServiceOptions) {
+    this.store = options.store;
+    this.dnsVerifier = options.dnsVerifier ?? new UnconfiguredDnsTxtVerifier();
+    this.clock = options.clock ?? defaultClock;
+    this.idGenerator = options.idGenerator ?? defaultIdGenerator;
+    this.allowInsecureLocalhost = options.allowInsecureLocalhost ?? false;
+  }
+
+  verificationTxtRecordName(hostname: string): string {
+    return `_a2aform-verify.${hostname}`;
+  }
+
+  async requestDomainBinding(
+    tenantId: string,
+    rawHostname: string,
+    requestId?: string,
+  ): Promise<TenantHostRecord> {
+    const hostname = normalizeHostname(rawHostname, false);
+    if (!hostname) {
+      throw new IdentityError({
+        code: "INVALID_HOSTNAME",
+        status: 400,
+        message: "Hostname is invalid.",
+        requestId,
+      });
+    }
+
+    const tenant = await this.store.getTenant(tenantId);
+    if (!tenant || !tenant.enabled) {
+      throw new IdentityError({
+        code: "TENANT_UNAVAILABLE",
+        status: 403,
+        message: "Tenant is disabled or unknown.",
+        requestId,
+      });
+    }
+
+    const existing = await this.store.getHost(hostname);
+    if (existing && existing.tenantId !== tenantId && existing.state !== "DISABLED") {
+      throw new IdentityError({
+        code: "HOST_ALREADY_BOUND",
+        status: 409,
+        message: "Hostname is already bound to another organization.",
+        requestId,
+      });
+    }
+
+    const token = `a2aform-verify=${this.idGenerator("tok")}`;
+    const record: TenantHostRecord = {
+      hostname,
+      tenantId,
+      state: "PENDING",
+      verificationToken: token,
+      verifiedAt: null,
+      httpsEnabled: false,
+    };
+    await this.store.putHost(record);
+    return record;
+  }
+
+  async verifyDomainBinding(
+    tenantId: string,
+    rawHostname: string,
+    requestId?: string,
+  ): Promise<DomainVerificationResult> {
+    const hostname = normalizeHostname(rawHostname, false);
+    if (!hostname) {
+      throw new IdentityError({
+        code: "INVALID_HOSTNAME",
+        status: 400,
+        message: "Hostname is invalid.",
+        requestId,
+      });
+    }
+
+    const existing = await this.store.getHost(hostname);
+    if (!existing) {
+      throw new IdentityError({
+        code: "HOST_NOT_FOUND",
+        status: 404,
+        message: "Hostname binding request not found.",
+        requestId,
+      });
+    }
+    if (existing.tenantId !== tenantId) {
+      throw new IdentityError({
+        code: "HOST_ALREADY_BOUND",
+        status: 409,
+        message: "Hostname belongs to another organization.",
+        requestId,
+      });
+    }
+    if (!existing.verificationToken) {
+      throw new IdentityError({
+        code: "VERIFICATION_TOKEN_MISSING",
+        status: 409,
+        message: "Hostname has no active verification token.",
+        requestId,
+      });
+    }
+
+    const txtName = this.verificationTxtRecordName(hostname);
+    const records = await this.dnsVerifier.lookupTxtRecords(txtName);
+    if (records.length === 0) {
+      return { verified: false, reason: "TXT_RECORD_MISSING", record: existing };
+    }
+    if (!records.includes(existing.verificationToken)) {
+      return { verified: false, reason: "TXT_RECORD_MISMATCH", record: existing };
+    }
+
+    const httpsReady = await this.dnsVerifier.checkHttpsReady(hostname);
+    if (!httpsReady) {
+      return { verified: false, reason: "HTTPS_NOT_READY", record: existing };
+    }
+
+    const active: TenantHostRecord = {
+      ...existing,
+      state: "ACTIVE",
+      verifiedAt: this.clock(),
+      httpsEnabled: true,
+    };
+    await this.store.putHost(active);
+    return { verified: true, record: active };
+  }
+
+  async resolveTenantByHost(
+    rawHost: string | null | undefined,
+    protocol: string,
+    requestId?: string,
+  ): Promise<{ tenant: TenantRecord; host: TenantHostRecord }> {
+    const normalized = normalizeHostname(rawHost, this.allowInsecureLocalhost);
+    if (!normalized) {
+      throw new IdentityError({
+        code: "UNKNOWN_HOST",
+        status: 404,
+        message: "Host is not recognized.",
+        requestId,
+      });
+    }
+
+    const isLocalhost = normalized === "localhost" || normalized === "127.0.0.1" || normalized.endsWith(".localhost");
+    if (protocol !== "https:" && !(this.allowInsecureLocalhost && isLocalhost)) {
+      throw new IdentityError({
+        code: "HTTPS_REQUIRED",
+        status: 400,
+        message: "HTTPS is required.",
+        requestId,
+      });
+    }
+
+    const host = await this.store.getHost(normalized);
+    if (!host || host.state !== "ACTIVE" || host.verifiedAt == null || !host.httpsEnabled) {
+      throw new IdentityError({
+        code: "HOST_NOT_VERIFIED",
+        status: 404,
+        message: "Host is not verified for any active organization.",
+        requestId,
+      });
+    }
+
+    const tenant = await this.store.getTenant(host.tenantId);
+    if (!tenant || !tenant.enabled) {
+      throw new IdentityError({
+        code: "TENANT_UNAVAILABLE",
+        status: 403,
+        message: "Organization is disabled.",
+        requestId,
+      });
+    }
+
+    return { tenant, host };
+  }
+}
+
+export interface ManifestOriginCheckResult {
+  valid: boolean;
+  reason?:
+    | "INVALID_URL"
+    | "HTTPS_REQUIRED"
+    | "CROSS_ORIGIN_MANIFEST"
+    | "CROSS_ORIGIN_REDIRECT"
+    | "UNEXPECTED_MANIFEST_PATH";
+  slug?: string;
+}
+
+const MANIFEST_PATH_RE = /^\/api\/v1\/forms\/([a-z0-9][a-z0-9-]{0,79})\/manifest$/;
+
+/**
+ * AF-003: Validates that a discovered manifest URL (and any redirect target)
+ * stays strictly on the same verified HTTPS origin and expected manifest path.
+ */
+export function validateSameOriginManifestUrl(
+  pageUrlStr: string,
+  manifestUrlStr: string,
+  redirectTargetUrlStr?: string,
+  allowInsecureLocalhost = false,
+): ManifestOriginCheckResult {
+  let pageUrl: URL;
+  let manifestUrl: URL;
+  try {
+    pageUrl = new URL(pageUrlStr);
+    manifestUrl = new URL(manifestUrlStr, pageUrl);
+  } catch {
+    return { valid: false, reason: "INVALID_URL" };
+  }
+
+  const isLocalhost = pageUrl.hostname === "localhost";
+  if (
+    (pageUrl.protocol !== "https:" || manifestUrl.protocol !== "https:") &&
+    !(allowInsecureLocalhost && isLocalhost)
+  ) {
+    return { valid: false, reason: "HTTPS_REQUIRED" };
+  }
+
+  if (manifestUrl.origin !== pageUrl.origin) {
+    return { valid: false, reason: "CROSS_ORIGIN_MANIFEST" };
+  }
+
+  const match = MANIFEST_PATH_RE.exec(manifestUrl.pathname);
+  if (!match) {
+    return { valid: false, reason: "UNEXPECTED_MANIFEST_PATH" };
+  }
+
+  if (redirectTargetUrlStr !== undefined) {
+    let targetUrl: URL;
+    try {
+      targetUrl = new URL(redirectTargetUrlStr, manifestUrl);
+    } catch {
+      return { valid: false, reason: "INVALID_URL" };
+    }
+    if (targetUrl.origin !== pageUrl.origin) {
+      return { valid: false, reason: "CROSS_ORIGIN_REDIRECT" };
+    }
+  }
+
+  return { valid: true, slug: match[1] };
+}

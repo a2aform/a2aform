@@ -1,0 +1,282 @@
+import React, { useMemo, useRef, useState } from "react";
+import { useI18n } from "../../i18n";
+import {
+  AlertBanner,
+  AttachmentPreviewModal,
+  Button,
+  Card,
+  Modal,
+  ReceiptCard,
+  StatusBadge,
+  type UiAttachmentPreview,
+} from "../../ui";
+import type { Case, Manifest } from "../types";
+
+export interface CaseStatusViewProps {
+  manifest: Manifest;
+  caseData: Case;
+  isFixture: boolean;
+  modelEnabled: boolean;
+  onResumeDraft: () => void;
+  onOpenCorrection: () => void;
+  onOpenConfirmation: () => void;
+  onWithdraw: () => Promise<void>;
+  onSimulateCorrection?: () => Promise<void>;
+  onSimulateAccept?: () => Promise<void>;
+  onToggleModel?: () => void;
+  onBack: () => void;
+}
+
+export function CaseStatusView({
+  manifest,
+  caseData,
+  isFixture,
+  modelEnabled,
+  onResumeDraft,
+  onOpenCorrection,
+  onOpenConfirmation,
+  onWithdraw,
+  onSimulateCorrection,
+  onSimulateAccept,
+  onToggleModel,
+  onBack,
+}: CaseStatusViewProps): React.ReactElement {
+  const { t, formatDateTime } = useI18n();
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [previewAtt, setPreviewAtt] = useState<UiAttachmentPreview | null>(null);
+  const [previewReturnEl, setPreviewReturnEl] = useState<HTMLElement | null>(null);
+  const cancelWithdrawRef = useRef<HTMLButtonElement>(null);
+
+  const fieldLabelMap = useMemo(
+    () => new Map(manifest.fields.map((f) => [f.key, f.label])),
+    [manifest.fields]
+  );
+
+  const nonAttachmentFields = useMemo(
+    () => manifest.fields.filter((f) => f.type !== "attachment"),
+    [manifest.fields]
+  );
+
+  const canWithdraw =
+    caseData.status !== "WITHDRAWN" && caseData.status !== "ACCEPTED";
+
+  return (
+    <div className="a2a-stack-lg">
+      <div className="a2a-row-between">
+        <div className="a2a-row">
+          <StatusBadge status={caseData.status} />
+          <span className="a2a-mono" style={{ fontWeight: 600 }}>
+            {t("case.identifier", { caseId: caseData.caseId })}
+          </span>
+        </div>
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          {t("nav.myCases")}
+        </Button>
+      </div>
+
+      {/* Status & Next Step */}
+      <Card title={t("status.nextStepTitle")}>
+        {caseData.status === "NEEDS_INFO" && caseData.correction ? (
+          <AlertBanner
+            tone="attention"
+            title={t("correction.reasonTitle")}
+            actions={
+              <Button variant="primary" onClick={onOpenCorrection}>
+                {t("action.provideInfo")}
+              </Button>
+            }
+          >
+            <p>{caseData.correction.reason}</p>
+            <p className="a2a-small">{t("correction.proof")}</p>
+          </AlertBanner>
+        ) : caseData.status === "ACCEPTED" ? (
+          <AlertBanner tone="success" title={t("status.ACCEPTED")}>
+            <p>{t("status.acceptedNote")}</p>
+          </AlertBanner>
+        ) : caseData.status === "SUBMITTED" ? (
+          <AlertBanner tone="info" title={t("status.SUBMITTED")}>
+            <p>{t("status.submittedNote")}</p>
+          </AlertBanner>
+        ) : caseData.status === "WITHDRAWN" ? (
+          <AlertBanner tone="danger" title={t("status.WITHDRAWN")}>
+            <p>{t("status.withdrawnNote")}</p>
+          </AlertBanner>
+        ) : caseData.status === "AWAITING_CONFIRMATION" ? (
+          <AlertBanner
+            tone="attention"
+            title={t("status.AWAITING_CONFIRMATION")}
+            actions={
+              <Button variant="primary" onClick={onOpenConfirmation}>
+                {t("action.requestConfirmation")}
+              </Button>
+            }
+          />
+        ) : (
+          <div className="a2a-row">
+            <Button variant="primary" onClick={onResumeDraft}>
+              {t("action.resume")}
+            </Button>
+          </div>
+        )}
+
+        <p className="a2a-small a2a-tabular">
+          {t("entry.recipient", { name: manifest.recipient })} ·{" "}
+          {t("common.formVersion", { formVersion: caseData.formVersion })} ·{" "}
+          {t("common.updatedAt", { time: formatDateTime(caseData.updatedAt) })}
+        </p>
+      </Card>
+
+      {/* Receipts timeline */}
+      <Card title={t("status.receiptsTitle")}>
+        {caseData.receipts.length === 0 ? (
+          <p className="a2a-small">{t("status.noReceipts")}</p>
+        ) : (
+          <ul className="a2a-stack" data-testid="receipt-list" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+            {caseData.receipts.map((rc, idx) => (
+              <li key={rc.receiptId} data-receipt-id={rc.receiptId}>
+              <ReceiptCard
+                receipt={rc}
+                roundLabel={
+                  idx === 0
+                    ? t("confirm.roundInitial")
+                    : t("confirm.roundCorrection", { round: idx + 1 })
+                }
+              />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      {/* Submitted fields & attachments */}
+      <Card title={t("confirm.summaryTitle")}>
+        <dl className="a2a-dl">
+          {nonAttachmentFields.map((field) => {
+            const val = caseData.fields[field.key];
+            return (
+              <React.Fragment key={field.key}>
+                <dt className="a2a-dt">{field.label}</dt>
+                <dd
+                  className={
+                    field.key === "leaseNo" || field.type === "date"
+                      ? "a2a-dd a2a-mono"
+                      : "a2a-dd"
+                  }
+                >
+                  {val === undefined || val === null || String(val) === ""
+                    ? t("common.none")
+                    : String(val)}
+                </dd>
+              </React.Fragment>
+            );
+          })}
+        </dl>
+
+        <hr className="a2a-divider" />
+
+        <div className="a2a-stack">
+          <strong>{t("confirm.attachmentsTitle")}</strong>
+          {caseData.attachments.length === 0 ? (
+            <p className="a2a-small">{t("editor.noAttachment")}</p>
+          ) : (
+            caseData.attachments.map((att) => (
+              <div key={att.attachmentId} className="a2a-row-between">
+                <div className="a2a-stack" style={{ gap: "2px" }}>
+                  <span>{fieldLabelMap.get(att.key) ?? att.key}</span>
+                  <span className="a2a-mono a2a-small">{att.fileName}</span>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={(e) => {
+                    setPreviewReturnEl(e.currentTarget);
+                    setPreviewAtt(att);
+                  }}
+                >
+                  {t("action.openFile")}
+                </Button>
+              </div>
+            ))
+          )}
+        </div>
+      </Card>
+
+      {canWithdraw ? (
+        <div className="a2a-row">
+          <Button variant="secondary" onClick={() => setWithdrawOpen(true)}>
+            {t("action.withdraw")}
+          </Button>
+        </div>
+      ) : null}
+
+      {/* Local fixture demo controls (never rendered against production API) */}
+      {isFixture ? (
+        <div className="a2a-demo-bar" data-testid="fixture-demo-controls">
+          <strong className="a2a-small">{t("demo.toolbar")}</strong>
+          <div className="a2a-row">
+            {caseData.status === "SUBMITTED" && onSimulateCorrection ? (
+              <Button variant="secondary" size="sm" onClick={() => void onSimulateCorrection()}>
+                {t("demo.simCorrection")}
+              </Button>
+            ) : null}
+            {caseData.status === "SUBMITTED" && onSimulateAccept ? (
+              <Button variant="secondary" size="sm" onClick={() => void onSimulateAccept()}>
+                {t("demo.simAccept")}
+              </Button>
+            ) : null}
+            {onToggleModel ? (
+              <Button variant="ghost" size="sm" onClick={onToggleModel}>
+                {t("demo.toggleModel", {
+                  state: modelEnabled ? t("demo.on") : t("demo.off"),
+                })}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Withdraw confirmation modal — defaults focus to Cancel per design-system.md */}
+      <Modal
+        open={withdrawOpen}
+        title={t("action.withdraw")}
+        onClose={() => setWithdrawOpen(false)}
+        initialFocusRef={cancelWithdrawRef}
+        footer={
+          <>
+            <Button
+              ref={cancelWithdrawRef}
+              variant="secondary"
+              onClick={() => setWithdrawOpen(false)}
+            >
+              {t("action.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              loading={withdrawing}
+              onClick={async () => {
+                setWithdrawing(true);
+                try {
+                  await onWithdraw();
+                  setWithdrawOpen(false);
+                } finally {
+                  setWithdrawing(false);
+                }
+              }}
+            >
+              {t("action.confirmWithdraw")}
+            </Button>
+          </>
+        }
+      >
+        <p>{t("withdraw.warning")}</p>
+      </Modal>
+
+      <AttachmentPreviewModal
+        attachment={previewAtt}
+        onClose={() => setPreviewAtt(null)}
+        returnFocusTo={previewReturnEl}
+      />
+    </div>
+  );
+}

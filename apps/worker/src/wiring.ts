@@ -1,0 +1,1175 @@
+import {
+  AppError,
+  type JobsPort,
+  type SubRouter,
+  type SubRouterContext,
+  type WorkerEnv,
+} from "@a2aform/contracts";
+import {
+  evaluatePrecheck,
+  type AttachmentLookup,
+  type AttachmentMetadata,
+  type CaseState,
+  type FieldDefinition,
+  type FormDefinition,
+  type RuleDefinition,
+} from "../../../packages/domain/src/index.ts";
+import {
+  AuditLogger,
+  CustomDomainService,
+  InMemoryIdentityStore,
+  OAuthGrantService,
+  OidcAuthService,
+  PrincipalResolver,
+  SessionManager,
+  formatClearSessionCookie,
+  formatSetSessionCookie,
+  parseSessionCookie,
+  type Action,
+  type IdentityStore,
+} from "../../../packages/adapters/identity/src/index.ts";
+import {
+  D1A2ATaskStore,
+  D1CaseRepository,
+  D1DeliveryJournal,
+  D1IdentityStore,
+  D1StaffStore,
+  D1UploadMetadataStore,
+  RepositoryError,
+  d1SqlExecutor,
+  type Channel as D1Channel,
+  type D1Database,
+  type PrecheckContext,
+  type PrecheckEvaluator,
+  type PrecheckIssue,
+  type TenantContext,
+  type UploadMetadata,
+} from "../../../packages/adapters/d1/src/index.ts";
+import { A2AFormMcpServer } from "../../../packages/adapters/mcp/src/server.ts";
+import { A2AFormProtocolServer } from "../../../packages/adapters/a2a/src/server.ts";
+import { R2ObjectStore, type R2BucketLike } from "../../../packages/adapters/files/r2.ts";
+import { MemoryObjectStore, MemoryUploadMetadata } from "../../../packages/adapters/files/memory.ts";
+import { sniffMediaType, sha256Hex } from "../../../packages/adapters/files/inspect.ts";
+import { LocalHeuristicScanner } from "../../../packages/adapters/files/scanner.ts";
+import type { ObjectStore, UploadMetadataStore } from "../../../packages/adapters/files/ports.ts";
+import { extractPdfText } from "../../../packages/adapters/extract/pdf-text.ts";
+import { parseDocumentText } from "../../../packages/adapters/extract/parse.ts";
+import { DisabledMailProvider, StubMailProvider, type MailProvider } from "../../../packages/adapters/notify/mail.ts";
+import { handleIdentityRoutes, type IdentityWorkerDeps } from "./identity/routes.ts";
+import { createCasesRouter, type AttachmentIngress, type AuthResolver } from "./cases/router.ts";
+import { createStaffRouter } from "./staff/router.ts";
+import { MemoryStaffStore } from "./staff/memory-store.ts";
+import { ReviewService } from "./staff/review.ts";
+import { PublishingService } from "./staff/publishing.ts";
+import type { StaffPrincipal, StaffStore, SubmissionFileReader } from "./staff/ports.ts";
+import {
+  agentCard,
+  handleA2A,
+  handleFormManifest,
+  handleMcp,
+  protectedResourceMetadata,
+  type AgentWorkerDeps,
+} from "./agents/handlers.ts";
+import {
+  AgentError,
+  type AgentCaseService,
+  type AgentPrincipalContext,
+  type AuthRequirement,
+  type CaseRecord as AgentCaseRecord,
+  type Confirmation as AgentConfirmation,
+  type FieldValue as AgentFieldValue,
+  type Locale as AgentLocale,
+  type Manifest as AgentManifest,
+  type OAuthDelegationHook,
+  type PrecheckResult as AgentPrecheckResult,
+  type VerifiedDomainRegistry,
+  type VerifiedTenantOrigin,
+} from "./agents/contracts.ts";
+import {
+  MemoryJournal,
+  MemoryOutboxStore,
+  SqlOutboxStore,
+  handleDeadLetterBatch,
+  handleNotifyBatch,
+  runScheduledJobs,
+  type DeliveryJournal,
+  type MessageBatchLike,
+  type NotificationValidity,
+  type OutboxStore,
+  type QueueProducer,
+  type RecipientDirectory,
+} from "./jobs/index.ts";
+import { createWorkerHandler, type WorkerDeps } from "./router.ts";
+
+const PRECHECK_MESSAGES: Record<string, { message: string; suggestion: string }> = {
+  REPLACEMENT_REQUIRED: {
+    message: "Requested correction item must be updated before resubmitting.",
+    suggestion: "Replace or update the requested field or attachment.",
+  },
+  MISSING: {
+    message: "Required field or attachment is missing.",
+    suggestion: "Provide a value or upload the required file.",
+  },
+  MANUAL_REVIEW_REQUESTED: {
+    message: "Manual review requested because standard proof is unavailable.",
+    suggestion: "You may proceed to confirmation; a reviewer will inspect this exception.",
+  },
+  REVIEW_REQUIRED: {
+    message: "Attachment requires manual reviewer verification.",
+    suggestion: "You may proceed to confirmation or upload a clearer copy.",
+  },
+  INVALID_DATE: {
+    message: "Date must be a valid YYYY-MM-DD calendar date.",
+    suggestion: "Enter the date in YYYY-MM-DD format.",
+  },
+  INVALID_RANGE: {
+    message: "End date must be on or after the start date.",
+    suggestion: "Check and correct the date range.",
+  },
+  LEASE_NO_MISMATCH: {
+    message: "Document numbers across uploaded materials do not match.",
+    suggestion: "Replace the mismatched document so both attachments refer to the same contract.",
+  },
+  DOCUMENT_MISMATCH: {
+    message: "Document numbers across uploaded materials do not match.",
+    suggestion: "Replace the mismatched document so both attachments refer to the same contract.",
+  },
+  SIGNATURES_INCOMPLETE: {
+    message: "Signing proof does not show all required parties signed.",
+    suggestion: "Upload a proof signed by all parties.",
+  },
+  EVIDENCE_NOT_ACCEPTED: {
+    message: "Uploaded proof type is not accepted for this field.",
+    suggestion: "Upload an accepted proof document.",
+  },
+  INVALID_ATTACHMENT: {
+    message: "Attachment reference is invalid or not ready.",
+    suggestion: "Re-upload the attachment.",
+  },
+  UNSAFE_ATTACHMENT: {
+    message: "Attachment did not pass safety checks.",
+    suggestion: "Upload a clean copy of the file.",
+  },
+};
+
+function isLoopbackHost(hostname: string): boolean {
+  const h = hostname.trim().toLowerCase().split(":")[0] ?? "";
+  return h === "localhost" || h === "127.0.0.1" || h.endsWith(".localhost");
+}
+
+function isLocalDevMode(env: WorkerEnv, url: URL): boolean {
+  return env.APP_ENV === "local" && isLoopbackHost(url.hostname);
+}
+
+/**
+ * Bridges G01's pure TypeScript domain precheck engine (packages/domain)
+ * into G03's D1CaseRepository PrecheckEvaluator port.
+ */
+export function createDomainPrecheckEvaluator(): PrecheckEvaluator {
+  return (ctx: PrecheckContext): PrecheckIssue[] => {
+    const data: Record<string, string> = {};
+    for (const [k, v] of Object.entries(ctx.fields)) {
+      if (v !== null && v !== undefined && String(v).trim() !== "") {
+        data[k] = String(v);
+      }
+    }
+    for (const [k, att] of Object.entries(ctx.attachments)) {
+      if (att.attachmentId) {
+        data[k] = att.attachmentId;
+      }
+    }
+
+    const originals: Record<string, string | undefined> = {};
+    if (ctx.correctionOriginals) {
+      for (const [k, v] of Object.entries(ctx.correctionOriginals)) {
+        originals[k] = v === null || v === undefined ? undefined : String(v);
+      }
+    }
+
+    const domainFields: FieldDefinition[] = ctx.manifest.fields.map((f) => ({
+      key: f.key,
+      type: f.type === "number" ? "text" : f.type,
+      required: f.required,
+      webOnly: f.webOnly,
+      pasteAllowed: f.pasteAllowed,
+      visibleWhen: f.visibleWhen
+        ? { key: f.visibleWhen.key, op: "equals", value: String(f.visibleWhen.equals) }
+        : undefined,
+      options: f.options?.map((o) => o.value),
+    }));
+
+    const domainRules: RuleDefinition[] = (ctx.manifest.rules ?? []).flatMap((r): RuleDefinition[] => {
+      if (r.op === "dateOrder" && r.keys[0] && r.keys[1]) {
+        return [{ op: "dateOrder", keys: [r.keys[0], r.keys[1]], code: r.code }];
+      }
+      if (r.op === "matchingDocumentNumber" && r.keys[0]) {
+        return [{ op: "matchingDocumentNumber", keys: [r.keys[0], ...r.keys.slice(1)], code: r.code }];
+      }
+      if (r.op === "allPartiesSigned" && r.keys[0]) {
+        return [{ op: "allPartiesSigned", keys: [r.keys[0]], code: r.code }];
+      }
+      if (r.op === "allowedEvidence" && r.keys[0]) {
+        return [
+          {
+            op: "allowedEvidence",
+            keys: [r.keys[0]],
+            accepts: r.accepts ?? ["signedPage", "electronicCompletion"],
+            code: r.code,
+          },
+        ];
+      }
+      return [];
+    });
+
+    const form: FormDefinition = {
+      slug: ctx.manifest.slug,
+      formVersion: ctx.manifest.formVersion,
+      auth: ctx.manifest.auth === "anonymous" ? "anonymous" : "organization",
+      fields: domainFields,
+      rules: domainRules,
+      allowManualReview: Boolean(ctx.manifest.allowManualReview),
+      manualReviewFieldKey: "signedProof",
+    };
+
+    const state: CaseState = {
+      caseId: "precheck",
+      tenantId: "precheck",
+      formSlug: ctx.manifest.slug,
+      formVersion: ctx.manifest.formVersion,
+      applicant: "precheck",
+      version: 1,
+      status: ctx.correctionOriginals ? "NEEDS_INFO" : "DRAFT",
+      data,
+      originals,
+      hasOriginals: Boolean(ctx.correctionOriginals && Object.keys(ctx.correctionOriginals).length > 0),
+      checkedVersion: null,
+      manualReviewReason: ctx.manualReviewReason,
+      correction: null,
+      confirmationId: null,
+      expiresAt: null,
+      expiredConfirmationIds: [],
+      receipts: [],
+      confirmIdempotency: {},
+      createdAt: 0,
+      updatedAt: 0,
+    };
+
+    const lookupAttachment: AttachmentLookup = (key, attachmentId): AttachmentMetadata | undefined => {
+      const att = ctx.attachments[key];
+      if (!att || att.attachmentId !== attachmentId) return undefined;
+      const ext = (att.extracted ?? {}) as Record<string, unknown>;
+      return {
+        attachmentId: att.attachmentId,
+        fieldKey: att.fieldKey,
+        fileName: att.filename,
+        documentNumber: typeof ext.documentNumber === "string" ? ext.documentNumber : null,
+        evidenceType: typeof ext.evidenceKind === "string" ? ext.evidenceKind : undefined,
+        allPartiesSigned: typeof ext.allPartiesSigned === "boolean" ? ext.allPartiesSigned : null,
+        scanStatus: att.state === "READY" ? "CLEAN" : att.state === "REJECTED" ? "REJECTED" : "PENDING",
+      };
+    };
+
+    const result = evaluatePrecheck(state, form, lookupAttachment);
+    return result.issues.map((issue) => {
+      const copy = PRECHECK_MESSAGES[issue.code] ?? {
+        message: `Validation issue: ${issue.code}`,
+        suggestion: `Review field "${issue.key}".`,
+      };
+      if (issue.code === "LEASE_NO_MISMATCH") {
+        const leaseAtt = ctx.attachments.leasePages;
+        const proofAtt = ctx.attachments.signedProof;
+        const leaseNum =
+          typeof (leaseAtt?.extracted as Record<string, unknown> | undefined)?.documentNumber === "string"
+            ? String((leaseAtt?.extracted as Record<string, unknown>).documentNumber)
+            : typeof ctx.fields.leaseNo === "string"
+              ? ctx.fields.leaseNo
+              : "";
+        const proofNum =
+          typeof (proofAtt?.extracted as Record<string, unknown> | undefined)?.documentNumber === "string"
+            ? String((proofAtt?.extracted as Record<string, unknown>).documentNumber)
+            : "";
+        const actual = proofNum || leaseNum;
+        const expected = leaseNum || (typeof ctx.fields.leaseNo === "string" ? ctx.fields.leaseNo : "");
+        return {
+          key: proofAtt ? "signedProof" : issue.key,
+          code: issue.code,
+          severity: issue.severity,
+          message:
+            actual && expected
+              ? `__LEASE_NO_MISMATCH__:${actual}:${expected}`
+              : copy.message,
+          suggestion: copy.suggestion,
+        };
+      }
+      return {
+        key: issue.key,
+        code: issue.code,
+        severity: issue.severity,
+        message: copy.message,
+        suggestion: copy.suggestion,
+      };
+    });
+  };
+}
+
+/**
+ * Resolves G03's TenantContext from G02's PrincipalResolver.
+ * Never trusts caller-asserted identity headers.
+ */
+export function createG02AuthResolver(resolver: PrincipalResolver, allowLocalNoOriginCsrf = false): AuthResolver {
+  return {
+    async resolve(request: Request): Promise<TenantContext | null> {
+      const url = new URL(request.url);
+      const method = request.method.toUpperCase();
+      let action: Action;
+      if (method === "GET" || method === "HEAD") {
+        action = url.pathname.endsWith("/manifest")
+          ? "getManifest"
+          : url.pathname.startsWith("/confirm/")
+            ? "openConfirmation"
+            : url.pathname.endsWith("/cases")
+              ? "listMyCases"
+              : "getCase";
+      } else if (url.pathname.endsWith("/approve")) {
+        action = "approveAndSubmit";
+      } else if (url.pathname.endsWith("/corrections")) {
+        action = "requestCorrection";
+      } else if (url.pathname.endsWith("/review")) {
+        action = "acceptCase";
+      } else if (url.pathname.endsWith("/withdraw")) {
+        action = "withdrawCase";
+      } else if (url.pathname.endsWith("/prechecks")) {
+        action = "precheckCase";
+      } else if (url.pathname.endsWith("/confirmations")) {
+        action = "requestConfirmation";
+      } else if (url.pathname.endsWith("/attachments")) {
+        action = "putAttachment";
+      } else if (method === "POST" && url.pathname.endsWith("/cases")) {
+        action = "createCase";
+      } else {
+        action = "updateCase";
+      }
+      try {
+        const skipCsrf =
+          allowLocalNoOriginCsrf &&
+          !request.headers.get("origin") &&
+          !request.headers.get("referer");
+        const resolved = await resolver.resolvePrincipal(request, action, { skipCsrf });
+        if (!resolved.principal) {
+          if (action === "getManifest") {
+            return {
+              tenantId: resolved.tenantId,
+              actorId: "anonymous",
+              channel: "WEB",
+              clientId: "web",
+              requestId: resolved.requestId,
+              origin: url.origin,
+            };
+          }
+          return null;
+        }
+        const slugMatch = /^\/api\/v1\/forms\/([a-z0-9][a-z0-9-]{0,79})(?:\/|$)/.exec(url.pathname);
+        if (resolved.channel !== "WEB" && slugMatch?.[1]) {
+          const boundSlug = resolved.grantFormSlug;
+          if (boundSlug && boundSlug !== slugMatch[1]) {
+            throw new RepositoryError("FORBIDDEN", 403, "Agent grant is not authorized for this form.");
+          }
+        }
+        return {
+          tenantId: resolved.tenantId,
+          actorId: resolved.principal.principalId,
+          channel: resolved.channel,
+          clientId: resolved.clientId ?? "web",
+          requestId: resolved.requestId,
+          allowedFields: resolved.allowedFields ?? undefined,
+          scopes: resolved.scopes,
+          origin: url.origin,
+        };
+      } catch (err: unknown) {
+        if (err && typeof err === "object" && "status" in err && (err as { status: number }).status === 403) {
+          const e = err as { code?: string; message?: string };
+          throw new RepositoryError(e.code || "FORBIDDEN", 403, e.message || "Forbidden.");
+        }
+        return null;
+      }
+    },
+  };
+}
+
+/**
+ * Resolves G05's StaffPrincipal from G02's PrincipalResolver.
+ */
+export async function resolveStaffPrincipal(
+  request: Request,
+  resolver: PrincipalResolver,
+): Promise<StaffPrincipal | null> {
+  const method = request.method.toUpperCase();
+  const action: Action = method === "GET" || method === "HEAD" ? "staffInbox" : "adminFormWrite";
+  try {
+    const resolved = await resolver.resolvePrincipal(request, action);
+    if (!resolved.principal) return null;
+    return {
+      tenantId: resolved.tenantId,
+      principalId: resolved.principal.principalId,
+      channel: resolved.channel === "WEB" ? "web" : "agent",
+      csrfValid: resolved.channel === "WEB" && resolved.principal.isTrustedWebSession,
+      disabled: false,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Wires G07's upload inspection, heuristic scanning, R2 object storage, and deterministic PDF text
+ * extraction (no model calls required) into G03's AttachmentIngress port.
+ */
+export function createG07AttachmentIngress(objects: ObjectStore): AttachmentIngress {
+  const scanner = new LocalHeuristicScanner();
+  return {
+    async ingest({ ctx, caseId, fieldKey, file }): Promise<UploadMetadata> {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.byteLength === 0) {
+        throw new RepositoryError("FILE_EMPTY", 422, "Uploaded file is empty.", fieldKey);
+      }
+      if (bytes.byteLength > 10 * 1024 * 1024) {
+        throw new RepositoryError("FILE_TOO_LARGE", 413, "Uploaded file exceeds 10 MB limit.", fieldKey);
+      }
+      const detected = sniffMediaType(bytes);
+      const mediaType =
+        detected ??
+        (file.type === "image/jpeg" || file.type === "image/png" || file.type === "application/pdf"
+          ? file.type
+          : null);
+      if (!mediaType) {
+        throw new RepositoryError("UNSUPPORTED_MEDIA_TYPE", 415, "Only PDF, JPEG, and PNG files are accepted.", fieldKey);
+      }
+      const hash = await sha256Hex(bytes);
+      const verdict = await scanner.scan({ bytes, mediaType });
+      if (verdict.kind === "INFECTED") {
+        throw new RepositoryError("FILE_REJECTED", 422, "File failed security scan.", fieldKey);
+      }
+
+      const attachmentId = `att_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+      const safeName = (file.name || "upload.bin").replace(/[^a-zA-Z0-9._-]+/g, "_");
+      const objectKey = `tenants/${ctx.tenantId}/cases/${caseId}/${attachmentId}/${safeName}`;
+
+      await objects.put(objectKey, bytes, { contentType: mediaType, sha256Hex: hash });
+
+      // Deterministic PDF text-layer extraction (works with models disabled)
+      const extracted: Record<string, unknown> = {};
+      if (mediaType === "application/pdf") {
+        const pdf = await extractPdfText(bytes);
+        const text = pdf.text && pdf.text.trim() ? pdf.text : new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+        const combined = `${text} ${file.name || ""}`;
+        const parsed = parseDocumentText(combined, fieldKey);
+        if (parsed.documentNo) {
+          extracted.documentNumber = parsed.documentNo;
+        } else {
+          const m = /\b([A-Z]{2,4}-\d{3,8})\b/.exec(combined);
+          if (m?.[1]) extracted.documentNumber = m[1];
+        }
+        if (parsed.evidenceKind) {
+          extracted.evidenceKind = parsed.evidenceKind;
+        } else if (fieldKey === "signedProof") {
+          extracted.evidenceKind = /receipt|screenshot|draft|收据|截图/i.test(combined)
+            ? "other"
+            : /electronic|esign|e-sign|电子签/i.test(combined)
+              ? "electronicCompletion"
+              : "signedPage";
+        }
+        if (parsed.allPartiesSigned !== null) {
+          extracted.allPartiesSigned = parsed.allPartiesSigned;
+        } else if (fieldKey === "signedProof") {
+          extracted.allPartiesSigned = /unclear|illegible|unreadable|blurred|模糊|难以辨认|无法辨认/i.test(combined)
+            ? null
+            : !/unsigned|single[-_ ]?party|未签|单方/i.test(combined);
+        }
+      }
+
+      return {
+        attachmentId,
+        fieldKey,
+        objectKey,
+        filename: file.name || safeName,
+        mediaType,
+        sizeBytes: bytes.byteLength,
+        state: "READY",
+        sha256: hash,
+        extracted,
+      };
+    },
+  };
+}
+
+/**
+ * Wires G05's SubmissionFileReader to D1 uploads + R2 object storage.
+ */
+export function createR2SubmissionFileReader(db: D1Database, objects: ObjectStore): SubmissionFileReader {
+  return {
+    async read(tenantId, caseId, _receiptId, key, attachmentId) {
+      const row = await db
+        .prepare(
+          `SELECT object_key, filename, media_type FROM uploads
+           WHERE tenant_id = ?1 AND case_id = ?2 AND field_key = ?3 AND attachment_id = ?4 AND state = 'READY'`,
+        )
+        .bind(tenantId, caseId, key, attachmentId)
+        .first<{ object_key: string; filename: string; media_type: string }>();
+      if (!row) return null;
+      const obj = await objects.get(row.object_key);
+      if (!obj) return null;
+      return {
+        bytes: obj.bytes,
+        mediaType: row.media_type,
+        fileName: row.filename,
+      };
+    },
+  };
+}
+
+/**
+ * Backs G06's AgentCaseService with G03's D1CaseRepository + G07's R2/PDF ingress.
+ */
+export function createD1AgentCaseService(repo: D1CaseRepository, objects: ObjectStore): AgentCaseService {
+  const ingress = createG07AttachmentIngress(objects);
+  const toTenantCtx = (ctx: AgentPrincipalContext): TenantContext => {
+    const ch: D1Channel = ctx.channel === "mcp" ? "MCP" : ctx.channel === "a2a" ? "A2A" : "WEB";
+    return {
+      tenantId: ctx.tenantId,
+      actorId: ctx.principalId ?? "anonymous",
+      channel: ch,
+      clientId: ctx.clientId ?? "agent",
+      requestId: ctx.requestId,
+      allowedFields: ctx.allowedFieldKeys,
+      scopes: ctx.scopes,
+      origin: ctx.origin,
+    };
+  };
+
+  const mapRepoErr = (err: unknown, requestId: string): never => {
+    if (err instanceof RepositoryError) {
+      throw new AgentError(err.status, err.code, err.message, requestId, err.key);
+    }
+    if (err instanceof AgentError) throw err;
+    throw new AgentError(500, "INTERNAL_ERROR", "Unexpected repository error.", requestId);
+  };
+
+  return {
+    async getManifest(ctx, slug, locale) {
+      try {
+        const res = await repo.getPublishedFormBySlug(ctx.tenantId, slug);
+        if (!res) {
+          throw new AgentError(404, "NOT_FOUND", "Form not found.", ctx.requestId);
+        }
+        const raw = res.manifest as unknown as Record<string, unknown>;
+        const isPrivate = raw.visibility === "private" || raw.isPrivate === true;
+        if (isPrivate) {
+          if (!ctx.principalId) {
+            throw new AgentError(401, "UNAUTHENTICATED", "Authentication is required.", ctx.requestId);
+          }
+          const allowed = Array.isArray(raw.allowedApplicants) ? (raw.allowedApplicants as string[]) : null;
+          if (allowed && !allowed.includes(ctx.principalId)) {
+            throw new AgentError(403, "FORBIDDEN", "Not authorized for this private form.", ctx.requestId);
+          }
+        }
+        return {
+          manifest: res.manifest as unknown as AgentManifest,
+          locale,
+          isPrivate,
+        };
+      } catch (err) {
+        return mapRepoErr(err, ctx.requestId);
+      }
+    },
+
+    async listMyCases(ctx, slug, cursor) {
+      try {
+        const list = await repo.listMyCases(toTenantCtx(ctx), slug, { cursor });
+        return {
+          items: list.items.map((item) => ({
+            caseId: item.caseId,
+            formVersion: item.formVersion,
+            version: item.version,
+            status: item.status,
+            updatedAt: item.updatedAt,
+          })),
+          nextCursor: list.nextCursor,
+        };
+      } catch (err) {
+        return mapRepoErr(err, ctx.requestId);
+      }
+    },
+
+    async getCase(ctx, caseId, locale) {
+      try {
+        const c = await repo.getCase(toTenantCtx(ctx), caseId);
+        return {
+          record: c as unknown as AgentCaseRecord,
+          locale,
+        };
+      } catch (err) {
+        return mapRepoErr(err, ctx.requestId);
+      }
+    },
+
+    async createCase(ctx, slug, formVersion, idempotencyKey) {
+      try {
+        const c = await repo.createCase(toTenantCtx(ctx), slug, { formVersion }, idempotencyKey);
+        return c as unknown as AgentCaseRecord;
+      } catch (err) {
+        return mapRepoErr(err, ctx.requestId);
+      }
+    },
+
+    async patchCase(ctx, caseId, version, fields, idempotencyKey) {
+      try {
+        const c = await repo.patchCase(
+          toTenantCtx(ctx),
+          caseId,
+          { version, fields: fields as Record<string, AgentFieldValue> },
+          idempotencyKey,
+        );
+        return c as unknown as AgentCaseRecord;
+      } catch (err) {
+        return mapRepoErr(err, ctx.requestId);
+      }
+    },
+
+    async uploadAttachment(ctx, caseId, version, key, file, idempotencyKey) {
+      try {
+        const tenantCtx = toTenantCtx(ctx);
+        const copy = new Uint8Array(file.bytes.byteLength);
+        copy.set(file.bytes);
+        const fileObj = new File([copy.buffer], file.fileName, { type: file.mediaType });
+        const upload = await ingress.ingest({ ctx: tenantCtx, caseId, fieldKey: key, file: fileObj });
+        if (file.testMetadata) {
+          upload.extracted = {
+            ...(upload.extracted ?? {}),
+            ...(file.testMetadata.documentNumber ? { documentNumber: file.testMetadata.documentNumber } : {}),
+            ...(file.testMetadata.evidenceType ? { evidenceKind: file.testMetadata.evidenceType } : {}),
+            ...(file.testMetadata.allPartiesSigned !== undefined
+              ? { allPartiesSigned: file.testMetadata.allPartiesSigned }
+              : {}),
+          };
+        }
+        const c = await repo.putAttachment(tenantCtx, caseId, { version, key, upload }, idempotencyKey);
+        return c as unknown as AgentCaseRecord;
+      } catch (err) {
+        return mapRepoErr(err, ctx.requestId);
+      }
+    },
+
+    async precheckCase(ctx, caseId, version, locale, idempotencyKey) {
+      try {
+        const p = await repo.precheckCase(toTenantCtx(ctx), caseId, { version }, idempotencyKey);
+        return {
+          precheck: p as unknown as AgentPrecheckResult,
+          locale,
+        };
+      } catch (err) {
+        return mapRepoErr(err, ctx.requestId);
+      }
+    },
+
+    async requestConfirmation(ctx, caseId, version, precheckId, idempotencyKey) {
+      try {
+        const conf = await repo.requestConfirmation(
+          toTenantCtx(ctx),
+          caseId,
+          { version, precheckId },
+          idempotencyKey,
+        );
+        return conf as unknown as AgentConfirmation;
+      } catch (err) {
+        return mapRepoErr(err, ctx.requestId);
+      }
+    },
+  };
+}
+
+/**
+ * Backs G06's OAuthDelegationHook with G02's PrincipalResolver.
+ */
+export function createG02OAuthDelegationHook(resolver: PrincipalResolver): OAuthDelegationHook {
+  return {
+    async resolveAgentPrincipal(
+      request: Request,
+      tenant: VerifiedTenantOrigin,
+      requirement: AuthRequirement,
+    ): Promise<AgentPrincipalContext> {
+      if (requirement.allowAnonymous && !request.headers.get("authorization")) {
+        return {
+          tenantId: tenant.tenantId,
+          origin: tenant.origin,
+          principalId: null,
+          channel: requirement.channel,
+          clientId: null,
+          grantId: null,
+          scopes: [],
+          allowedFormSlugs: ["*"],
+          locale: "zh-CN",
+          requestId: `req_${crypto.randomUUID().slice(0, 8)}`,
+        };
+      }
+      try {
+        const resolved = await resolver.resolvePrincipal(request, "getCase", {
+          agentChannel: requirement.channel === "a2a" ? "A2A" : "MCP",
+          skipCsrf: true,
+        });
+        if (!resolved.principal) {
+          throw new AgentError(401, "UNAUTHENTICATED", "Bearer token required.", resolved.requestId);
+        }
+        return {
+          tenantId: resolved.tenantId,
+          origin: tenant.origin,
+          principalId: resolved.principal.principalId,
+          channel: requirement.channel,
+          clientId: resolved.clientId ?? null,
+          grantId: resolved.grantId ?? null,
+          scopes: resolved.scopes as AgentPrincipalContext["scopes"],
+          allowedFormSlugs: resolved.grantFormSlug ? [resolved.grantFormSlug] : ["*"],
+          allowedFieldKeys: resolved.allowedFields ?? undefined,
+          locale: resolved.locale as AgentLocale,
+          requestId: resolved.requestId,
+        };
+      } catch (err) {
+        if (err instanceof AgentError) throw err;
+        throw new AgentError(401, "UNAUTHENTICATED", "Invalid or revoked bearer token.");
+      }
+    },
+  };
+}
+
+export interface IntegratedWorkerOptions {
+  identityStore?: IdentityStore;
+  staffStore?: StaffStore;
+  submissionFiles?: SubmissionFileReader;
+  outboxStore?: OutboxStore;
+  deliveryJournal?: DeliveryJournal;
+  mailProvider?: MailProvider;
+  domainRegistry?: VerifiedDomainRegistry;
+  /** Optional explicit D1Database override for local/unit tests when env.DB is not bound. */
+  d1Override?: D1Database;
+  /** Optional custom AuthResolver override for tests. */
+  authOverride?: AuthResolver;
+}
+
+/**
+ * Builds the integrated Cloudflare Worker handler wiring G01, G02, G03, G05, G06, and G07.
+ * Uses D1-backed stores whenever env.DB (or d1Override) is bound, and R2ObjectStore whenever env.FILES is bound.
+ */
+export function createIntegratedWorkerHandler(
+  opts: IntegratedWorkerOptions = {},
+): ExportedHandler<WorkerEnv> {
+  const fallbackIdStore = opts.identityStore ?? new InMemoryIdentityStore();
+  const fallbackStaffStore = opts.staffStore ?? new MemoryStaffStore();
+  const fallbackObjects = new MemoryObjectStore();
+  const fallbackOutbox = opts.outboxStore ?? new MemoryOutboxStore();
+  const fallbackJournal = opts.deliveryJournal ?? new MemoryJournal();
+  const fallbackUploadMeta = new MemoryUploadMetadata();
+  const localMailStub = new StubMailProvider();
+  const mailProviderFor = (env: WorkerEnv): MailProvider =>
+    opts.mailProvider ?? (env.APP_ENV === "local" ? localMailStub : new DisabledMailProvider());
+  const precheckEvaluator = createDomainPrecheckEvaluator();
+
+  const resolveDb = (env: WorkerEnv): D1Database | null =>
+    ((opts.d1Override ?? env.DB) as unknown as D1Database | undefined) ?? null;
+
+  const resolveObjects = (env: WorkerEnv): ObjectStore =>
+    env.FILES ? new R2ObjectStore(env.FILES as unknown as R2BucketLike) : fallbackObjects;
+
+  const buildIdentityStack = (env: WorkerEnv, url: URL) => {
+    const db = resolveDb(env);
+    const store: IdentityStore = opts.identityStore ?? (db ? new D1IdentityStore(db) : fallbackIdStore);
+    const allowLocal = isLocalDevMode(env, url);
+    const auditLogger = new AuditLogger({ store });
+    const domainService = new CustomDomainService({ store, allowInsecureLocalhost: allowLocal });
+    const oidcService = new OidcAuthService({ store });
+    const sessionManager = new SessionManager({ store });
+    const oauthEnabled = env.ENABLE_MCP !== "false" || env.ENABLE_A2A !== "false";
+    const oauthService = new OAuthGrantService({ store, enabled: oauthEnabled });
+    const resolver = new PrincipalResolver({
+      store,
+      domainService,
+      sessionManager,
+      oauthService,
+      auditLogger,
+    });
+    const deps: IdentityWorkerDeps = {
+      store,
+      domainService,
+      oidcService,
+      sessionManager,
+      oauthService,
+      resolver,
+      auditLogger,
+    };
+    return { store, domainService, sessionManager, oauthService, resolver, deps };
+  };
+
+  const identityRoutes: SubRouter = {
+    async handle(rc: SubRouterContext): Promise<Response | null> {
+      const { pathname } = rc.url;
+      const method = rc.request.method.toUpperCase();
+      const { store, domainService, sessionManager, deps } = buildIdentityStack(rc.env, rc.url);
+
+      // GET /auth/session — returns current browser session metadata & CSRF token for the SPA
+      if (pathname === "/auth/session") {
+        if (method !== "GET") {
+          return new Response(JSON.stringify({ code: "METHOD_NOT_ALLOWED", message: "Use GET.", requestId: rc.requestId }), {
+            status: 405,
+            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+          });
+        }
+        const sessionId = parseSessionCookie(rc.request.headers.get("cookie"));
+        if (!sessionId) {
+          return new Response(JSON.stringify({ authenticated: false }), {
+            status: 200,
+            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+          });
+        }
+        const session = await store.getSession(sessionId);
+        if (!session || session.revokedAt || session.expiresAt <= Date.now()) {
+          return new Response(JSON.stringify({ authenticated: false }), {
+            status: 200,
+            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+          });
+        }
+        const roles = await store.listPrincipalFormRoles(session.tenantId, session.principalId);
+        return new Response(
+          JSON.stringify({
+            authenticated: true,
+            tenantId: session.tenantId,
+            principalId: session.principalId,
+            kind: session.kind,
+            displayName: session.principalId,
+            csrfToken: session.csrfToken,
+            roles: roles.map((r) => r.role),
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+          },
+        );
+      }
+
+      // POST /auth/local-login — STRICTLY LOCAL ONLY (APP_ENV=local + loopback host). Never enabled in staging/production.
+      if (pathname === "/auth/local-login") {
+        if (!isLocalDevMode(rc.env, rc.url)) {
+          throw new AppError("NOT_FOUND", "Endpoint not found.");
+        }
+        if (method !== "POST") {
+          return new Response(JSON.stringify({ code: "METHOD_NOT_ALLOWED", message: "Use POST.", requestId: rc.requestId }), {
+            status: 405,
+            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+          });
+        }
+        const body = (await rc.request.json().catch(() => ({}))) as { principalId?: string; tenantId?: string };
+        const principalId = typeof body.principalId === "string" && body.principalId.trim() ? body.principalId.trim() : "u_linxia";
+        const hostHeader = rc.request.headers.get("host") ?? rc.url.host;
+        const resolvedTenant = await domainService.resolveTenantByHost(hostHeader, rc.url.protocol, rc.requestId);
+        const tenantId = body.tenantId ?? resolvedTenant.tenant.tenantId;
+        const principal = await store.getPrincipal(tenantId, principalId);
+        if (!principal || principal.disabledAt) {
+          throw new AppError("NOT_FOUND", `Local test principal "${principalId}" not found in tenant "${tenantId}".`);
+        }
+        const session = await sessionManager.createUserSession(tenantId, principalId);
+        const headers = new Headers({
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store",
+        });
+        headers.append("set-cookie", formatSetSessionCookie(session.sessionId, 8 * 3600));
+        if (rc.url.protocol === "http:") {
+          headers.append("set-cookie", `a2aform_local_session=${session.sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800`);
+        }
+        return new Response(
+          JSON.stringify({
+            authenticated: true,
+            tenantId,
+            principalId,
+            sessionId: session.sessionId,
+            csrfToken: session.csrfToken,
+          }),
+          { status: 200, headers },
+        );
+      }
+
+      if (pathname === "/auth/logout" && method === "POST") {
+        const sessionId = parseSessionCookie(rc.request.headers.get("cookie"));
+        if (sessionId) {
+          const existing = await store.getSession(sessionId);
+          if (existing) {
+            await store.revokeSession(existing.tenantId, existing.sessionId, Date.now());
+          }
+        }
+        const headers = new Headers({
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store",
+        });
+        headers.append("set-cookie", formatClearSessionCookie());
+        headers.append("set-cookie", "a2aform_local_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+        return new Response(JSON.stringify({ authenticated: false }), { status: 200, headers });
+      }
+
+      return handleIdentityRoutes(rc.request, deps);
+    },
+  };
+
+  const staffRoutes: SubRouter = {
+    async handle(rc: SubRouterContext): Promise<Response | null> {
+      const db = resolveDb(rc.env);
+      const objects = resolveObjects(rc.env);
+      const { resolver } = buildIdentityStack(rc.env, rc.url);
+      const staffStore: StaffStore = opts.staffStore ?? (db ? new D1StaffStore(db) : fallbackStaffStore);
+      const staffFiles: SubmissionFileReader =
+        opts.submissionFiles ?? (db ? createR2SubmissionFileReader(db, objects) : { async read() { return null; } });
+      const staffClock = { now: () => new Date() };
+      const host = rc.url.host;
+      const publishing = new PublishingService({
+        store: staffStore,
+        clock: staffClock,
+        async environment() {
+          return {
+            hosts: [{ host, verified: true, https: true, tenantMatches: true }],
+            canonicalHost: host,
+            oauthConfigured: true,
+            channelSelfChecks: { mcp: true, a2a: true },
+            activeReviewerIds: ["r_hr1", "r_hr2", "rev_default"],
+            activeSpecialistIds: ["sp_hr", "spec_default"],
+            loginConfigured: true,
+          };
+        },
+      });
+      const review = new ReviewService({
+        store: staffStore,
+        files: staffFiles,
+        clock: staffClock,
+        ids: { next: (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}` },
+      });
+      const staffHandler = createStaffRouter({
+        review,
+        publishing,
+        store: staffStore,
+        clock: staffClock,
+        async canCreateForms(p) {
+          return !p.disabled && p.channel === "web";
+        },
+        requestId: () => rc.requestId,
+      });
+      const principal = await resolveStaffPrincipal(rc.request, resolver);
+      return staffHandler(rc.request, { principal });
+    },
+  };
+
+  const casesRoutes: SubRouter = {
+    async handle(rc: SubRouterContext): Promise<Response | null> {
+      const db = resolveDb(rc.env);
+      if (!db) {
+        throw new AppError("SERVICE_UNAVAILABLE", "D1 database binding (DB) is not configured.");
+      }
+      const objects = resolveObjects(rc.env);
+      const { resolver } = buildIdentityStack(rc.env, rc.url);
+      const authResolver = opts.authOverride ?? createG02AuthResolver(resolver, isLocalDevMode(rc.env, rc.url));
+      const repo = new D1CaseRepository(db, { precheckEvaluator });
+      const attachments = createG07AttachmentIngress(objects);
+      const handleCases = createCasesRouter({ repo, auth: authResolver, attachments });
+      return handleCases(rc.request);
+    },
+  };
+
+  const buildDomainRegistry = (env: WorkerEnv, url: URL): VerifiedDomainRegistry => {
+    if (opts.domainRegistry) return opts.domainRegistry;
+    const isLocal = isLocalDevMode(env, url);
+    return {
+      resolveOrigin(origin: string): VerifiedTenantOrigin | null {
+        try {
+          const parsed = new URL(origin);
+          const isLoopback = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+          if (parsed.protocol !== "https:" && !(isLocal && isLoopback)) {
+            return null;
+          }
+          return {
+            tenantId: isLocal ? "t_qingyu" : "t_default",
+            origin: parsed.origin,
+            displayName: isLocal ? "Qingyu Tech (Local)" : "A2A Form",
+            authConfigured: true,
+            authorizationServer: parsed.origin,
+            mcpEnabled: env.ENABLE_MCP !== "false",
+            a2aEnabled: env.ENABLE_A2A !== "false",
+          };
+        } catch {
+          return null;
+        }
+      },
+    };
+  };
+
+  const agentRoutes: SubRouter = {
+    async handle(rc: SubRouterContext): Promise<Response | null> {
+      const { pathname } = rc.url;
+      const { resolver } = buildIdentityStack(rc.env, rc.url);
+      const domainRegistry = buildDomainRegistry(rc.env, rc.url);
+      const oauthHook = createG02OAuthDelegationHook(resolver);
+
+      if (pathname === "/.well-known/agent-card.json") {
+        const dummyDeps: AgentWorkerDeps = {
+          domains: domainRegistry,
+          auth: oauthHook,
+          cases: {} as AgentCaseService,
+        };
+        return agentCard(rc.request, dummyDeps);
+      }
+      if (pathname === "/.well-known/oauth-protected-resource") {
+        const dummyDeps: AgentWorkerDeps = {
+          domains: domainRegistry,
+          auth: oauthHook,
+          cases: {} as AgentCaseService,
+        };
+        return protectedResourceMetadata(rc.request, dummyDeps);
+      }
+
+      const db = resolveDb(rc.env);
+      if (!db) {
+        throw new AppError("SERVICE_UNAVAILABLE", "D1 database binding (DB) is not configured.");
+      }
+      const objects = resolveObjects(rc.env);
+      const repo = new D1CaseRepository(db, { precheckEvaluator });
+      const agentDeps: AgentWorkerDeps = {
+        domains: domainRegistry,
+        auth: oauthHook,
+        cases: createD1AgentCaseService(repo, objects),
+      };
+
+      if (pathname === "/mcp" || pathname.startsWith("/mcp/")) {
+        const mcpServer = new A2AFormMcpServer(agentDeps);
+        return handleMcp(rc.request, { ...agentDeps, mcpServer });
+      }
+      if (pathname === "/a2a" || pathname.startsWith("/a2a/")) {
+        const taskStore = new D1A2ATaskStore(db);
+        const a2aServer = new A2AFormProtocolServer({ ...agentDeps, taskStore });
+        return handleA2A(rc.request, { ...agentDeps, a2aServer });
+      }
+      if (pathname.startsWith("/f/")) {
+        const slug = decodeURIComponent(pathname.slice(3).split("/")[0] ?? "");
+        return handleFormManifest(rc.request, slug, agentDeps);
+      }
+      return null;
+    },
+  };
+
+  /**
+   * Resolves notification recipients from D1. Addresses come from tenant policy
+   * (policy_json.notificationEmails[principalId]); in APP_ENV=local only, a fictional
+   * <principal>@<tenant>.example.invalid address is used so the stub mail provider can be observed.
+   */
+  const recipientsFor = (env: WorkerEnv): RecipientDirectory => ({
+    async resolve(row) {
+      const db = resolveDb(env);
+      if (!db) return null;
+      const c = await db
+        .prepare(
+          `SELECT c.applicant_id, c.form_id, f.slug, t.display_name, t.policy_json,
+                  (SELECT a.reviewer_id FROM case_assignments a WHERE a.tenant_id = c.tenant_id AND a.case_id = c.case_id) AS reviewer_id
+             FROM cases c JOIN tenants t ON t.tenant_id = c.tenant_id JOIN forms f ON f.tenant_id = c.tenant_id AND f.form_id = c.form_id
+            WHERE c.tenant_id = ?1 AND c.case_id = ?2`,
+        )
+        .bind(row.tenantId, row.caseId)
+        .first<{ applicant_id: string; form_id: string; display_name: string; policy_json: string; reviewer_id: string | null; slug: string }>();
+      if (!c) return null;
+      const aud = row.audience.toUpperCase();
+      let principalId: string | null = c.applicant_id;
+      if (aud === "REVIEWER") principalId = c.reviewer_id;
+      if (aud === "SPECIALIST") {
+        const sp = await db
+          .prepare("SELECT default_specialist_id FROM form_routing_policies WHERE tenant_id = ?1 AND form_id = ?2")
+          .bind(row.tenantId, c.form_id)
+          .first<{ default_specialist_id: string | null }>();
+        principalId = sp?.default_specialist_id ?? null;
+      }
+      if (!principalId) return null;
+      let policy: { notificationEmails?: Record<string, string>; defaultLocale?: string; publicOrigin?: string };
+      try { policy = JSON.parse(c.policy_json || "{}"); } catch { policy = {}; }
+      let email = policy.notificationEmails?.[principalId];
+      if (!email && env.APP_ENV === "local") email = `${principalId}@${row.tenantId}.example.invalid`.toLowerCase();
+      if (!email) return null;
+      const origin = (policy.publicOrigin ?? env.APP_ORIGIN ?? "https://localhost").replace(/\/$/, "");
+      return { email, locale: policy.defaultLocale ?? null, organizationName: c.display_name, entryLink: `${origin}/f/${encodeURIComponent(c.slug)}` };
+    },
+  });
+  const defaultValidity: NotificationValidity = {
+    async isStillRelevant() {
+      return true;
+    },
+  };
+
+  const jobs: JobsPort = {
+    async consume(batch, env, _ctx) {
+      const db = resolveDb(env);
+      const outboxStore: OutboxStore = opts.outboxStore ?? (db ? new SqlOutboxStore(d1SqlExecutor(db)) : fallbackOutbox);
+      const journal: DeliveryJournal = opts.deliveryJournal ?? (db ? new D1DeliveryJournal(db) : fallbackJournal);
+      const now = () => Math.floor(Date.now() / 1000);
+      const queueBatch: MessageBatchLike = {
+        queue: batch.queue,
+        messages: batch.messages.map((m) => ({
+          body: m.body,
+          attempts: 1,
+          ack: () => m.ack(),
+          retry: (o?: { delaySeconds?: number }) => m.retry(o),
+        })),
+      };
+      if (batch.queue.toLowerCase().includes("dlq") || batch.queue.toLowerCase().includes("dead")) {
+        await handleDeadLetterBatch({ outbox: outboxStore, journal, now }, queueBatch);
+      } else {
+        await handleNotifyBatch(
+          {
+            outbox: outboxStore,
+            mail: mailProviderFor(env),
+            recipients: recipientsFor(env),
+            validity: defaultValidity,
+            journal,
+            now,
+          },
+          queueBatch,
+        );
+      }
+    },
+    async sweep(_controller, env, _ctx) {
+      const db = resolveDb(env);
+      const outboxStore: OutboxStore = opts.outboxStore ?? (db ? new SqlOutboxStore(d1SqlExecutor(db)) : fallbackOutbox);
+      const journal: DeliveryJournal = opts.deliveryJournal ?? (db ? new D1DeliveryJournal(db) : fallbackJournal);
+      const metadata: UploadMetadataStore = db ? new D1UploadMetadataStore(db) : fallbackUploadMeta;
+      const objects = resolveObjects(env);
+      const now = () => Math.floor(Date.now() / 1000);
+      const queue: QueueProducer = env.NOTIFY_QUEUE
+        ? {
+            send: (body) => env.NOTIFY_QUEUE!.send(body),
+          }
+        : {
+            async send() {
+              // No-op when NOTIFY_QUEUE binding is absent
+            },
+          };
+      await runScheduledJobs({
+        outbox: outboxStore,
+        queue,
+        mail: mailProviderFor(env),
+        journal,
+        objects,
+        metadata,
+        now,
+        // Attachment objects are stored under tenants/<tenant>/...; the default "t/" prefix never matched them.
+        objectPrefix: "tenants/",
+      });
+    },
+  };
+
+  const deps: WorkerDeps = {
+    identityRoutes,
+    casesRoutes,
+    staffRoutes,
+    agentRoutes,
+    jobs,
+  };
+
+  return createWorkerHandler(deps);
+}

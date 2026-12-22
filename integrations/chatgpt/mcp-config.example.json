@@ -1,0 +1,17 @@
+{
+  "name": "A2A Form (Example Tenant)",
+  "transport": "streamable_http",
+  "url": "https://forms.example.org/mcp",
+  "oauth": {
+    "protectedResourceMetadataUrl": "https://forms.example.org/.well-known/oauth-protected-resource",
+    "scopes": [
+      "form.read",
+      "case.read",
+      "case.write",
+      "attachment.write",
+      "case.check",
+      "confirmation.request"
+    ]
+  },
+  "notes": "Replace https://forms.example.org with your verified tenant HTTPS origin. Do not commit real client secrets or user tokens."
+}

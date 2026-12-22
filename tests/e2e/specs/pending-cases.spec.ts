@@ -1,0 +1,61 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "@playwright/test";
+import { REPO_ROOT, notRun } from "../support/fixtures";
+
+/**
+ * Every AF case that has no executable spec yet is registered here as an
+ * explicit NOT_RUN test, so it fails loudly and is counted instead of being
+ * skipped silently. When a real spec is written for a case, remove its entry
+ * from PENDING in the same commit.
+ */
+interface MapRow { case: string; priority: string; scenario: string; plannedTests: string; notes: string }
+
+function parseCsv(text: string): Record<string, string>[] {
+  const rows: string[][] = [];
+  let row: string[] = [], cur = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') q = false;
+      else cur += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cur); cur = ""; }
+    else if (ch === "\n") { row.push(cur); rows.push(row); row = []; cur = ""; }
+    else if (ch !== "\r") cur += ch;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  const [head, ...body] = rows;
+  return body.filter((r) => r.length > 1).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])));
+}
+
+const PENDING: Record<string, string> = {
+  "AF-032": "P1 offline deployment, manual",
+  "AF-034": "needs self-hosted and SaaS deployments of same SHA",
+  "AF-043": "needs separate customer Cloudflare account",
+  "AF-048": "manual configuration review",
+  "AF-050": "staging rollback drill, manual",
+  "AF-051": "real assistant first install and resume, client/manual",
+  "AF-053": "P1 customer external domain, manual",
+  "AF-056": "load harness lives in tests/load; no run recorded yet",
+};
+
+const map = parseCsv(readFileSync(path.join(REPO_ROOT, "qa/results/acceptance-map.csv"), "utf8")) as unknown as MapRow[];
+
+test.describe("尚未自动化的 AF 用例（显式 NOT_RUN）", () => {
+  for (const [id, reason] of Object.entries(PENDING)) {
+    const row = map.find((r) => r.case === id);
+    test(`${id} ${row?.priority ?? ""} ${row?.scenario ?? ""} pending`, async ({ browserName: _browserName }, testInfo) => {
+      if (!row) throw new Error(`${id} missing from qa/results/acceptance-map.csv`);
+      notRun(testInfo, `${id} has no executable acceptance test yet: ${reason}`);
+    });
+  }
+});
+
+test("pending registry only lists known AF cases", async () => {
+  const known = new Set(map.map((r) => r.case));
+  for (const id of Object.keys(PENDING)) {
+    if (!known.has(id)) throw new Error(`unknown case ${id}`);
+  }
+});

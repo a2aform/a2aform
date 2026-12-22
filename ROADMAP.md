@@ -1,0 +1,27 @@
+# A2A Form MVP Roadmap
+
+## Phase 0 — Engineering Skeleton & Contracts (Complete)
+- Monorepo workspace (`pnpm`, TypeScript 5.9, ESLint 10, Vitest 5, Vite 8, esbuild, Wrangler 4)
+- Shared `@a2aform/contracts` types, error envelopes, 4-locale dictionary loader, DI ports, fixture fake client
+- GitHub Actions CI (`.github/workflows/ci.yml`) & `pnpm verify` gate
+
+## Phase 1 — Parallel Lane Implementation & Round 1 Integration (Complete on `integration/round1`)
+- **G01** (`bot/g01` `77c8930`): Pure TypeScript domain engine, state machine, rule evaluator, 18 reference tests + 23-step trace replay
+- **G02** (`bot/g02` `2257c7d`): Verified host-to-tenant mapping, OIDC + PKCE, isolated sessions + CSRF, OAuth grants & revocation, RBAC, web-only field filter, audit sanitization
+- **G03** (`bot/g03` `ae321fd`): Formal D1 migrations (`0001`, `0002`), `D1CaseRepository`, `SqliteD1Database` harness, applicant & reviewer REST router
+- **G04** (`bot/g04` `9e23975`): 4-locale UI dictionaries (191 keys each), shared UI design system, Applicant SPA (`ApplicantApp`)
+- **G05** (`bot/g05` `b6c5a10`): Form templates, publish self-checks, preview, QR SVG, staff review inbox/snapshots/corrections/specialist takeover
+- **G06** (`bot/g06` `a7b2f87`): MCP Streamable HTTP server (8 delegated tools, no approve shortcut), A2A v1.0.1 server & Agent Card, client integration guides
+- **G07** (`bot/g07` `a92ed68`): Private R2/object store, magic-byte & size validation, deterministic PDF text extraction, 4-locale email templates, outbox consumer/DLQ/reconciliation/Cron
+- **G08** (`bot/g08` `4cd01e6`): 56-case acceptance ledger, contract tests, Playwright E2E suite, smoke & AF-056 load harnesses
+- **G00 Round 1 Integration**: All 8 lanes merged cleanly onto `integration/round1`; Worker entry wires G01+G02+G03+G05+G06+G07; Web SPA mounts `ApplicantApp` with real HTTP `ApplicantClient`; G05 routes added to `contracts/openapi.yaml` (25 paths, 29 operations); verified locally via `wrangler dev --local`
+
+## Phase 2 — Persistence Completion & Live Local E2E (Complete on `integration/round1`)
+- D1 migration `0003` for remaining schema gaps (G07 outbox delivery journal/state columns, G02 OIDC/OAuth/domain-verification tables, G06 `a2a_tasks` persistence)
+- Replace in-memory stores in Worker wiring (G02 `InMemoryIdentityStore`, G05 `MemoryStaffStore`, G07 `MemoryOutboxStore`/`MemoryUploadMetadata`) with D1-backed implementations
+- Wire G02 local test auth hook (`E2E_AUTH_DIR`) and run full Playwright E2E suite against local `wrangler dev` with seeded D1
+
+## Phase 3 — Cloudflare Staging & Production Rollout
+- Provision isolated staging D1, R2, Queues + DLQ, Cron, OIDC, and Mail secrets via private `a2aform/saas`
+- Execute live `pnpm smoke`, full 56-case acceptance run (54 P0 + 2 P1), and AF-056 20-VU 15-minute load test
+- Promote verified artifact SHA to production

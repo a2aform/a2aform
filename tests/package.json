@@ -1,0 +1,17 @@
+{
+  "name": "@a2aform/g08-tests",
+  "private": true,
+  "version": "0.1.0",
+  "description": "G08 acceptance tests (Playwright E2E, contract, load).",
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "typecheck": "tsc -p e2e/tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "24.1.0",
+    "typescript": "5.9.3"
+  }
+}

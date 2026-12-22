@@ -1,0 +1,40 @@
+# Changelog
+
+## [Unreleased] — `integration/round1` Round 3 (2026-12-23)
+### Added
+- Round 3 acceptance E2E specs for core API/rules, auth/tenant security, channels/paste/admin, resilience and agents, plus in-process acceptance tests in `apps/worker/src/local-worker-acceptance.test.ts`.
+- Load harness accepts `LOAD_COOKIE_NAME` for local runs.
+
+### Fixed
+- Reviewer queue keeps every submitted case reachable (console follows `nextCursor`, newest first, only cases with submissions).
+- Reviewer inbox batch-loads related rows instead of 4 queries per case.
+- Outbox `next_attempt_at` stored as Unix seconds; notification recipients resolved from D1; local mail stub in `APP_ENV=local`; legacy outbox kinds mapped to templates.
+- Scheduled orphan cleanup scans the `tenants/` prefix.
+- Anonymous-mode notice rendered on the entry page; anonymous session also sets the local cookie over plain http.
+- Precheck waits for in-flight uploads.
+- Submission findings persistence, specialist resolution, private forms, agent form scope, staff file routing, per-form channel toggle.
+
+## [Unreleased] — `integration/round1` Round 2 (2026-12-22)
+### Added
+- Added D1 migration `migrations/d1/0003_runtime_persistence.sql` and D1-backed stores (`D1IdentityStore`, `D1StaffStore`, `D1DeliveryJournal`, `D1UploadMetadataStore`, `D1A2ATaskStore`).
+- Added real Staff/Admin console (`apps/web/src/staff/StaffConsoleApp.tsx`) mounted at `/staff`, `/staff/cases/:caseId`, `/admin/forms`, `/admin/forms/:slug`.
+- Added local seed (`scripts/local/seed-local.mjs`), Playwright `E2E_AUTH_DIR` generator (`scripts/local/generate-e2e-auth.mjs`), and live demo/agent verification scripts (`scripts/local/run-demo-evidence.mjs`, `scripts/local/run-agent-and-webonly-checks.mjs`).
+- Added local-only `POST /auth/local-login` strictly gated on `APP_ENV=local` and loopback host.
+
+### Fixed
+- Fixed recursive `loadTask`/`saveTask` stack overflow in `packages/adapters/a2a/src/server.ts`.
+- Replaced `Buffer.from(..., "base64")` in MCP/A2A attachment upload handlers with Workers-native `atob`.
+- Enabled `OAuthGrantService` in `apps/worker/src/wiring.ts` when MCP or A2A channels are enabled, and allowed local loopback HTTP origins only when `APP_ENV=local`.
+- Restored `data-receipt-id` on `ReceiptCard` `<article>` and disambiguated `correction-flow.spec.ts` selector to `li[data-receipt-id=...]`.
+- Scoped `data-testid="case-status"` to active case views (excluding `FormEntryView` list rows) and added horizontal scroll wrapper to `StaffConsoleApp` table for mobile viewports.
+## [Unreleased] — `integration/round1` (2026-12-22)
+### Added
+- Integrated all 8 implementation lanes (G01–G08) into the `pnpm` monorepo workspace (14 workspace projects).
+- Added `apps/worker/src/wiring.ts` and `apps/worker/src/wiring.test.ts` wiring G01, G02, G03, G05, G06, and G07 into the production Worker entry (`apps/worker/src/index.ts`).
+- Added `apps/web/src/lib/http-applicant-client.ts` and mounted G04's `ApplicantApp` in `apps/web/src/router.tsx` for `/f/:slug`, `/confirm/:confirmationId`, and `/me/cases`.
+- Added 15 G05 admin/staff operations to `contracts/openapi.yaml` (now 25 paths, 29 operations).
+- Added `@playwright/test` and wired `pnpm test:e2e`, `pnpm smoke`, `pnpm test:load`, and `tools/run-lane-tests.mjs`.
+
+### Changed
+- Made G06 runtime handlers 100% Web-standard / Workers-compatible (removed `node:crypto` and separated `mock-service.ts` from `apps/worker/src/agents/handlers.ts`).
+- Resolved strict `noUncheckedIndexedAccess` and ESLint issues across merged lanes without weakening strict mode or tests.

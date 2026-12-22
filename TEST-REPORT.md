@@ -1,0 +1,63 @@
+# Test & Verification Report — `integration/round1` Round 3 (2026-12-23)
+
+## Summary
+- `pnpm verify`: PASS (lint, typecheck, build, lane node tests, spec checks).
+- Full Playwright, all four projects, fresh local `wrangler dev` on current build `f87cfa7`: 196 passed, 32 unexpected. The 32 are the 8 pending placeholder tests (AF-032, AF-034, AF-043, AF-048, AF-050, AF-051, AF-053, AF-056) on each of the 4 projects. Real failures: 0. Flaky: 0. Report: `/workspace/a2aform-project/evidence/af-report-r3-all-projects.json` (started 2026-12-22T19:44:43Z = 2026-12-23 03:44 CST).
+- Per project: chromium 49 passed, webkit 49, mobile-chromium 49, mobile-webkit 49.
+
+## Additional live local-worker evidence
+- AF-023: `evidence/af-023-expiry-live.json` — approval 615 s after confirmation -> 410 CONFIRMATION_EXPIRED, case DRAFT, 0 receipts; re-confirm on same caseId -> SUBMITTED.
+- AF-025: `evidence/af-025-039-live.json` — version 5 -> 6 once, same-key replay returns same receipt, 1 submission, one outbox event per audience.
+- AF-039: `evidence/af-039-agent-confirm.json` — T1 stays TASK_STATE_COMPLETED; T2 new id, same contextId/caseId; 2 receipts.
+- AF-042: `evidence/af-042-anonymous-notice.png`.
+- AF-047: `evidence/af-047-orphan-live.json` — EICAR 422, exe 415; orphan object removed by scheduled cleanup, referenced receipt file still downloadable.
+- AF-056: `evidence/af-056-load-local-rerun.json` — 20 users x 900 s on loopback: query P95 248 ms, save P95 315 ms, precheck P95 296 ms, 0 errors. `queueBacklog` NOT_RUN. First load run failed with 30 x 503 caused by local dev-server reloads during rebuilds, not product errors.
+
+## Outbox / dead letters
+- 86 events are DEAD with `NO_RECIPIENT`: created 2026-12-22 18:26-18:45 CST, marked dead 19:44-19:46 CST, before recipient resolution existed (recipients always null). 32 applicant + 54 reviewer events across 36 cases; all 54 reviewer events are on cases without an assignment row.
+- After the fix, 568 events that had accumulated while cron was not triggered drained to SENT (1673 SENT total); no PENDING/QUEUED left. No new DEAD events.
+- Local `wrangler dev` does not fire cron automatically; scheduled dispatch must be triggered via `/cdn-cgi/local/scheduled`.
+
+## Acceptance
+- 40 PASS / 0 FAIL / 0 BLOCKED / 16 NOT_RUN. P0: 40 PASS / 14 NOT_RUN. P1: 2 NOT_RUN. `mvpAccepted=false`.
+
+# Test & Verification Report — `integration/round1` Round 2 (2026-12-22)
+
+## Summary
+- **Lint (`pnpm lint`)**: PASS (0 errors, 0 warnings)
+- **Typecheck (`pnpm typecheck`)**: PASS across all 13 workspace projects (strict mode + `noUncheckedIndexedAccess`)
+- **Build (`pnpm build`)**: PASS
+  - `dist/public/index.html` (396 B) + `dist/public/assets/index-*.js` (384.0 kB) + CSS (12.65 kB)
+  - `dist/worker/index.js` (451.3 kB, Workers-native ESM, zero `node:*` imports, exports `fetch`/`queue`/`scheduled`)
+- **Automated Unit, Lane & Baseline Tests (`pnpm verify`)**: **220 passed, 0 failed** (21 Vitest + 169 Lane Node + 30 Python baseline)
+- **G08 Playwright E2E against Live Local Worker (`wrangler dev --local` + local D1 + local R2)**:
+  - `chromium` + `mobile-chromium` (5 implemented specs): **32 passed, 0 failed** (16/16 `chromium`, 16/16 `mobile-chromium`, 15.9s)
+  - `webkit` + `mobile-webkit`: 12/17 API-only checks passed per project; 5 browser-launch tests per project failed because WebKit browser binary cannot launch on this Linux container (`browserType.launch: Target page, context or browser has been closed`) due to missing OS shared libraries
+  - Web-only disabled-channels mode (`ENABLE_MCP=false`, `ENABLE_A2A=false`): `POST /mcp -> 403`, `POST /a2a -> 403`, `web-only-flow.spec.ts` **1/1 passed**
+- **Acceptance Ledger (`qa/results/acceptance-results.csv`)**: **13 PASS (`local-worker`), 0 FAIL, 0 BLOCKED, 43 NOT_RUN** (`mvpAccepted=false`)
+
+## Breakdown by Suite
+| Suite | Runner | Passed | Failed | Evidence Kind |
+| --- | --- | ---: | ---: | --- |
+| G00 Contracts + G04 Web i18n & Applicant | `pnpm test:unit` (Vitest) | 21 | 0 | unit / fixture-mock |
+| G01 Domain & 23-step replay | `node --test` | 28 | 0 | unit / reference |
+| G02 Identity, OIDC, OAuth, RBAC | `node --test` | 23 | 0 | unit / mock |
+| G03 D1 Repository & Cases Router | `node --test` (SQLite D1) | 12 | 0 | local SQLite |
+| G05 Forms, Publishing & Staff Review | `node --test` | 32 | 0 | unit / mock |
+| G06 MCP Streamable HTTP & A2A v1.0.1 | `node --test` | 14 | 0 | local HTTP mock |
+| G07 Files, Extract, Notify & Jobs | `node --test` | 55 | 0 | unit / mock |
+| G00 Integrated Worker Wiring | `node --test` (SQLite D1) | 5 | 0 | local integrated |
+| Python Reference Flow + D1 Proposal | `python -B tools/verify.py` | 30 | 0 | reference |
+| G08 Playwright Live E2E (`chromium` + `mobile-chromium`) | `playwright test` | 32 | 0 | **local-worker** |
+| Web-only Disabled-Channels Check (`ENABLE_MCP/A2A=false`) | `playwright test` + `curl` | 1 | 0 | **local-worker** |
+
+## Live Local Worker Evidence (`/workspace/a2aform-project/evidence/`)
+- **Section 八 Browser + Staff Console Demo** (`round2-demo-report.json`): `caseId=c_cee35767be764baa`, `LEASE_NO_MISMATCH` (`ZL-1730` vs `ZL-2846`) while preserving other fields, single-file replacement, 2 distinct receipts, final status `ACCEPTED`. Screenshots: `01-entry-relocation.png` through `08-accepted-two-receipts.png`.
+- **MCP Streamable HTTP + Correction Resume** (`round2-agent-report.json`): `caseId=c_d04d3216de1f4869`, 8 tools (no submit/approve), Round 1 `request_confirmation` -> browser Receipt #1 (`rcpt_b72b03b7ccf8437b`) -> staff correction (`NEEDS_INFO`) -> MCP `list_my_cases` resumed same case -> replaced only `signedProof` -> Round 2 `request_confirmation` -> browser Receipt #2 (`rcpt_2eadad6c204d4f28`) -> `ACCEPTED`. Screenshots: `09-mcp-browser-confirmed-receipt.png`, `10-mcp-correction-two-receipts.png`.
+- **Independent A2A v1.0.1 Client (`profile: "a2a-form/0.1"`)** (`round2-agent-report.json`): `/.well-known/agent-card.json` (200, v1.0.1), `taskId=task_a30d2009-eee`, `caseId=c_788b8156155f45d1`, `TASK_STATE_INPUT_REQUIRED` -> `TASK_STATE_AUTH_REQUIRED` persisted in D1 `a2a_tasks`, `tasks/get` verified, browser confirmed -> `rcpt_58d50ea7ddf243e3` (`SUBMITTED`). Screenshot: `11-a2a-browser-confirmed-receipt.png`.
+- **Playwright AF Reports**: `af-report-chromium-mobile.json` (32/32 PASS), `af-report-all-projects.json`.
+
+## Remaining Gaps
+- **43 AF cases remain `NOT_RUN`** (security/isolation/RBAC/concurrency/idempotency/expiry/withdrawal/outbox/staging/load scenarios not yet automated as Playwright specs or requiring staging Cloudflare resources).
+- **WebKit / mobile-webkit** browser launch fails on this Linux container due to missing WebKit OS dependencies.
+- **Cloudflare staging deployment**, real OIDC provider, real transactional mail provider, `pnpm smoke`, and AF-056 20-VU 15-minute load test are deferred to Phase 3.

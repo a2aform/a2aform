@@ -1,0 +1,44 @@
+# A2A Form Progress Log
+
+## 2026-12-23 — Integration Round 3 (`integration/round1`, HEAD `f87cfa7`)
+- Ran `pnpm verify` (PASS) and the full G08 Playwright suite on chromium, webkit, mobile-chromium and mobile-webkit against a freshly restarted local `wrangler dev` (local D1 + R2): **196 passed, 32 failed**, where all 32 failures are the 8 explicit pending placeholders (AF-032, 034, 043, 048, 050, 051, 053, 056) x 4 projects. **0 real failures**, 0 flaky.
+- Fixed product defects found in round 3:
+  - Reviewer queue: inbox was oldest-first and the console loaded only the first 100 cases, so newly submitted cases could not be opened (AF-006 and correction-loop timeouts). Console now follows `nextCursor` and renders pages as they arrive; queue is newest first; D1 staff list returns only cases with a formal submission (no LIMIT truncation).
+  - Reviewer inbox hydrated every case with 4 queries per case (1.4-3 s per page with a few hundred cases); now batched into 5 queries.
+  - Outbox `next_attempt_at` stored non-integer time; correction outbox kind; notification recipients were always null and mail disabled, so notifications were never delivered. Local worker now resolves recipients from D1 and uses the local mail stub when `APP_ENV=local`; legacy outbox kinds map to templates.
+  - Scheduled orphan cleanup scanned prefix `t/` while objects live under `tenants/`, so orphans were never removed (AF-047).
+  - Anonymous-mode notice existed but was never rendered, and `/auth/anonymous` set only a Secure `__Host-` cookie that local WebKit drops over http (AF-042).
+  - Precheck could run before an in-flight upload finished and evaluate the previous attachment.
+  - Submission findings persistence, specialist resolution, unclear-proof handling, private form enforcement, agent form-scope 403s, staff file routing, per-form MCP/A2A toggle on existing cases.
+- Acceptance: `qa/results/acceptance-results.csv` now **40 PASS / 0 FAIL / 0 BLOCKED / 16 NOT_RUN** (P0: 40 PASS / 14 NOT_RUN; P1: 2 NOT_RUN). `mvpAccepted=false`.
+- Not merged to main, nothing deployed to Cloudflare, no generic multi-form work.
+
+## 2026-12-22 — Integration Round 2 (`integration/round1`)
+- **D1 Runtime Persistence & Migration `0003`**:
+  - Added `migrations/d1/0003_runtime_persistence.sql` covering `tenant_hosts` verification fields, `principals.kind`, `sessions` columns, `oidc_providers`, `oidc_transactions`, `oauth_authorization_codes`, `oauth_access_tokens`, `staff_idempotency`, `a2a_tasks`, and `outbox` delivery journal columns + `outbox_delivery_journal`.
+  - Replaced in-memory runtime stores in `apps/worker/src/wiring.ts` with `D1IdentityStore`, `D1StaffStore`, `d1SqlExecutor` / `D1DeliveryJournal` / `D1UploadMetadataStore`, and `D1A2ATaskStore` (fixing a recursive `loadTask`/`saveTask` stack overflow in `packages/adapters/a2a/src/server.ts` caught by live testing).
+  - Wired G07 attachment ingress (magic-byte sniffing, SHA-256, heuristic scan, deterministic PDF text extraction, local R2 `FILES` bucket) and G05 `SubmissionFileReader` to D1 + R2.
+- **Local Seed, Local-Only Dev Login & Staff/Admin Console**:
+  - Added `scripts/local/seed-local.mjs` (migrations `0001`–`0003` + fictional tenants `t_qingyu`/`t_other`, published `relocation` v3 form, 7 G08 test identities, and pre-seeded `a2a_at_` local OAuth grant) and `scripts/local/generate-e2e-auth.mjs` (`E2E_AUTH_DIR` Playwright `storageState` generator).
+  - Added local-only `POST /auth/local-login` strictly gated on `APP_ENV=local` and loopback host (`localhost` / `127.0.0.1`).
+  - Mounted `apps/web/src/staff/StaffConsoleApp.tsx` at `/staff`, `/staff/cases/:caseId`, `/admin/forms`, and `/admin/forms/:slug` (including responsive mobile horizontal scroll wrapper for narrow viewports).
+- **Live End-to-End Business Loop in `wrangler dev --local` (D1 + R2)**:
+  - Verified full Section 八 browser demo (applicant + staff console): `ZL-1730` vs `ZL-2846` `LEASE_NO_MISMATCH` while preserving other fields, single-file replacement, browser confirmation -> Receipt #1 -> reviewer correction (`NEEDS_INFO`) -> resume same `caseId` -> replace only `signedProof` -> Receipt #2 -> `ACCEPTED` (1 `caseId`, 2 distinct `receiptId`s).
+  - Verified full **MCP Streamable HTTP** flow (`initialize`, `tools/list` 8 tools without submit/approve, `create_case`, `patch_case`, `upload_attachment`, `precheck_case`, `request_confirmation`, browser-only confirmation, plus MCP correction resume on the same `caseId` -> 2 distinct receipts -> `ACCEPTED`).
+  - Verified independent **A2A v1.0.1** client (`profile: "a2a-form/0.1"`): Agent Card v1.0.1 -> `TASK_STATE_INPUT_REQUIRED` -> `TASK_STATE_AUTH_REQUIRED` + `confirmationUrl` persisted in D1 `a2a_tasks` -> `tasks/get` -> browser-only confirmation.
+  - Verified web-only disabled-channels mode (`ENABLE_MCP=false`, `ENABLE_A2A=false`): `/mcp` & `/a2a` return `403` while `web-only-flow.spec.ts` reaches `ACCEPTED`.
+  - Restored `data-receipt-id` on `ReceiptCard.tsx` `<article>` (confirmed earlier 2-element match was duplicate `<li>` + nested `<article>` attribute, not a duplicate receipt) and disambiguated `correction-flow.spec.ts` to `li[data-receipt-id=...]`.
+  - Ran G08 Playwright E2E against live local Worker: **32/32 PASS** on `chromium` + `mobile-chromium`; updated `qa/results/acceptance-results.csv` honestly to **13 PASS (`local-worker`), 43 NOT_RUN**.
+## 2026-12-22 — Integration Round 1 (`integration/round1`)
+- Merged all 8 finished lanes (`bot/g01`.. `bot/g08`) cleanly onto `integration/round1` (from `bot/g00` `25a0a3f`) with **0 git merge conflicts**.
+- Normalized workspace packages (14 workspace projects in `pnpm-workspace.yaml`), installed `@playwright/test`, and wired `pnpm test`, `pnpm test:e2e`, `pnpm smoke`, `pnpm test:load`, and `pnpm verify`.
+- Replaced `node:crypto` in G06 runtime paths (`idempotency.ts`, `a2a/client.ts`, `a2a/server.ts`) with Web-standard `crypto.randomUUID()` and separated test-only `mock-service.ts` from runtime `agents/handlers.ts` so the Worker bundles cleanly with `esbuild --platform=neutral` (zero `node:*` imports).
+- Wired `apps/worker/src/wiring.ts` and `apps/worker/src/index.ts`:
+  - G01 `evaluatePrecheck` bridged into G03 `D1CaseRepository` (`createDomainPrecheckEvaluator`)
+  - G02 `PrincipalResolver` wired into G03 `AuthResolver`, G05 `StaffPrincipal`, and G06 `OAuthDelegationHook`
+  - G03 `createCasesRouter` mounted on `/api/v1/forms/*`, `/api/v1/cases/*`, `/api/v1/confirmations/*`, and JSON `/confirm/:confirmationId`
+  - G05 `createStaffRouter` mounted on `/api/v1/admin/*` and `/api/v1/staff/*`; 15 admin/staff operations added to `contracts/openapi.yaml` (25 paths, 29 operations)
+  - G06 `handleMcp`, `handleA2A`, `agentCard`, `protectedResourceMetadata`, `handleFormManifest` mounted ahead of static assets and backed by `D1CaseRepository`
+  - G07 `handleNotifyBatch`, `handleDeadLetterBatch`, and `runScheduledJobs` wired into `queue()` and `scheduled()`
+- Wired `apps/web/src/router.tsx` to mount G04's `ApplicantApp` on `/f/:slug`, `/confirm/:confirmationId`, and `/me/cases` backed by a real HTTP `ApplicantClient` (`apps/web/src/lib/http-applicant-client.ts`) sending `Accept-Language`, `Idempotency-Key`, and `X-CSRF-Token`.
+- Verified locally with `wrangler dev --local` serving both the Applicant SPA (`dist/public/`) and live Worker APIs (`/healthz`, `/f/relocation`, `/.well-known/agent-card.json`, `/api/v1/unknown` 404 JSON, `POST /mcp` `tools/list`).
