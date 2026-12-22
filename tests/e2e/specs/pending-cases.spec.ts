@@ -31,16 +31,11 @@ function parseCsv(text: string): Record<string, string>[] {
 }
 
 const PENDING: Record<string, string> = {
-  "AF-002": "needs private-form fixture and applicant A/B identities",
   "AF-003": "needs client harness and cross-origin collector",
   "AF-007": "needs generic paste-back UI",
   "AF-008": "needs generic paste-back UI",
   "AF-009": "needs real MCP client run (evidence kind client)",
   "AF-010": "needs independent A2A client run (evidence kind client)",
-  "AF-011": "needs delegated OAuth tokens for connector",
-  "AF-012": "needs form with webOnly identityCheck field",
-  "AF-013": "needs reviewer assignment fixtures",
-  "AF-022": "needs anonymous, agent and applicant B credentials",
   "AF-023": "needs controllable test clock",
   "AF-024": "needs connector session and second device context",
   "AF-031": "needs mail stub and outbox inspection",
@@ -51,19 +46,15 @@ const PENDING: Record<string, string> = {
   "AF-037": "needs isolated custom-domain environment",
   "AF-039": "needs A2A task lifecycle client",
   "AF-041": "needs admin channel switches",
-  "AF-042": "needs anonymous low-risk form",
   "AF-043": "needs separate customer Cloudflare account",
-  "AF-044": "needs two tenants with same slug",
   "AF-045": "needs D1 fault injection hooks",
   "AF-046": "needs queue duplicate/DLQ hooks",
   "AF-047": "needs R2 orphan cleanup hooks",
   "AF-048": "manual configuration review",
   "AF-050": "staging rollback drill, manual",
   "AF-051": "real assistant first install and resume, client/manual",
-  "AF-052": "needs log capture review",
   "AF-053": "P1 customer external domain, manual",
   "AF-054": "needs admin publishing UI/API",
-  "AF-055": "needs consent card and evidence pages",
   "AF-056": "load harness lives in tests/load; no run recorded yet",
 };
 

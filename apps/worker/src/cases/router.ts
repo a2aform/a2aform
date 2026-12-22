@@ -236,11 +236,22 @@ export function createCasesRouter(deps: CasesRouterDeps) {
           form.manifest.defaultLanguage,
         );
         const raw = form.manifest as unknown as Record<string, unknown>;
+        const isPrivate = raw.visibility === "private" || raw.isPrivate === true;
+        if (isPrivate) {
+          if (!ctx.actorId || ctx.actorId === "anonymous") {
+            return errorResponse(401, "UNAUTHENTICATED", "Authentication is required to view this private form.", requestId, reqLang);
+          }
+          const allowed = Array.isArray(raw.allowedApplicants) ? (raw.allowedApplicants as string[]) : null;
+          if (allowed && !allowed.includes(ctx.actorId)) {
+            return errorResponse(403, "FORBIDDEN", "You do not have permission to access this private form.", requestId, reqLang);
+          }
+        }
         const localesMap = raw.locales as Record<string, Record<string, unknown>> | undefined;
-        const localized = localesMap?.[lang] ?? (() => {
+        const rawLocalized = localesMap?.[lang] ?? (() => {
           const { locales: _drop, ...rest } = raw;
           return rest;
         })();
+        const { allowedApplicants: _stripAllowed, ...localized } = rawLocalized as Record<string, unknown>;
         return jsonResponse(localized, 200, lang);
       }
 

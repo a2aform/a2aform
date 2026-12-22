@@ -154,7 +154,7 @@ const PRECHECK_MESSAGES: Record<string, { message: string; suggestion: string }>
 
 function isLoopbackHost(hostname: string): boolean {
   const h = hostname.trim().toLowerCase().split(":")[0] ?? "";
-  return h === "localhost" || h === "127.0.0.1";
+  return h === "localhost" || h === "127.0.0.1" || h.endsWith(".localhost");
 }
 
 function isLocalDevMode(env: WorkerEnv, url: URL): boolean {
@@ -368,6 +368,13 @@ export function createG02AuthResolver(resolver: PrincipalResolver, allowLocalNoO
           }
           return null;
         }
+        const slugMatch = /^\/api\/v1\/forms\/([a-z0-9][a-z0-9-]{0,79})(?:\/|$)/.exec(url.pathname);
+        if (resolved.channel !== "WEB" && slugMatch?.[1]) {
+          const boundSlug = resolved.grantFormSlug;
+          if (boundSlug && boundSlug !== slugMatch[1]) {
+            throw new RepositoryError("FORBIDDEN", 403, "Agent grant is not authorized for this form.");
+          }
+        }
         return {
           tenantId: resolved.tenantId,
           actorId: resolved.principal.principalId,
@@ -378,7 +385,11 @@ export function createG02AuthResolver(resolver: PrincipalResolver, allowLocalNoO
           scopes: resolved.scopes,
           origin: url.origin,
         };
-      } catch {
+      } catch (err: unknown) {
+        if (err && typeof err === "object" && "status" in err && (err as { status: number }).status === 403) {
+          const e = err as { code?: string; message?: string };
+          throw new RepositoryError(e.code || "FORBIDDEN", 403, e.message || "Forbidden.");
+        }
         return null;
       }
     },
@@ -550,10 +561,21 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
         if (!res) {
           throw new AgentError(404, "NOT_FOUND", "Form not found.", ctx.requestId);
         }
+        const raw = res.manifest as unknown as Record<string, unknown>;
+        const isPrivate = raw.visibility === "private" || raw.isPrivate === true;
+        if (isPrivate) {
+          if (!ctx.principalId) {
+            throw new AgentError(401, "UNAUTHENTICATED", "Authentication is required.", ctx.requestId);
+          }
+          const allowed = Array.isArray(raw.allowedApplicants) ? (raw.allowedApplicants as string[]) : null;
+          if (allowed && !allowed.includes(ctx.principalId)) {
+            throw new AgentError(403, "FORBIDDEN", "Not authorized for this private form.", ctx.requestId);
+          }
+        }
         return {
           manifest: res.manifest as unknown as AgentManifest,
           locale,
-          isPrivate: false,
+          isPrivate,
         };
       } catch (err) {
         return mapRepoErr(err, ctx.requestId);

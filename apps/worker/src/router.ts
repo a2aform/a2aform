@@ -208,7 +208,8 @@ export function createWorkerHandler(
         // 4. Enterprise admin & staff review routes (G05)
         if (
           pathname.startsWith("/api/v1/admin/") ||
-          pathname.startsWith("/api/v1/staff/")
+          pathname.startsWith("/api/v1/staff/") ||
+          /^\/api\/v1\/cases\/[^/]+\/submissions\/[^/]+\/files\/[^/]+$/.test(pathname)
         ) {
           if (!deps.staffRoutes) {
             notImplementedLane("G05", pathname);

@@ -36,7 +36,7 @@ export class UnconfiguredDnsTxtVerifier implements DnsTxtVerifier {
 }
 
 const HOSTNAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
-const LOCALHOST_RE = /^(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/;
+const LOCALHOST_RE = /^(?:(?:[a-z0-9-]+\.)*localhost|127\.0\.0\.1)(?::\d{1,5})?$/;
 
 export function normalizeHostname(rawHost: string | null | undefined, allowLocalhost = false): string | null {
   if (!rawHost) return null;
@@ -219,7 +219,7 @@ export class CustomDomainService {
       });
     }
 
-    const isLocalhost = normalized === "localhost" || normalized === "127.0.0.1";
+    const isLocalhost = normalized === "localhost" || normalized === "127.0.0.1" || normalized.endsWith(".localhost");
     if (protocol !== "https:" && !(this.allowInsecureLocalhost && isLocalhost)) {
       throw new IdentityError({
         code: "HTTPS_REQUIRED",
