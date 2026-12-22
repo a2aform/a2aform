@@ -184,7 +184,8 @@ describe("Local-Worker P0 Acceptance: AF-023, AF-031, AF-036, AF-037, AF-045, AF
     // Attempt 1: mail fails -> outbox schedules retry (PENDING), case remains SUBMITTED
     let acked = 0;
     const r1 = await handleNotifyBatch(deps, {
-      messages: [{ id: "m1", body: { tenantId: outboxRow.tenant_id, eventId: outboxRow.event_id }, attempts: 1, ack() { acked++; }, retry() {} }],
+      queue: "a2aform-notify",
+      messages: [{ body: { tenantId: outboxRow.tenant_id, eventId: outboxRow.event_id }, attempts: 1, ack() { acked++; }, retry() {} }],
     });
     assert.deepEqual(r1, ["RETRY_SCHEDULED"]);
     assert.equal(mail.sent.length, 0);
@@ -203,7 +204,8 @@ describe("Local-Worker P0 Acceptance: AF-023, AF-031, AF-036, AF-037, AF-045, AF
       now: () => nowSec,
     });
     const r2 = await handleNotifyBatch(deps, {
-      messages: [{ id: "m2", body: { tenantId: outboxRow.tenant_id, eventId: outboxRow.event_id }, attempts: 2, ack() { acked++; }, retry() {} }],
+      queue: "a2aform-notify",
+      messages: [{ body: { tenantId: outboxRow.tenant_id, eventId: outboxRow.event_id }, attempts: 2, ack() { acked++; }, retry() {} }],
     });
     assert.deepEqual(r2, ["SENT"]);
     assert.equal(acked, 2);
@@ -229,7 +231,7 @@ describe("Local-Worker P0 Acceptance: AF-023, AF-031, AF-036, AF-037, AF-045, AF
     await objects.put("t/t_qingyu/cases/c_36/att_1/lease.pdf", rawBytes, { contentType: "application/pdf", sha256Hex: origHash });
 
     const extractor = new PdfTextLayerExtractor();
-    const ex = await extractor.extract({ attachmentId: "att_1", fieldKey: "leasePages", mediaType: "application/pdf", bytes: rawBytes });
+    const ex = await extractor.extract({ attachmentId: "att_1", fieldKey: "leasePages", mediaType: "application/pdf", bytes: rawBytes , sha256Hex: origHash });
     const cand = ex.candidates.find((c) => c.key === "leaseNo");
     assert.ok(cand, "expected extracted leaseNo candidate");
     assert.equal(cand.value, "ZL-2848");
@@ -264,7 +266,6 @@ describe("Local-Worker P0 Acceptance: AF-023, AF-031, AF-036, AF-037, AF-045, AF
     const domainSvc = new CustomDomainService({
       store: idStore,
       dnsVerifier: { async lookupTxtRecords() { return dnsRecords; }, async checkHttpsReady() { return true; } },
-      httpsChecker: { async isHttpsReady() { return true; } },
     });
 
     const pending = await domainSvc.requestDomainBinding("t_qingyu", "forms.example.org");
@@ -374,7 +375,8 @@ describe("Local-Worker P0 Acceptance: AF-023, AF-031, AF-036, AF-037, AF-045, AF
     mail.plan({ outcome: "UNKNOWN", reason: "timeout", deliveredAnyway: true } as any);
     let acked = 0;
     const u1 = await handleNotifyBatch(deps, {
-      messages: [{ id: "m1", body: { tenantId: "t_qingyu", eventId: "evt_dedupe_46" }, attempts: 1, ack() { acked++; }, retry() {} }],
+      queue: "a2aform-notify",
+      messages: [{ body: { tenantId: "t_qingyu", eventId: "evt_dedupe_46" }, attempts: 1, ack() { acked++; }, retry() {} }],
     });
     assert.deepEqual(u1, ["UNKNOWN_HELD"]);
     assert.equal((await outbox.get("t_qingyu", "evt_dedupe_46"))?.state, "SENDING");
@@ -395,7 +397,8 @@ describe("Local-Worker P0 Acceptance: AF-023, AF-031, AF-036, AF-037, AF-045, AF
 
     // 2. Duplicate delivery of already-reconciled eventId is deduplicated
     const dupRes = await handleNotifyBatch(deps, {
-      messages: [{ id: "m1-dup", body: { tenantId: "t_qingyu", eventId: "evt_dedupe_46" }, attempts: 2, ack() { acked++; }, retry() {} }],
+      queue: "a2aform-notify",
+      messages: [{ body: { tenantId: "t_qingyu", eventId: "evt_dedupe_46" }, attempts: 2, ack() { acked++; }, retry() {} }],
     });
     assert.deepEqual(dupRes, ["ALREADY_DONE"]);
     assert.equal(acked, 2);
@@ -403,7 +406,8 @@ describe("Local-Worker P0 Acceptance: AF-023, AF-031, AF-036, AF-037, AF-045, AF
     // 3. Persistent failure -> DLQ records dead-letter; manual replay after recovery delivers
     let dlqAcked = 0;
     await handleDeadLetterBatch(deps, {
-      messages: [{ id: "dlq1", body: { tenantId: "t_qingyu", eventId: "evt_dlq_46" }, attempts: 5, ack() { dlqAcked++; }, retry() {} }],
+      queue: "a2aform-notify",
+      messages: [{ body: { tenantId: "t_qingyu", eventId: "evt_dlq_46" }, attempts: 5, ack() { dlqAcked++; }, retry() {} }],
     });
     assert.equal(dlqAcked, 1);
     const dlqRec = await outbox.get("t_qingyu", "evt_dlq_46");
@@ -418,7 +422,8 @@ describe("Local-Worker P0 Acceptance: AF-023, AF-031, AF-036, AF-037, AF-045, AF
     assert.equal(replayStatus, "REQUEUED");
     await dispatchDueOutbox({ outbox, queue: { async send(m) { queued.push(m); } }, now: () => nowSec });
     const replayRes = await handleNotifyBatch(deps, {
-      messages: [{ id: "replay1", body: { tenantId: "t_qingyu", eventId: "evt_dlq_46" }, attempts: 1, ack() { acked++; }, retry() {} }],
+      queue: "a2aform-notify",
+      messages: [{ body: { tenantId: "t_qingyu", eventId: "evt_dlq_46" }, attempts: 1, ack() { acked++; }, retry() {} }],
     });
     assert.deepEqual(replayRes, ["SENT"]);
     const afterReplay = await outbox.get("t_qingyu", "evt_dlq_46");

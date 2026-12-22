@@ -264,7 +264,7 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
       expect(caseId).toBeTruthy();
 
       // Fill fields, upload both docs and confirm initial submission
-      let c = (await app.getCase(caseId)).body;
+      const c = (await app.getCase(caseId)).body;
       let v = (await app.patchCase(caseId, { version: c.version, fields: VALID_FIELDS })).body.version;
       v = (await app.upload(caseId, v, "leasePages", "lease-ZL-2846.pdf")).body.version;
       v = (await app.upload(caseId, v, "signedProof", "signed-ZL-2846.pdf")).body.version;

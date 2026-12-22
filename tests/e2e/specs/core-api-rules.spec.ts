@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { Api, confirmationIdFrom, newKey } from "../support/api";
 import { csrfHeadersFor, storageStateFor } from "../support/auth";
-import { requireTarget, syntheticPdf } from "../support/fixtures";
+import { requireTarget } from "../support/fixtures";
 
 const VALID_FIELDS = {
   renterName: "林夏",
