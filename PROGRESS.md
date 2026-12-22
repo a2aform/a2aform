@@ -1,5 +1,18 @@
 # A2A Form Progress Log
 
+## 2026-12-23 — Integration Round 3 (`integration/round1`, HEAD `f87cfa7`)
+- Ran `pnpm verify` (PASS) and the full G08 Playwright suite on chromium, webkit, mobile-chromium and mobile-webkit against a freshly restarted local `wrangler dev` (local D1 + R2): **196 passed, 32 failed**, where all 32 failures are the 8 explicit pending placeholders (AF-032, 034, 043, 048, 050, 051, 053, 056) x 4 projects. **0 real failures**, 0 flaky.
+- Fixed product defects found in round 3:
+  - Reviewer queue: inbox was oldest-first and the console loaded only the first 100 cases, so newly submitted cases could not be opened (AF-006 and correction-loop timeouts). Console now follows `nextCursor` and renders pages as they arrive; queue is newest first; D1 staff list returns only cases with a formal submission (no LIMIT truncation).
+  - Reviewer inbox hydrated every case with 4 queries per case (1.4-3 s per page with a few hundred cases); now batched into 5 queries.
+  - Outbox `next_attempt_at` stored non-integer time; correction outbox kind; notification recipients were always null and mail disabled, so notifications were never delivered. Local worker now resolves recipients from D1 and uses the local mail stub when `APP_ENV=local`; legacy outbox kinds map to templates.
+  - Scheduled orphan cleanup scanned prefix `t/` while objects live under `tenants/`, so orphans were never removed (AF-047).
+  - Anonymous-mode notice existed but was never rendered, and `/auth/anonymous` set only a Secure `__Host-` cookie that local WebKit drops over http (AF-042).
+  - Precheck could run before an in-flight upload finished and evaluate the previous attachment.
+  - Submission findings persistence, specialist resolution, unclear-proof handling, private form enforcement, agent form-scope 403s, staff file routing, per-form MCP/A2A toggle on existing cases.
+- Acceptance: `qa/results/acceptance-results.csv` now **40 PASS / 0 FAIL / 0 BLOCKED / 16 NOT_RUN** (P0: 40 PASS / 14 NOT_RUN; P1: 2 NOT_RUN). `mvpAccepted=false`.
+- Not merged to main, nothing deployed to Cloudflare, no generic multi-form work.
+
 ## 2026-12-22 — Integration Round 2 (`integration/round1`)
 - **D1 Runtime Persistence & Migration `0003`**:
   - Added `migrations/d1/0003_runtime_persistence.sql` covering `tenant_hosts` verification fields, `principals.kind`, `sessions` columns, `oidc_providers`, `oidc_transactions`, `oauth_authorization_codes`, `oauth_access_tokens`, `staff_idempotency`, `a2a_tasks`, and `outbox` delivery journal columns + `outbox_delivery_journal`.

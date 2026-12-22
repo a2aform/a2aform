@@ -1,3 +1,26 @@
+# Test & Verification Report — `integration/round1` Round 3 (2026-12-23)
+
+## Summary
+- `pnpm verify`: PASS (lint, typecheck, build, lane node tests, spec checks).
+- Full Playwright, all four projects, fresh local `wrangler dev` on current build `f87cfa7`: 196 passed, 32 unexpected. The 32 are the 8 pending placeholder tests (AF-032, AF-034, AF-043, AF-048, AF-050, AF-051, AF-053, AF-056) on each of the 4 projects. Real failures: 0. Flaky: 0. Report: `/workspace/a2aform-project/evidence/af-report-r3-all-projects.json` (started 2026-12-22T19:44:43Z = 2026-12-23 03:44 CST).
+- Per project: chromium 49 passed, webkit 49, mobile-chromium 49, mobile-webkit 49.
+
+## Additional live local-worker evidence
+- AF-023: `evidence/af-023-expiry-live.json` — approval 615 s after confirmation -> 410 CONFIRMATION_EXPIRED, case DRAFT, 0 receipts; re-confirm on same caseId -> SUBMITTED.
+- AF-025: `evidence/af-025-039-live.json` — version 5 -> 6 once, same-key replay returns same receipt, 1 submission, one outbox event per audience.
+- AF-039: `evidence/af-039-agent-confirm.json` — T1 stays TASK_STATE_COMPLETED; T2 new id, same contextId/caseId; 2 receipts.
+- AF-042: `evidence/af-042-anonymous-notice.png`.
+- AF-047: `evidence/af-047-orphan-live.json` — EICAR 422, exe 415; orphan object removed by scheduled cleanup, referenced receipt file still downloadable.
+- AF-056: `evidence/af-056-load-local-rerun.json` — 20 users x 900 s on loopback: query P95 248 ms, save P95 315 ms, precheck P95 296 ms, 0 errors. `queueBacklog` NOT_RUN. First load run failed with 30 x 503 caused by local dev-server reloads during rebuilds, not product errors.
+
+## Outbox / dead letters
+- 86 events are DEAD with `NO_RECIPIENT`: created 2026-12-22 18:26-18:45 CST, marked dead 19:44-19:46 CST, before recipient resolution existed (recipients always null). 32 applicant + 54 reviewer events across 36 cases; all 54 reviewer events are on cases without an assignment row.
+- After the fix, 568 events that had accumulated while cron was not triggered drained to SENT (1673 SENT total); no PENDING/QUEUED left. No new DEAD events.
+- Local `wrangler dev` does not fire cron automatically; scheduled dispatch must be triggered via `/cdn-cgi/local/scheduled`.
+
+## Acceptance
+- 40 PASS / 0 FAIL / 0 BLOCKED / 16 NOT_RUN. P0: 40 PASS / 14 NOT_RUN. P1: 2 NOT_RUN. `mvpAccepted=false`.
+
 # Test & Verification Report — `integration/round1` Round 2 (2026-12-22)
 
 ## Summary

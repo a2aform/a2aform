@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased] — `integration/round1` Round 3 (2026-12-23)
+### Added
+- Round 3 acceptance E2E specs for core API/rules, auth/tenant security, channels/paste/admin, resilience and agents, plus in-process acceptance tests in `apps/worker/src/local-worker-acceptance.test.ts`.
+- Load harness accepts `LOAD_COOKIE_NAME` for local runs.
+
+### Fixed
+- Reviewer queue keeps every submitted case reachable (console follows `nextCursor`, newest first, only cases with submissions).
+- Reviewer inbox batch-loads related rows instead of 4 queries per case.
+- Outbox `next_attempt_at` stored as Unix seconds; notification recipients resolved from D1; local mail stub in `APP_ENV=local`; legacy outbox kinds mapped to templates.
+- Scheduled orphan cleanup scans the `tenants/` prefix.
+- Anonymous-mode notice rendered on the entry page; anonymous session also sets the local cookie over plain http.
+- Precheck waits for in-flight uploads.
+- Submission findings persistence, specialist resolution, private forms, agent form scope, staff file routing, per-form channel toggle.
+
 ## [Unreleased] — `integration/round1` Round 2 (2026-12-22)
 ### Added
 - Added D1 migration `migrations/d1/0003_runtime_persistence.sql` and D1-backed stores (`D1IdentityStore`, `D1StaffStore`, `D1DeliveryJournal`, `D1UploadMetadataStore`, `D1A2ATaskStore`).

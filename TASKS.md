@@ -41,3 +41,20 @@
 - **G05 -> D1 & Web UI**: Replace `MemoryStaffStore` with a D1-backed `StaffStore` (using `form_drafts` and `reviewer_submissions`), wire `SubmissionFileReader` to G07's `R2ObjectStore`/`readAttachment`, and mount React staff/admin views in `apps/web/src/router.tsx` (G05's current `apps/web/src/staff/` is Node SSR HTML using `node:fs`).
 - **G07 -> D1 & R2**: Replace `MemoryOutboxStore` and `MemoryUploadMetadata` in `wiring.ts` with D1-backed stores, and wire `createCasesRouter`'s `AttachmentIngress` to G07's upload/scan/R2 pipeline.
 - **G08 E2E Auth Hook**: Provide local Playwright storageState seeding (`E2E_AUTH_DIR`) and seed script for local `wrangler dev` D1 so all 56 acceptance cases can run end-to-end against the real Worker.
+
+## Round 3 Status (2026-12-23)
+| Item | Status |
+| --- | --- |
+| `pnpm verify` | PASS |
+| Full Playwright, 4 projects | 196 passed; 32 pending-placeholder failures; 0 real failures |
+| Acceptance results | 40 PASS / 16 NOT_RUN / 0 FAIL / 0 BLOCKED (P0 40 PASS / 14 NOT_RUN) |
+| AF-006 / correction-loop staff queue timeouts | Fixed (pagination, newest first, batched inbox) |
+| Outbox notification delivery on local worker | Fixed (recipient directory, local stub, kind mapping) |
+| Orphan cleanup prefix (AF-047) | Fixed |
+| Anonymous notice + local WebKit anonymous cookie (AF-042) | Fixed |
+| Precheck vs in-flight upload race | Fixed |
+
+### Still open
+- NOT_RUN: AF-003 (assistant client), AF-008 (partial), AF-031 (live mail outage/retry), AF-032 (P1 offline), AF-034 (OSS vs SaaS same SHA), AF-036 (no product extraction-correction path), AF-037 (no domain binding route; staging), AF-041 (unconfigured channel publish failure not exercised), AF-043 (customer Cloudflare account), AF-046 (live queue duplicate/DLQ), AF-048, AF-050, AF-051, AF-052 (request log records attachment paths and confirmation URLs), AF-053 (P1), AF-056 (queue backlog check NOT_RUN).
+- 86 historical outbox events are DEAD with `NO_RECIPIENT` from before the recipient fix; decide whether to replay them.
+- Pending placeholder tests remain in `tests/e2e/specs/pending-cases.spec.ts` and fail explicitly as NOT_RUN.
