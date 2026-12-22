@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { Api, confirmationIdFrom } from "../support/api";
 import { csrfHeadersFor, storageStateFor } from "../support/auth";
-import { requireTarget } from "../support/fixtures";
+import { notRun, requireTarget } from "../support/fixtures";
 
 const VALID_FIELDS = {
   renterName: "林夏",
@@ -436,6 +436,92 @@ test.describe("Auth, permissions, tenant isolation, webOnly & privacy", () => {
     }
   });
 
+  test("AF-052 日志不记录附件路径、确认链接、会话或令牌", async ({ playwright }, testInfo) => {
+    const origin = requireTarget(testInfo);
+    const logPath = process.env.A2AFORM_WORKER_LOG;
+    if (!logPath) notRun(testInfo, "A2AFORM_WORKER_LOG not set: worker log capture unavailable for this target");
+    const { readFileSync, statSync } = await import("node:fs");
+    const startOffset = statSync(logPath!).size;
+    const appCtx = await playwright.request.newContext({ storageState: storageStateFor(testInfo, "applicantA") });
+    const agentCtx = await playwright.request.newContext();
+    const secrets: string[] = [];
+    try {
+      const app = new Api(appCtx, origin);
+      const state = JSON.parse(readFileSync(storageStateFor(testInfo, "applicantA"), "utf8"));
+      for (const c of state.cookies ?? []) if (c.value) secrets.push(c.value);
+      secrets.push("a2a_at_local_linxia_relocation");
+
+      // Login state in use, draft, attachment upload, precheck, confirmation link, error recovery
+      const fv = (await app.manifest("relocation")).body.formVersion;
+      const c = (await app.createCase("relocation", fv)).body;
+      let v = (await app.patchCase(c.caseId, { version: c.version, fields: VALID_FIELDS })).body.version;
+      const up = await app.call("POST", "/api/v1/cases/" + c.caseId + "/attachments", {
+        multipart: { version: String(v), key: "leasePages", file: { name: "lease-pages-r4log.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\nContract No: ZL-2846\n%%EOF") } },
+      });
+      expect(up.status).toBe(200);
+      v = up.body.version ?? v;
+      const up2 = await app.call("POST", "/api/v1/cases/" + c.caseId + "/attachments", {
+        multipart: { version: String(v), key: "signedProof", file: { name: "signed-proof-r4log.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\nContract No: ZL-2846 signed\n%%EOF") } },
+      });
+      expect(up2.status).toBe(200);
+      v = up2.body.version ?? v;
+      const bad = await app.call("POST", "/api/v1/cases/" + c.caseId + "/attachments", {
+        multipart: { version: String(v), key: "leasePages", file: { name: "bad-r4log.txt", mimeType: "text/plain", buffer: Buffer.from("not a pdf") } },
+      });
+      expect(bad.status).toBeGreaterThanOrEqual(400);
+      const pc = await app.precheck(c.caseId, v);
+      expect(pc.body.passed ?? true, "precheck passes so a confirmation link is issued: " + JSON.stringify(pc.body)).toBe(true);
+      const conf = await app.requestConfirmation(c.caseId, pc.body.version ?? v, pc.body.precheckId);
+      expect(conf.status, JSON.stringify(conf.body)).toBeLessThan(300);
+      const confId = confirmationIdFrom(conf.body.confirmationUrl);
+      secrets.push(confId, c.caseId);
+      const page = await appCtx.get(origin + "/confirm/" + confId);
+      expect(page.status(), "confirmation page opens for the applicant").toBeLessThan(400);
+      const att = await app.call("GET", "/api/v1/cases/" + c.caseId + "/attachments/leasePages");
+      secrets.push("lease-pages-r4log.pdf", "bad-r4log.txt");
+      // Agent call with bearer token, including an error
+      const agentErr = await agentCtx.post(origin + "/mcp", { headers: { Authorization: "Bearer a2a_at_local_linxia_relocation", "Content-Type": "application/json" }, data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_case", arguments: { caseId: "c_doesnotexist" } } } });
+      expect(agentErr.status()).toBeLessThan(500);
+      void att;
+      await new Promise((r) => setTimeout(r, 1500));
+
+      const log = readFileSync(logPath!, "utf8").slice(startOffset);
+      const appLines = log.split("\n").filter((l) => l.includes('"event":"http.request"'));
+      expect(appLines.length, "application request log lines were captured").toBeGreaterThan(0);
+      expect(appLines.some((l) => l.includes("/confirm/:confirmationId")), "confirmation page logged as route template").toBe(true);
+      expect(appLines.some((l) => l.includes("/api/v1/cases/:caseId")), "case routes logged as route template").toBe(true);
+      const forbidden: [string, RegExp | string][] = [
+        ["confirmation URL", "/confirm/" + confId],
+        ["confirmation id", confId],
+        ["attachment object path", "tenants/t_qingyu/cases/"],
+        ["attachment file name", "lease-pages-r4log.pdf"],
+        ["rejected upload file name", "bad-r4log.txt"],
+        ["bearer token prefix", "a2a_at_"],
+        ["authorization header", /authorization/i],
+        ["cookie header", /cookie/i],
+      ];
+      for (const secret of secrets) forbidden.push(["secret value", secret]);
+      const findings = forbidden.filter(([, needle]) => (typeof needle === "string" ? log.includes(needle) : needle.test(log))).map(([label]) => label);
+      expect(findings, "worker log must not contain sensitive values; captured lines: " + log.split("\n").length).toEqual([]);
+
+      if (process.env.A2AFORM_LOCAL_D1_SQLITE) {
+        const { DatabaseSync } = await import("node:sqlite");
+        const db = new DatabaseSync(process.env.A2AFORM_LOCAL_D1_SQLITE, { readOnly: true });
+        const audit = JSON.stringify([
+          db.prepare("SELECT * FROM audit_events WHERE case_id = ?1").all(c.caseId),
+          db.prepare("SELECT * FROM config_audit_events ORDER BY rowid DESC LIMIT 200").all(),
+        ]);
+        db.close();
+        const auditFindings = ["/confirm/", "lease-pages-r4log.pdf", "tenants/t_qingyu/cases/", "a2a_at_"].filter((n) => audit.includes(n));
+        for (const secret of secrets.filter((x) => x !== c.caseId && x !== confId)) if (audit.includes(secret)) auditFindings.push("secret value");
+        expect(auditFindings, "audit records must not contain confirmation URLs, attachment paths or credentials").toEqual([]);
+      }
+    } finally {
+      await appCtx.dispose();
+      await agentCtx.dispose();
+    }
+  });
+
   test("AF-055 证据页和授权清单一致", async ({ playwright }, testInfo) => {
     const origin = requireTarget(testInfo);
     const appACtx = await playwright.request.newContext({ storageState: storageStateFor(testInfo, "applicantA") });
@@ -508,6 +594,86 @@ test.describe("Auth, permissions, tenant isolation, webOnly & privacy", () => {
       await appACtx.dispose();
       await revCtx.dispose();
       await agentCtx.dispose();
+    }
+  });
+
+  test("R4 anonymous sessions are limited to forms that allow anonymous use", async ({ playwright }, testInfo) => {
+    const origin = requireTarget(testInfo);
+    const relocCtx = await playwright.request.newContext();
+    const surveyCtx = await playwright.request.newContext();
+    const legacyCtx = await playwright.request.newContext();
+    try {
+      const reloc = new Api(relocCtx, origin);
+      const survey = new Api(surveyCtx, origin);
+      const relocationVersion = (await reloc.manifest("relocation")).body.formVersion;
+
+      // Organization-login form: no anonymous session is issued
+      const denied = await relocCtx.post(origin + "/auth/anonymous", { headers: { Origin: origin }, data: { formSlug: "relocation" } });
+      expect(denied.status()).toBe(403);
+      expect((await denied.json()).code).toBe("ANONYMOUS_NOT_ALLOWED");
+      const deniedCookies = (await relocCtx.storageState()).cookies.filter((c) => /a2aform/.test(c.name) && c.value);
+      expect(deniedCookies).toHaveLength(0);
+      const missing = await relocCtx.post(origin + "/auth/anonymous", { headers: { Origin: origin }, data: { formSlug: "no-such-form-r4" } });
+      expect(missing.status()).toBe(404);
+
+      // Anonymous-capable form still works
+      const ok = await survey.call("POST", "/auth/anonymous", { body: { formSlug: "anon-survey" } });
+      expect(ok.status).toBe(201);
+      const surveyCase = await survey.createCase("anon-survey", 1);
+      expect(surveyCase.status).toBe(201);
+      expect((await survey.getCase(surveyCase.body.caseId)).status).toBe(200);
+
+      // The anonymous survey session cannot create, list or write relocation cases
+      const crossCreate = await survey.createCase("relocation", relocationVersion);
+      expect(crossCreate.status).toBe(403);
+      expect(crossCreate.body.code).toBe("ANONYMOUS_SESSION_SCOPE_MISMATCH");
+      const crossList = await survey.listMyCases("relocation");
+      expect(crossList.status).toBe(403);
+      expect((await survey.call("GET", "/api/v1/staff/inbox")).status).toBe(403);
+
+      // A relocation-scoped anonymous session issued before this fix (seeded locally) cannot read or write relocation cases
+      if (process.env.A2AFORM_LOCAL_D1_SQLITE) {
+        const { DatabaseSync } = await import("node:sqlite");
+        const db = new DatabaseSync(process.env.A2AFORM_LOCAL_D1_SQLITE);
+        const sid = "r4legacy" + randomBytes(18).toString("base64url");
+        const pid = "anon_r4legacy" + randomBytes(6).toString("hex");
+        const now = Date.now();
+        db.prepare("INSERT INTO principals (tenant_id, principal_id, kind) VALUES ('t_qingyu', ?1, 'ANONYMOUS')").run(pid);
+        db.prepare(
+          "INSERT INTO sessions (tenant_id, session_id, principal_id, csrf_token_hash, auth_level, created_at, expires_at, kind, anonymous_form_slug) VALUES ('t_qingyu', ?1, ?2, ?3, 'anonymous', ?4, ?5, 'ANONYMOUS', 'relocation')",
+        ).run(sid, pid, "r4legacycsrf", now, now + 3600_000);
+        const legacyCaseId = "c_r4legacy" + randomBytes(4).toString("hex");
+        const formId = (db.prepare("SELECT form_id FROM forms WHERE tenant_id = 't_qingyu' AND slug = 'relocation'").get() as { form_id: string }).form_id;
+        const template = db.prepare("SELECT * FROM cases WHERE tenant_id = 't_qingyu' AND status = 'DRAFT' AND form_id = ?1 ORDER BY rowid DESC LIMIT 1").get(formId) as Record<string, unknown>;
+        const cols = Object.keys(template);
+        const row: Record<string, unknown> = { ...template, case_id: legacyCaseId, applicant_id: pid, form_id: formId, status: "DRAFT", last_command_id: "r4legacy-" + randomBytes(8).toString("hex") };
+        db.prepare("INSERT INTO cases (" + cols.join(",") + ") VALUES (" + cols.map((_, k) => "?" + (k + 1)).join(",") + ")").run(...cols.map((c) => row[c] as never));
+        db.close();
+
+        const cookie = { Cookie: "a2aform_local_session=" + sid + "; __Host-a2aform=" + sid };
+        const legacyCreate = await legacyCtx.post(origin + "/api/v1/forms/relocation/cases", {
+          headers: { ...cookie, Origin: origin, "Idempotency-Key": "r4-legacy-" + randomBytes(6).toString("hex") },
+          data: { formVersion: relocationVersion },
+        });
+        expect(legacyCreate.status()).toBe(403);
+        expect((await legacyCreate.json()).code).toBe("ANONYMOUS_NOT_ALLOWED");
+        const legacyRead = await legacyCtx.get(origin + "/api/v1/cases/" + legacyCaseId, { headers: cookie });
+        expect(legacyRead.status()).toBe(403);
+        const legacyPatch = await legacyCtx.patch(origin + "/api/v1/cases/" + legacyCaseId, {
+          headers: { ...cookie, Origin: origin, "Idempotency-Key": "r4-legacy-" + randomBytes(6).toString("hex") },
+          data: { version: 1, fields: { renterName: "x" } },
+        });
+        expect(legacyPatch.status()).toBe(403);
+        const legacyList = await legacyCtx.get(origin + "/api/v1/forms/relocation/cases", { headers: cookie });
+        expect(legacyList.status()).toBe(403);
+        testInfo.annotations.push({ type: "legacy-anonymous-relocation-session", description: "seeded in local D1 and denied on create/read/patch/list" });
+      } else {
+        testInfo.annotations.push({ type: "legacy-anonymous-relocation-session", description: "not seeded: A2AFORM_LOCAL_D1_SQLITE not set (issuance for relocation is denied, so no new such session can exist)" });
+      }
+    } finally {
+      await relocCtx.dispose();
+      await surveyCtx.dispose();
+      await legacyCtx.dispose();
     }
   });
 });

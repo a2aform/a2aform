@@ -158,6 +158,10 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
         },
       }));
       await page.getByRole("button", { name: /预览更改|Preview/i }).first().click();
+      // AF-008: the user can locate each rejected item (field key, pasted raw value and reason)
+      const rejectedTexts = await page.locator(".a2a-issue-list li").allInnerTexts();
+      const rejectedDialogVisible = await page.locator("#paste-json-input").isVisible().catch(() => false);
+
       const applyBtn = page.getByRole("button", { name: /保存所选内容|Save selected changes/i }).first();
       if (await applyBtn.isVisible().catch(() => false)) {
         await applyBtn.click();
@@ -175,6 +179,22 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
       expect(saved.body.caseId).toBe(created.caseId);
       expect(saved.body.fields.leaseStart).toBe("2026-06-01");
       expect(saved.body.fields.unknownField).toBeUndefined();
+
+      // AF-008: rejected items were shown to the user so the invalid pasted values can be located
+      expect(rejectedDialogVisible, "paste preview stays open so rejected items are visible").toBe(true);
+      expect(rejectedTexts.some((x) => x.includes("unknownField") && x.includes("should-not-persist")), "unknown field listed as rejected: " + JSON.stringify(rejectedTexts)).toBe(true);
+      expect(rejectedTexts.some((x) => x.includes("leaseStart") && x.includes("not-a-valid-date")), "invalid date listed as rejected: " + JSON.stringify(rejectedTexts)).toBe(true);
+
+      // AF-008: the user manually corrects the located date field and saves; the same caseId is reused
+      await page.getByTestId("field-leaseStart").fill("2026-07-01");
+      await page.getByTestId("save-draft").click();
+      await expect.poll(async () => (await appApi.getCase(created.caseId)).body.fields.leaseStart, { timeout: 10000 }).toBe("2026-07-01");
+      const corrected = await appApi.getCase(created.caseId);
+      expect(corrected.body.caseId).toBe(created.caseId);
+      expect(corrected.body.fields.leaseStart).toBe("2026-07-01");
+      expect(corrected.body.fields.unknownField).toBeUndefined();
+      await page.reload({ waitUntil: "networkidle" });
+      await expect(page.getByTestId("field-leaseStart")).toHaveValue("2026-07-01");
     } finally {
       await ctx.close();
       await appReq.dispose();
