@@ -6,6 +6,7 @@ import { createHttpApplicantClient } from "./lib/http-applicant-client.ts";
 import { LOCALE_LABELS, useI18n } from "./lib/i18n.tsx";
 import { matchRoute, type WebRouteMounts } from "./lib/routes.ts";
 import { StaffConsoleApp } from "./staff/StaffConsoleApp.tsx";
+import { Button } from "./ui";
 
 function navigate(to: string) {
   window.history.pushState({}, "", to);
@@ -27,28 +28,41 @@ function readInitialCaseId(): string | null {
 function HomePage() {
   const { t } = useI18n();
   return (
-    <section className="card">
+    <section className="a2a-card a2a-home">
       <h1>{t("app.title")}</h1>
       <p>{t("home.subtitle")}</p>
-      <div className="btn-row">
-        <button
-          type="button"
-          className="btn-primary"
-          onClick={() => navigate("/f/relocation")}
-        >
+      <div className="a2a-row">
+        <Button variant="primary" onClick={() => navigate("/f/relocation")}>
           {t("home.openDemo")}
-        </button>
-        <button type="button" onClick={() => navigate("/me/cases")}>
-          {t("nav.myCases")}
-        </button>
-        <button type="button" onClick={() => navigate("/staff")}>
-          {t("nav.staff")}
-        </button>
-        <button type="button" onClick={() => navigate("/admin/forms")}>
-          {t("nav.admin")}
-        </button>
+        </Button>
       </div>
     </section>
+  );
+}
+
+function NavLink({
+  to,
+  current,
+  onNavigate,
+  children,
+}: {
+  to: string;
+  current: boolean;
+  onNavigate: (to: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <a
+      className="a2a-btn a2a-btn-ghost a2a-btn-sm"
+      href={to}
+      aria-current={current ? "page" : undefined}
+      onClick={(e) => {
+        e.preventDefault();
+        onNavigate(to);
+      }}
+    >
+      {children}
+    </a>
   );
 }
 
@@ -175,7 +189,7 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
       content = AuthPage ? (
         <AuthPage subPath={route.subPath} />
       ) : (
-        <section className="card">
+        <section className="a2a-card">
           <h1>Authentication</h1>
           <p><code>/auth/{route.subPath}</code></p>
         </section>
@@ -184,7 +198,7 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
     }
     case "notFound":
       content = (
-        <section className="card">
+        <section className="a2a-card">
           <h1>{t("error.notFound")}</h1>
           <p>
             <code>{route.pathname}</code>
@@ -202,45 +216,66 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
   }
 
   return (
-    <div className="shell">
-      <header className="topbar">
-        <a
-          className="brand"
-          href="/"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate("/");
-          }}
-        >
-          {t("app.title")}
-        </a>
-        <nav className="nav" aria-label="Primary">
-          <a href="/f/relocation" onClick={(e) => { e.preventDefault(); navigate("/f/relocation"); }}>
-            {t("home.openDemo")}
-          </a>
-          <a href="/me/cases" onClick={(e) => { e.preventDefault(); navigate("/me/cases"); }}>
-            {t("nav.myCases")}
-          </a>
-          <a href="/staff" onClick={(e) => { e.preventDefault(); navigate("/staff"); }}>
-            {t("nav.staff")}
-          </a>
-          <a href="/admin/forms" onClick={(e) => { e.preventDefault(); navigate("/admin/forms"); }}>
-            {t("nav.admin")}
-          </a>
-          <select
-            aria-label={t("locale.label")}
-            value={locale}
-            onChange={(e) => setLocale(e.target.value as Locale)}
-          >
-            {(Object.keys(LOCALE_LABELS) as Locale[]).map((code) => (
-              <option key={code} value={code}>
-                {LOCALE_LABELS[code]}
-              </option>
-            ))}
-          </select>
-        </nav>
+    <div className="a2a-shell">
+      <a href="#main-content" className="a2a-skip-link">
+        {t("a11y.skip")}
+      </a>
+      <header className="a2a-header">
+        <div className="a2a-header-inner">
+          <div className="a2a-brand">
+            <a
+              className="a2a-brand-title"
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/");
+              }}
+            >
+              {t("app.title")}
+            </a>
+          </div>
+          <div className="a2a-header-controls">
+            <nav className="a2a-nav" aria-label={t("app.title")}>
+              {route.kind === "home" ? null : (
+                <NavLink to="/f/relocation" current={false} onNavigate={navigate}>
+                  {t("home.openDemo")}
+                </NavLink>
+              )}
+              <NavLink to="/me/cases" current={false} onNavigate={navigate}>
+                {t("nav.myCases")}
+              </NavLink>
+              <NavLink to="/staff" current={route.kind === "staffInbox" || route.kind === "staffCase"} onNavigate={navigate}>
+                {t("nav.staff")}
+              </NavLink>
+              <NavLink
+                to="/admin/forms"
+                current={route.kind === "adminForms" || route.kind === "adminFormEdit"}
+                onNavigate={navigate}
+              >
+                {t("nav.admin")}
+              </NavLink>
+            </nav>
+            <label className="a2a-lang-switcher">
+              <span className="a2a-small">{t("nav.language")}</span>
+              <select
+                className="a2a-lang-select"
+                aria-label={t("nav.language")}
+                value={locale}
+                onChange={(e) => setLocale(e.target.value as Locale)}
+              >
+                {(Object.keys(LOCALE_LABELS) as Locale[]).map((code) => (
+                  <option key={code} value={code}>
+                    {LOCALE_LABELS[code]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
       </header>
-      <main className="main">{content}</main>
+      <main id="main-content" tabIndex={-1} className="a2a-main a2a-main-narrow">
+        {content}
+      </main>
     </div>
   );
 }
