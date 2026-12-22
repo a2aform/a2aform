@@ -22,7 +22,7 @@
 - `sessions` (`tenant_id, session_id, principal_id, csrf_token_hash, auth_level, created_at, expires_at, revoked_at, revoked_reason`) — **COVERED** in `0002`
 - `outbox.payload_json` and `outbox.last_error` — **COVERED** in `0002`
 
-### Remaining Schema Gaps Requiring Migration `0003`
+### Schema Gaps Resolved in Round 2 by Migration `0003_runtime_persistence.sql` (Complete)
 1. **G07 Outbox Delivery Tracking**: `outbox` still lacks columns (or a companion `outbox_delivery_journal` table) for:
    - `delivery_state` / unknown-delivery pending reconciliation state
    - `suppression_reason` (when obsolete notifications are suppressed before send)

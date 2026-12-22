@@ -176,7 +176,7 @@ try {
     });
     const text = await res.text();
     let body = text;
-    try { body = JSON.parse(text); } catch {}
+    try { body = JSON.parse(text); } catch { /* ignore */ }
     return { status: res.status, body };
   }
 

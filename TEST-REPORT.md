@@ -1,12 +1,17 @@
-# Test & Verification Report — `integration/round1` (2026-12-22)
+# Test & Verification Report — `integration/round1` Round 2 (2026-12-22)
 
 ## Summary
 - **Lint (`pnpm lint`)**: PASS (0 errors, 0 warnings)
-- **Typecheck (`pnpm typecheck`)**: PASS across all workspace projects (strict mode + `noUncheckedIndexedAccess`)
+- **Typecheck (`pnpm typecheck`)**: PASS across all 13 workspace projects (strict mode + `noUncheckedIndexedAccess`)
 - **Build (`pnpm build`)**: PASS
-  - `dist/public/index.html` (396 B) + `dist/public/assets/index-*.js` (371.1 kB) + CSS (12.7 kB)
-  - `dist/worker/index.js` (384.9 kB, Workers-native ESM, zero `node:*` imports, exports `fetch`/`queue`/`scheduled`)
-- **Automated Unit, Lane & Baseline Tests**: **232 passed, 0 failed**
+  - `dist/public/index.html` (396 B) + `dist/public/assets/index-*.js` (384.0 kB) + CSS (12.65 kB)
+  - `dist/worker/index.js` (451.3 kB, Workers-native ESM, zero `node:*` imports, exports `fetch`/`queue`/`scheduled`)
+- **Automated Unit, Lane & Baseline Tests (`pnpm verify`)**: **220 passed, 0 failed** (21 Vitest + 169 Lane Node + 30 Python baseline)
+- **G08 Playwright E2E against Live Local Worker (`wrangler dev --local` + local D1 + local R2)**:
+  - `chromium` + `mobile-chromium` (5 implemented specs): **32 passed, 0 failed** (16/16 `chromium`, 16/16 `mobile-chromium`, 15.9s)
+  - `webkit` + `mobile-webkit`: 12/17 API-only checks passed per project; 5 browser-launch tests per project failed because WebKit browser binary cannot launch on this Linux container (`browserType.launch: Target page, context or browser has been closed`) due to missing OS shared libraries
+  - Web-only disabled-channels mode (`ENABLE_MCP=false`, `ENABLE_A2A=false`): `POST /mcp -> 403`, `POST /a2a -> 403`, `web-only-flow.spec.ts` **1/1 passed**
+- **Acceptance Ledger (`qa/results/acceptance-results.csv`)**: **13 PASS (`local-worker`), 0 FAIL, 0 BLOCKED, 43 NOT_RUN** (`mvpAccepted=false`)
 
 ## Breakdown by Suite
 | Suite | Runner | Passed | Failed | Evidence Kind |
@@ -20,20 +25,16 @@
 | G07 Files, Extract, Notify & Jobs | `node --test` | 55 | 0 | unit / mock |
 | G00 Integrated Worker Wiring | `node --test` (SQLite D1) | 5 | 0 | local integrated |
 | Python Reference Flow + D1 Proposal | `python -B tools/verify.py` | 30 | 0 | reference |
-| G08 Acceptance Summarize & Fixture Contract | `python -m unittest` | 12 | 0 | reference |
-| **Total** | | **232** | **0** | |
+| G08 Playwright Live E2E (`chromium` + `mobile-chromium`) | `playwright test` | 32 | 0 | **local-worker** |
+| Web-only Disabled-Channels Check (`ENABLE_MCP/A2A=false`) | `playwright test` + `curl` | 1 | 0 | **local-worker** |
 
-## Local Worker Runtime Verification (`wrangler dev --local`)
-Verified live HTTP responses from `dist/worker/index.js` + `dist/public/` on `http://127.0.0.1:8799`:
-- `GET /healthz` -> `200 OK` `{"status":"ok","coreSha":"UNSET"}`
-- `GET /` -> `200 OK` Applicant UI HTML
-- `GET /f/relocation` -> `200 OK` Applicant UI HTML with `Link: </api/v1/forms/relocation/manifest>; rel="alternate"; type="application/json"` and `Cache-Control: no-store`
-- `GET /.well-known/agent-card.json` -> `200 OK` A2A v1.0.1 Agent Card
-- `GET /api/v1/unknown` -> `404 Not Found` structured JSON (not SPA HTML)
-- `POST /mcp` (`tools/list`) -> `200 OK` returning all 8 delegated tools (no approve shortcut)
+## Live Local Worker Evidence (`/workspace/a2aform-project/evidence/`)
+- **Section 八 Browser + Staff Console Demo** (`round2-demo-report.json`): `caseId=c_cee35767be764baa`, `LEASE_NO_MISMATCH` (`ZL-1730` vs `ZL-2846`) while preserving other fields, single-file replacement, 2 distinct receipts, final status `ACCEPTED`. Screenshots: `01-entry-relocation.png` through `08-accepted-two-receipts.png`.
+- **MCP Streamable HTTP + Correction Resume** (`round2-agent-report.json`): `caseId=c_d04d3216de1f4869`, 8 tools (no submit/approve), Round 1 `request_confirmation` -> browser Receipt #1 (`rcpt_b72b03b7ccf8437b`) -> staff correction (`NEEDS_INFO`) -> MCP `list_my_cases` resumed same case -> replaced only `signedProof` -> Round 2 `request_confirmation` -> browser Receipt #2 (`rcpt_2eadad6c204d4f28`) -> `ACCEPTED`. Screenshots: `09-mcp-browser-confirmed-receipt.png`, `10-mcp-correction-two-receipts.png`.
+- **Independent A2A v1.0.1 Client (`profile: "a2a-form/0.1"`)** (`round2-agent-report.json`): `/.well-known/agent-card.json` (200, v1.0.1), `taskId=task_a30d2009-eee`, `caseId=c_788b8156155f45d1`, `TASK_STATE_INPUT_REQUIRED` -> `TASK_STATE_AUTH_REQUIRED` persisted in D1 `a2a_tasks`, `tasks/get` verified, browser confirmed -> `rcpt_58d50ea7ddf243e3` (`SUBMITTED`). Screenshot: `11-a2a-browser-confirmed-receipt.png`.
+- **Playwright AF Reports**: `af-report-chromium-mobile.json` (32/32 PASS), `af-report-all-projects.json`.
 
-## Product Acceptance, Smoke, E2E & Load Status (Honest Reporting)
-- **`qa/results/acceptance-results.csv` (56 cases: 54 P0, 2 P1)**: All 56 remain `NOT_RUN` (product acceptance requires live staging/local seeded E2E run, never marked PASS from unit/mock tests).
-- **`pnpm smoke`** (no `APP_ORIGIN`): `NOT_RUN` (exit code 2).
-- **`pnpm test:load`** (no `APP_ORIGIN`): `NOT_RUN` (exit code 2).
-- **`pnpm test:e2e`** (no `APP_ORIGIN`): `NOT_RUN=7` on `discovery.spec.ts` (no skipped tests; honest failure when target unset).
+## Remaining Gaps
+- **43 AF cases remain `NOT_RUN`** (security/isolation/RBAC/concurrency/idempotency/expiry/withdrawal/outbox/staging/load scenarios not yet automated as Playwright specs or requiring staging Cloudflare resources).
+- **WebKit / mobile-webkit** browser launch fails on this Linux container due to missing WebKit OS dependencies.
+- **Cloudflare staging deployment**, real OIDC provider, real transactional mail provider, `pnpm smoke`, and AF-056 20-VU 15-minute load test are deferred to Phase 3.

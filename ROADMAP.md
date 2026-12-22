@@ -16,7 +16,7 @@
 - **G08** (`bot/g08` `4cd01e6`): 56-case acceptance ledger, contract tests, Playwright E2E suite, smoke & AF-056 load harnesses
 - **G00 Round 1 Integration**: All 8 lanes merged cleanly onto `integration/round1`; Worker entry wires G01+G02+G03+G05+G06+G07; Web SPA mounts `ApplicantApp` with real HTTP `ApplicantClient`; G05 routes added to `contracts/openapi.yaml` (25 paths, 29 operations); verified locally via `wrangler dev --local`
 
-## Phase 2 — Persistence Completion & Live Local E2E (Next)
+## Phase 2 — Persistence Completion & Live Local E2E (Complete on `integration/round1`)
 - D1 migration `0003` for remaining schema gaps (G07 outbox delivery journal/state columns, G02 OIDC/OAuth/domain-verification tables, G06 `a2a_tasks` persistence)
 - Replace in-memory stores in Worker wiring (G02 `InMemoryIdentityStore`, G05 `MemoryStaffStore`, G07 `MemoryOutboxStore`/`MemoryUploadMetadata`) with D1-backed implementations
 - Wire G02 local test auth hook (`E2E_AUTH_DIR`) and run full Playwright E2E suite against local `wrangler dev` with seeded D1

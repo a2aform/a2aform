@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased] — `integration/round1` Round 2 (2026-12-22)
+### Added
+- Added D1 migration `migrations/d1/0003_runtime_persistence.sql` and D1-backed stores (`D1IdentityStore`, `D1StaffStore`, `D1DeliveryJournal`, `D1UploadMetadataStore`, `D1A2ATaskStore`).
+- Added real Staff/Admin console (`apps/web/src/staff/StaffConsoleApp.tsx`) mounted at `/staff`, `/staff/cases/:caseId`, `/admin/forms`, `/admin/forms/:slug`.
+- Added local seed (`scripts/local/seed-local.mjs`), Playwright `E2E_AUTH_DIR` generator (`scripts/local/generate-e2e-auth.mjs`), and live demo/agent verification scripts (`scripts/local/run-demo-evidence.mjs`, `scripts/local/run-agent-and-webonly-checks.mjs`).
+- Added local-only `POST /auth/local-login` strictly gated on `APP_ENV=local` and loopback host.
+
+### Fixed
+- Fixed recursive `loadTask`/`saveTask` stack overflow in `packages/adapters/a2a/src/server.ts`.
+- Replaced `Buffer.from(..., "base64")` in MCP/A2A attachment upload handlers with Workers-native `atob`.
+- Enabled `OAuthGrantService` in `apps/worker/src/wiring.ts` when MCP or A2A channels are enabled, and allowed local loopback HTTP origins only when `APP_ENV=local`.
+- Restored `data-receipt-id` on `ReceiptCard` `<article>` and disambiguated `correction-flow.spec.ts` selector to `li[data-receipt-id=...]`.
+- Scoped `data-testid="case-status"` to active case views (excluding `FormEntryView` list rows) and added horizontal scroll wrapper to `StaffConsoleApp` table for mobile viewports.
 ## [Unreleased] — `integration/round1` (2026-12-22)
 ### Added
 - Integrated all 8 implementation lanes (G01–G08) into the `pnpm` monorepo workspace (14 workspace projects).
