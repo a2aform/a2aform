@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased] — `integration/round6` Round 6 (2026-12-23)
+### Fixed
+- Homepage: the navigation appeared twice (top bar plus the same four targets as buttons in the body), and the page used browser-default styling because the shell used class names (`shell`, `topbar`, `nav`, `main`, `card`, `btn-row`) that no stylesheet defines. The shell now uses the shared `a2a-*` styles used by the form pages, adds a skip link, and the homepage body keeps a single primary action. Regression tests: `tests/e2e/specs/homepage.spec.ts` (zh-CN, en, ja, es; fails before the fix).
+
+### Changed
+- AF-003 set back to NOT_RUN. The round 5 PASS used the repository reference client `integrations/discovery/assistant-client.ts`, which is reference evidence; the planned evidence is a real assistant client plus the other-origin request log. The round 5 run stays recorded as reference evidence. A real assistant client run is still needed.
+- README describes the working web app and Worker and adds local run commands.
+
+
 ## [Unreleased] — `integration/round5` Round 5 (2026-12-23)
 ### Added
 - Reference assistant discovery client (`integrations/discovery/assistant-client.ts`) implementing the documented same-origin manifest discovery rules, with AF-003 acceptance run (`scripts/acceptance/af003-cross-origin-discovery.mjs`) and Playwright spec `cross-origin-discovery.spec.ts`.

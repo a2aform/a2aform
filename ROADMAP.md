@@ -33,6 +33,12 @@
 - AF-034 local same-core comparison and AF-050 local rollback rehearsal prepared; both remain NOT_RUN pending staging
 - Delivery docs added; acceptance 50 PASS / 6 NOT_RUN
 
+## Round 6 — AF-003 review, homepage fix, README (`integration/round6`)
+- AF-003 returned to NOT_RUN: round 5 evidence came from the repository reference client; a real assistant client run is still needed
+- Homepage duplicate navigation removed and homepage styled with the shared application styles (zh-CN, en, ja, es), with regression tests
+- README updated for the working web app and Worker
+- Full Playwright 4 projects: 244 passed, 0 real failures; acceptance 49 PASS / 7 NOT_RUN
+
 ## Phase 3 — Cloudflare Staging & Production Rollout
 - Provision isolated staging D1, R2, Queues + DLQ, Cron, OIDC, and Mail secrets via private `a2aform/saas`
 - Execute live `pnpm smoke`, full 56-case acceptance run (54 P0 + 2 P1), and AF-056 20-VU 15-minute load test

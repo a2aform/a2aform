@@ -87,3 +87,16 @@
 ### Still open
 - NOT_RUN: AF-032 (P1 offline), AF-034 (hosted SaaS tenant vs self-hosted on staging), AF-043 (customer Cloudflare account), AF-050 (staging rollback drill), AF-051 (real assistant install/resume), AF-053 (P1 external domain).
 - Staging deployment and staging acceptance are handled separately.
+
+## Round 6 Status (2026-12-23, `integration/round6`, tested `dd128cb`)
+| Item | Status |
+| --- | --- |
+| `pnpm verify` | PASS |
+| Full Playwright, 4 projects | 244 passed; 32 pending-placeholder failures; 0 real failures |
+| AF-003 | NOT_RUN; round 5 run kept as reference evidence; real assistant client run needed |
+| Homepage duplicate navigation and default styling | Fixed, regression tests added (local only, not deployed) |
+| README | Updated to describe the working web app and Worker |
+| Acceptance results | 49 PASS / 7 NOT_RUN / 0 FAIL / 0 BLOCKED (P0 49 PASS / 5 NOT_RUN) |
+
+### Still open
+- NOT_RUN: AF-003 (real assistant client cross-origin run), AF-032 (P1 offline), AF-034 (hosted SaaS tenant vs self-hosted on staging), AF-043 (customer Cloudflare account), AF-050 (staging rollback drill), AF-051 (real assistant install/resume), AF-053 (P1 external domain).

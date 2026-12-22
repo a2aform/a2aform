@@ -1,4 +1,22 @@
-# Test & Verification Report — `integration/round5` Round 5 (2026-12-23)
+# Test & Verification Report — `integration/round6` Round 6 (2026-12-23)
+
+## Summary
+- `pnpm verify`: PASS (`evidence/r6/verify-r6.log`).
+- Full Playwright, all four projects, local `wrangler dev --local` (127.0.0.1:8796, `--log-level warn`), `A2AFORM_WORKER_LOG` set, tested `dd128cb`: **244 passed, 32 failed**. The 32 are the 8 pending placeholder tests (AF-032, AF-034, AF-043, AF-048, AF-050, AF-051, AF-053, AF-056) on each of the 4 projects. Real failures: 0. Each project: 61 passed. Log: `evidence/r6/playwright-r6.log`; report: `evidence/r6/af-report-r6-all-projects.json`.
+- Earlier full run (`evidence/r6/playwright-r6-run1.log`): 243 passed; one webkit failure in "correction loop keeps one case and adds a second receipt" (`field-renterName` was empty). Repeated alone on webkit 5 times: 5 passed. Not reproduced in the rerun.
+
+## Homepage regression
+- Before fix (`integration/round5` build): `homepage.spec.ts` 32 failed, 4 passed (the primary-action navigation check) — `evidence/r6/homepage-before-fix.log`.
+- After fix: 36 passed — `evidence/r6/homepage-after-fix.log`.
+- Screenshots: `evidence/r6/before-home-{zh-CN,en,ja,es}.png`, `evidence/r6/after-home-{zh-CN,en,ja,es}.png`, `evidence/r6/after-home-zh-CN-mobile.png`.
+
+## AF-003 review
+- Round 5 run `evidence/r5/af003-cross-origin-discovery.json` kept as reference evidence. Status: NOT_RUN until a real assistant client is run against the cross-origin scenarios with the other origin's request log.
+
+## Acceptance
+- 49 PASS / 0 FAIL / 0 BLOCKED / 7 NOT_RUN. P0: 49 PASS / 5 NOT_RUN. P1: 2 NOT_RUN. `mvpAccepted=false`.
+
+
 
 ## Summary
 - `pnpm verify`: PASS on `9d6a5f3` (`evidence/r5/verify-r5.log`).
