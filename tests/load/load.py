@@ -52,7 +52,7 @@ def request(method: str, url: str, cookie: str | None, csrf: str | None, body=No
     if data is not None:
         req.add_header("Content-Type", "application/json")
     if cookie:
-        req.add_header("Cookie", f"__Host-a2aform={cookie}")
+        req.add_header("Cookie", f"{os.environ.get("LOAD_COOKIE_NAME", "__Host-a2aform").strip()}={cookie}")
     if csrf and method != "GET":
         req.add_header("X-CSRF-Token", csrf)
     if idem:

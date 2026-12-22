@@ -88,8 +88,10 @@ export async function consumeNotification(deps: ConsumerDeps, body: unknown, att
     await deps.journal.record({ tenantId, eventId, outcome: "SUPPRESSED", detail: "NO_LONGER_RELEVANT", at: now });
     return { result: "SUPPRESSED" };
   }
+  // Legacy/audit-named outbox kinds map onto the notification templates.
+  const templateKind = notificationKindFor(claimed.kind, claimed.audience);
   const rcpt = await deps.recipients.resolve(claimed);
-  if (!rcpt || !(NOTIFICATION_KINDS as readonly string[]).includes(claimed.kind)) {
+  if (!rcpt || !templateKind) {
     // 没有可用收件人或未知类型：确定无法投递，标记 DEAD 供运营查看，不影响原单。
     await deps.outbox.markDead(tenantId, eventId, lease);
     await deps.journal.record({ tenantId, eventId, outcome: "DEAD", detail: rcpt ? "UNKNOWN_KIND" : "NO_RECIPIENT", at: now });
@@ -98,7 +100,7 @@ export async function consumeNotification(deps: ConsumerDeps, body: unknown, att
 
   let rendered;
   try {
-    rendered = renderNotification(claimed.kind as NotificationKind, resolveLocale(rcpt.locale, rcpt.defaultLocale), { organizationName: rcpt.organizationName, entryLink: rcpt.entryLink });
+    rendered = renderNotification(templateKind!, resolveLocale(rcpt.locale, rcpt.defaultLocale), { organizationName: rcpt.organizationName, entryLink: rcpt.entryLink });
   } catch {
     await deps.outbox.markDead(tenantId, eventId, lease);
     await deps.journal.record({ tenantId, eventId, outcome: "DEAD", detail: "TEMPLATE_CONFIG_INVALID", at: now });
@@ -151,4 +153,13 @@ export async function handleNotifyBatch(deps: ConsumerDeps, batch: MessageBatchL
     else m.ack(); // 重试由 outbox 状态与 Cron 驱动，避免队列与 outbox 双重重试
   }
   return results;
+}
+
+/** Maps stored outbox kinds (including legacy names) to a notification template; null = unknown kind. */
+export function notificationKindFor(kind: string, audience: string): NotificationKind | null {
+  if ((NOTIFICATION_KINDS as readonly string[]).includes(kind)) return kind as NotificationKind;
+  if (kind === "CORRECTION_REQUESTED") return "NEEDS_INFO";
+  if (kind === "CASE_RESUBMITTED") return audience.toUpperCase() === "APPLICANT" ? "CASE_SUBMITTED" : "REVIEW_ASSIGNED";
+  if (kind === "CORRECTION_ESCALATED") return audience.toUpperCase() === "APPLICANT" ? "NEEDS_INFO" : "REVIEW_ASSIGNED";
+  return null;
 }

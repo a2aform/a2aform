@@ -54,7 +54,7 @@ import { LocalHeuristicScanner } from "../../../packages/adapters/files/scanner.
 import type { ObjectStore, UploadMetadataStore } from "../../../packages/adapters/files/ports.ts";
 import { extractPdfText } from "../../../packages/adapters/extract/pdf-text.ts";
 import { parseDocumentText } from "../../../packages/adapters/extract/parse.ts";
-import { DisabledMailProvider, type MailProvider } from "../../../packages/adapters/notify/mail.ts";
+import { DisabledMailProvider, StubMailProvider, type MailProvider } from "../../../packages/adapters/notify/mail.ts";
 import { handleIdentityRoutes, type IdentityWorkerDeps } from "./identity/routes.ts";
 import { createCasesRouter, type AttachmentIngress, type AuthResolver } from "./cases/router.ts";
 import { createStaffRouter } from "./staff/router.ts";
@@ -767,7 +767,9 @@ export function createIntegratedWorkerHandler(
   const fallbackOutbox = opts.outboxStore ?? new MemoryOutboxStore();
   const fallbackJournal = opts.deliveryJournal ?? new MemoryJournal();
   const fallbackUploadMeta = new MemoryUploadMetadata();
-  const mailProvider = opts.mailProvider ?? new DisabledMailProvider();
+  const localMailStub = new StubMailProvider();
+  const mailProviderFor = (env: WorkerEnv): MailProvider =>
+    opts.mailProvider ?? (env.APP_ENV === "local" ? localMailStub : new DisabledMailProvider());
   const precheckEvaluator = createDomainPrecheckEvaluator();
 
   const resolveDb = (env: WorkerEnv): D1Database | null =>
@@ -1054,11 +1056,45 @@ export function createIntegratedWorkerHandler(
     },
   };
 
-  const defaultRecipients: RecipientDirectory = {
-    async resolve() {
-      return null;
+  /**
+   * Resolves notification recipients from D1. Addresses come from tenant policy
+   * (policy_json.notificationEmails[principalId]); in APP_ENV=local only, a fictional
+   * <principal>@<tenant>.example.invalid address is used so the stub mail provider can be observed.
+   */
+  const recipientsFor = (env: WorkerEnv): RecipientDirectory => ({
+    async resolve(row) {
+      const db = resolveDb(env);
+      if (!db) return null;
+      const c = await db
+        .prepare(
+          `SELECT c.applicant_id, c.form_id, f.slug, t.display_name, t.policy_json,
+                  (SELECT a.reviewer_id FROM case_assignments a WHERE a.tenant_id = c.tenant_id AND a.case_id = c.case_id) AS reviewer_id
+             FROM cases c JOIN tenants t ON t.tenant_id = c.tenant_id JOIN forms f ON f.tenant_id = c.tenant_id AND f.form_id = c.form_id
+            WHERE c.tenant_id = ?1 AND c.case_id = ?2`,
+        )
+        .bind(row.tenantId, row.caseId)
+        .first<{ applicant_id: string; form_id: string; display_name: string; policy_json: string; reviewer_id: string | null; slug: string }>();
+      if (!c) return null;
+      const aud = row.audience.toUpperCase();
+      let principalId: string | null = c.applicant_id;
+      if (aud === "REVIEWER") principalId = c.reviewer_id;
+      if (aud === "SPECIALIST") {
+        const sp = await db
+          .prepare("SELECT default_specialist_id FROM form_routing_policies WHERE tenant_id = ?1 AND form_id = ?2")
+          .bind(row.tenantId, c.form_id)
+          .first<{ default_specialist_id: string | null }>();
+        principalId = sp?.default_specialist_id ?? null;
+      }
+      if (!principalId) return null;
+      let policy: { notificationEmails?: Record<string, string>; defaultLocale?: string; publicOrigin?: string } = {};
+      try { policy = JSON.parse(c.policy_json || "{}"); } catch { policy = {}; }
+      let email = policy.notificationEmails?.[principalId];
+      if (!email && env.APP_ENV === "local") email = `${principalId}@${row.tenantId}.example.invalid`.toLowerCase();
+      if (!email) return null;
+      const origin = (policy.publicOrigin ?? env.APP_ORIGIN ?? "https://localhost").replace(/\/$/, "");
+      return { email, locale: policy.defaultLocale ?? null, organizationName: c.display_name, entryLink: `${origin}/f/${encodeURIComponent(c.slug)}` };
     },
-  };
+  });
   const defaultValidity: NotificationValidity = {
     async isStillRelevant() {
       return true;
@@ -1086,8 +1122,8 @@ export function createIntegratedWorkerHandler(
         await handleNotifyBatch(
           {
             outbox: outboxStore,
-            mail: mailProvider,
-            recipients: defaultRecipients,
+            mail: mailProviderFor(env),
+            recipients: recipientsFor(env),
             validity: defaultValidity,
             journal,
             now,
@@ -1115,7 +1151,7 @@ export function createIntegratedWorkerHandler(
       await runScheduledJobs({
         outbox: outboxStore,
         queue,
-        mail: mailProvider,
+        mail: mailProviderFor(env),
         journal,
         objects,
         metadata,
