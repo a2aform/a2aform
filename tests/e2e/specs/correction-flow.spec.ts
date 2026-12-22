@@ -64,7 +64,7 @@ test.describe("AF-026 AF-028 AF-029 补件闭环（浏览器）", () => {
     await p2.getByTestId("request-confirmation").click();
     await p2.getByTestId("confirm-submit").click();
     await expect(p2.getByTestId("receipt-list").locator("li")).toHaveCount(2);
-    await expect(p2.getByTestId("receipt-list").locator(`[data-receipt-id="${firstReceipt}"]`)).toHaveCount(1);
+    await expect(p2.getByTestId("receipt-list").locator(`li[data-receipt-id="${firstReceipt}"]`)).toHaveCount(1);
 
     await rpage.reload();
     await rpage.getByTestId("staff-accept").click();

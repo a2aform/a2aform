@@ -14,13 +14,13 @@ const STATUS_META: Record<
   WITHDRAWN: { toneClass: "a2a-badge-danger", icon: "×" },
 };
 
-export function StatusBadge({ status, label }: StatusBadgeProps): React.ReactElement {
+export function StatusBadge({ status, label, testId = "case-status" }: StatusBadgeProps): React.ReactElement {
   const { t } = useI18n();
   const meta = STATUS_META[status];
   const text = label ?? t(`status.${status}`);
 
   return (
-    <span className={`a2a-badge ${meta.toneClass}`} data-testid="case-status" data-status={status}>
+    <span className={`a2a-badge ${meta.toneClass}`} data-testid={testId ?? undefined} data-status={status}>
       <span aria-hidden="true">{meta.icon}</span>
       <span>{text}</span>
     </span>

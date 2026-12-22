@@ -20,6 +20,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 export interface StatusBadgeProps {
+  testId?: string | null;
   status: UiCaseStatus;
   label?: string;
 }

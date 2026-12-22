@@ -105,7 +105,7 @@ export function StaffConsoleApp({
 
   const loadQueue = useCallback(async () => {
     setError(null);
-    const res = await fetch("/api/v1/staff/inbox", { credentials: "same-origin" });
+    const res = await fetch("/api/v1/staff/inbox?limit=100", { credentials: "same-origin" });
     if (!res.ok) {
       const text = await res.text();
       setError(`Failed to load staff queue (${res.status}): ${text}`);
@@ -119,7 +119,29 @@ export function StaffConsoleApp({
     setError(null);
     const staffRes = await fetch(`/api/v1/reviewer/cases/${encodeURIComponent(id)}`, { credentials: "same-origin" });
     if (staffRes.ok) {
-      const raw = (await staffRes.json()) as Record<string, any>;
+      const raw = (await staffRes.json()) as {
+        caseId?: string;
+        slug?: string;
+        formVersion?: number;
+        applicantId?: string;
+        status?: string;
+        caseStatus?: string;
+        reviewStatus?: string;
+        currentVersion?: number;
+        caseVersion?: number;
+        version?: number;
+        updatedAt?: string;
+        submittedAt?: string;
+        receiptId?: string;
+        fields?: Record<string, unknown>;
+        attachments?: Array<{ key: string; attachmentId: string; fileName: string; mediaType?: string }>;
+        receipts?: Array<{ receiptId: string; version: number; submittedAt: string }>;
+        corrections?: Array<{ correctionId: string; keys: string[]; reason: string; state: string; reviewerId: string }>;
+        snapshot?: {
+          fields?: Record<string, unknown>;
+          attachments?: Array<{ key: string; attachmentId: string; fileName: string; mediaType?: string }>;
+        };
+      };
       const snap = raw.snapshot ?? {};
       const ver = Number(raw.currentVersion ?? raw.caseVersion ?? raw.version ?? 1);
       const status = String(raw.status ?? raw.caseStatus ?? raw.reviewStatus ?? "SUBMITTED");
@@ -277,7 +299,8 @@ export function StaffConsoleApp({
           {cases.length === 0 ? (
             <p>No submitted cases in your review queue yet.</p>
           ) : (
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <table style={{ width: "100%", minWidth: 640, borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid #e5e7eb" }}>
                   <th style={{ padding: 8 }}>Case ID</th>
@@ -299,6 +322,7 @@ export function StaffConsoleApp({
                     <td style={{ padding: 8 }}>
                       <button
                         type="button"
+                        style={{ whiteSpace: "nowrap" }}
                         data-testid={`staff-case-${c.caseId}`}
                         onClick={() => onNavigate(`/staff/cases/${encodeURIComponent(c.caseId)}`)}
                       >
@@ -309,6 +333,7 @@ export function StaffConsoleApp({
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </section>
       ) : null}

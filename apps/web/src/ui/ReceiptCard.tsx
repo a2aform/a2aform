@@ -21,7 +21,7 @@ export function ReceiptCard({
   };
 
   return (
-    <article className="a2a-receipt">
+    <article className="a2a-receipt" data-receipt-id={receipt.receiptId}>
       <div className="a2a-row-between">
         <div>
           {roundLabel ? <p className="a2a-small">{roundLabel}</p> : null}

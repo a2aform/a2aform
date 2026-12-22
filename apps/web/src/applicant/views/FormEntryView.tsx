@@ -99,7 +99,7 @@ export function FormEntryView({
               >
                 <div className="a2a-stack" style={{ gap: "4px" }}>
                   <div className="a2a-row">
-                    <StatusBadge status={c.status} />
+                    <StatusBadge status={c.status} testId={null} />
                     <span className="a2a-mono" style={{ fontWeight: 600 }}>
                       {t("case.identifier", { caseId: c.caseId })}
                     </span>
