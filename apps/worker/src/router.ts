@@ -1,0 +1,318 @@
+import {
+  AppError,
+  cryptoIdGenerator,
+  errorResponse,
+  jsonResponse,
+  negotiateLocale,
+  systemClock,
+  type ClockPort,
+  type HealthzResponse,
+  type IdGeneratorPort,
+  type IdentityPort,
+  type JobsPort,
+  type ReadyzResponse,
+  type SubRouter,
+  type SubRouterContext,
+  type WorkerEnv,
+} from "@a2aform/contracts";
+
+export interface WorkerDeps {
+  /** G02: identity & multi-tenant principal resolver */
+  identity?: IdentityPort;
+  /** G02: /auth/*, /oauth/*, /.well-known/oauth-*, /api/v1/me/grants/* */
+  identityRoutes?: SubRouter;
+  /** G03: /api/v1/forms/*, /api/v1/cases/*, /api/v1/confirmations/* */
+  casesRoutes?: SubRouter;
+  /** G05: /api/v1/admin/*, /api/v1/staff/* */
+  staffRoutes?: SubRouter;
+  /** G06: /.well-known/agent-card.json, /mcp, /a2a */
+  agentRoutes?: SubRouter;
+  /** G07: queue consumer & cron sweeper */
+  jobs?: JobsPort;
+  clock?: ClockPort;
+  idGen?: IdGeneratorPort;
+}
+
+const VALID_HOST_PATTERN = /^[a-z0-9.-]+(?::\d{1,5})?$/i;
+
+const SPA_SHELL_PATTERNS = [
+  /^\/$/,
+  /^\/f\/[a-z0-9][a-z0-9-]{0,79}$/,
+  /^\/confirm\/[A-Za-z0-9_-]{1,128}$/,
+  /^\/me(?:\/.*)?$/,
+  /^\/staff(?:\/.*)?$/,
+  /^\/admin(?:\/.*)?$/,
+];
+
+function isStaticAssetPath(pathname: string): boolean {
+  return (
+    pathname.startsWith("/assets/") ||
+    pathname === "/favicon.ico" ||
+    pathname === "/robots.txt" ||
+    pathname === "/manifest.webmanifest"
+  );
+}
+
+function isRecognizedSpaRoute(pathname: string): boolean {
+  return SPA_SHELL_PATTERNS.some((re) => re.test(pathname));
+}
+
+function notImplementedLane(lane: string, path: string): never {
+  throw new AppError(
+    "NOT_IMPLEMENTED",
+    `Route ${path} is not yet wired (owned by lane ${lane}).`,
+  );
+}
+
+function isValidHost(request: Request, url: URL): boolean {
+  const hostHeader = request.headers.get("host") ?? url.host;
+  if (!hostHeader || hostHeader.length > 253) return false;
+  return VALID_HOST_PATTERN.test(hostHeader.trim());
+}
+
+export function createWorkerHandler(
+  deps: WorkerDeps = {},
+): ExportedHandler<WorkerEnv> {
+  const clock = deps.clock ?? systemClock;
+  const idGen = deps.idGen ?? cryptoIdGenerator;
+
+  return {
+    async fetch(
+      request: Request,
+      env: WorkerEnv,
+      ctx: ExecutionContext,
+    ): Promise<Response> {
+      const requestId = idGen.nextId("req");
+      const locale = negotiateLocale(request.headers.get("accept-language"));
+
+      try {
+        const url = new URL(request.url);
+        if (!isValidHost(request, url)) {
+          throw new AppError("BAD_REQUEST", "Invalid or missing Host header.");
+        }
+
+        const { pathname } = url;
+        const method = request.method.toUpperCase();
+
+        // 1. Operational health & readiness endpoints
+        if (pathname === "/healthz") {
+          if (method !== "GET" && method !== "HEAD") {
+            throw new AppError("METHOD_NOT_ALLOWED", "Method not allowed.", {
+              headers: { allow: "GET, HEAD" },
+            });
+          }
+          const body: HealthzResponse = {
+            status: "ok",
+            coreSha: env.CORE_SHA ?? "UNSET",
+          };
+          return jsonResponse(body, { requestId, locale });
+        }
+
+        if (pathname === "/readyz") {
+          if (method !== "GET" && method !== "HEAD") {
+            throw new AppError("METHOD_NOT_ALLOWED", "Method not allowed.", {
+              headers: { allow: "GET, HEAD" },
+            });
+          }
+          let dbStatus: "ok" | "missing" | "error" = env.DB ? "ok" : "missing";
+          if (env.DB) {
+            try {
+              await env.DB.prepare("SELECT 1").first();
+            } catch {
+              dbStatus = "error";
+            }
+          }
+          const filesStatus = env.FILES ? "ok" : "missing";
+          const assetsStatus = env.ASSETS ? "ok" : "missing";
+          const ready =
+            dbStatus === "ok" &&
+            filesStatus === "ok" &&
+            assetsStatus === "ok";
+          const body: ReadyzResponse = {
+            status: ready ? "ready" : "not_ready",
+            checks: {
+              db: dbStatus,
+              files: filesStatus,
+              assets: assetsStatus,
+            },
+          };
+          return jsonResponse(body, {
+            status: ready ? 200 : 503,
+            requestId,
+            locale,
+          });
+        }
+
+        const rc: SubRouterContext = {
+          request,
+          url,
+          env,
+          ctx,
+          requestId,
+          locale,
+          identity: deps.identity,
+          clock,
+          idGen,
+        };
+
+        // 2. Identity & OAuth routes (G02)
+        if (
+          pathname.startsWith("/auth/") ||
+          pathname.startsWith("/oauth/") ||
+          pathname.startsWith("/.well-known/oauth-") ||
+          pathname.startsWith("/api/v1/me/grants")
+        ) {
+          if (!deps.identityRoutes) {
+            notImplementedLane("G02", pathname);
+          }
+          const res = await deps.identityRoutes.handle(rc);
+          if (res) return res;
+          throw new AppError("NOT_FOUND", "Identity endpoint not found.");
+        }
+
+        // 3. Agent protocol routes: MCP & A2A (G06)
+        if (
+          pathname === "/.well-known/agent-card.json" ||
+          pathname === "/mcp" ||
+          pathname.startsWith("/mcp/") ||
+          pathname === "/a2a" ||
+          pathname.startsWith("/a2a/")
+        ) {
+          const isMcp = pathname === "/mcp" || pathname.startsWith("/mcp/");
+          const isA2a =
+            pathname === "/a2a" ||
+            pathname.startsWith("/a2a/") ||
+            pathname === "/.well-known/agent-card.json";
+          if (isMcp && env.ENABLE_MCP === "false") {
+            throw new AppError("FORBIDDEN", "MCP channel is disabled on this instance.");
+          }
+          if (isA2a && env.ENABLE_A2A === "false") {
+            throw new AppError("FORBIDDEN", "A2A channel is disabled on this instance.");
+          }
+          if (!deps.agentRoutes) {
+            notImplementedLane("G06", pathname);
+          }
+          const res = await deps.agentRoutes.handle(rc);
+          if (res) return res;
+          throw new AppError("NOT_FOUND", "Agent endpoint not found.");
+        }
+
+        // 4. Enterprise admin & staff review routes (G05)
+        if (
+          pathname.startsWith("/api/v1/admin/") ||
+          pathname.startsWith("/api/v1/staff/")
+        ) {
+          if (!deps.staffRoutes) {
+            notImplementedLane("G05", pathname);
+          }
+          const res = await deps.staffRoutes.handle(rc);
+          if (res) return res;
+          throw new AppError("NOT_FOUND", "Staff/admin endpoint not found.");
+        }
+
+        // 5. Core forms, cases & confirmations API routes (G03)
+        if (
+          pathname.startsWith("/api/v1/forms/") ||
+          pathname.startsWith("/api/v1/cases/") ||
+          pathname.startsWith("/api/v1/confirmations/")
+        ) {
+          if (!deps.casesRoutes) {
+            notImplementedLane("G03", pathname);
+          }
+          const res = await deps.casesRoutes.handle(rc);
+          if (res) return res;
+          throw new AppError("NOT_FOUND", "Case API endpoint not found.");
+        }
+
+        // 6. Unknown /api/* MUST return structured 404 JSON, never SPA HTML 200
+        if (pathname === "/api" || pathname.startsWith("/api/")) {
+          throw new AppError("NOT_FOUND", "API endpoint not found.");
+        }
+
+        // 7. Static assets & recognized SPA shell paths
+        if (isStaticAssetPath(pathname) || isRecognizedSpaRoute(pathname)) {
+          if (method !== "GET" && method !== "HEAD") {
+            throw new AppError("METHOD_NOT_ALLOWED", "Method not allowed.", {
+              headers: { allow: "GET, HEAD" },
+            });
+          }
+          if (!env.ASSETS) {
+            throw new AppError(
+              "SERVICE_UNAVAILABLE",
+              "Static assets binding (ASSETS) is unavailable.",
+            );
+          }
+
+          const assetReq = isStaticAssetPath(pathname)
+            ? request
+            : new Request(new URL("/index.html", url.origin), {
+                method: "GET",
+                headers: request.headers,
+              });
+          const assetRes = await env.ASSETS.fetch(assetReq as unknown as Request);
+          const headers = new Headers(assetRes.headers);
+          headers.set("x-request-id", requestId);
+          headers.set("x-content-type-options", "nosniff");
+          headers.set("content-language", locale);
+
+          if (isStaticAssetPath(pathname)) {
+            if (!headers.has("cache-control")) {
+              headers.set("cache-control", "public, max-age=31536000, immutable");
+            }
+          } else {
+            headers.set("cache-control", "no-store");
+            const formMatch = pathname.match(/^\/f\/([a-z0-9][a-z0-9-]{0,79})$/);
+            if (formMatch?.[1]) {
+              headers.set(
+                "link",
+                `</api/v1/forms/${formMatch[1]}/manifest>; rel="alternate"; type="application/json"`,
+              );
+            }
+          }
+
+          return new Response(assetRes.body, {
+            status: assetRes.status,
+            statusText: assetRes.statusText,
+            headers,
+          });
+        }
+
+        throw new AppError("NOT_FOUND", "Resource not found.");
+      } catch (err) {
+        return errorResponse(err, requestId, locale);
+      }
+    },
+
+    async queue(
+      batch: MessageBatch<unknown>,
+      env: WorkerEnv,
+      ctx: ExecutionContext,
+    ): Promise<void> {
+      if (!deps.jobs) {
+        throw new Error(
+          "[NOT_IMPLEMENTED] Queue consumer is not yet wired (owned by lane G07).",
+        );
+      }
+      await deps.jobs.consume(batch, env, ctx);
+    },
+
+    async scheduled(
+      controller: ScheduledController,
+      env: WorkerEnv,
+      ctx: ExecutionContext,
+    ): Promise<void> {
+      if (!deps.jobs) {
+        console.warn(
+          JSON.stringify({
+            level: "warn",
+            event: "scheduled.unwired",
+            cron: controller.cron,
+            owner: "G07",
+          }),
+        );
+        return;
+      }
+      await deps.jobs.sweep(controller, env, ctx);
+    },
+  };
+}

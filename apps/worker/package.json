@@ -1,0 +1,15 @@
+{
+  "name": "@a2aform/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "wrangler dev --config ../../deploy/wrangler.example.jsonc --local --port 8787",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "esbuild src/index.ts --bundle --format=esm --platform=neutral --target=es2022 --conditions=worker,browser --outfile=../../dist/worker/index.js --sourcemap=external"
+  },
+  "dependencies": {
+    "@a2aform/contracts": "workspace:*"
+  }
+}
