@@ -189,5 +189,10 @@
   "demo.simAccept": "Simular aceptación documental del revisor",
   "demo.toggleModel": "Cambiar modo de modelo (actual: {state})",
   "demo.on": "Activado",
-  "demo.off": "Desactivado"
+  "demo.off": "Desactivado",
+  "app.title": "A2A Form",
+  "home.subtitle": "Con un mismo enlace puede completar el formulario usted mismo en la web o autorizar a un asistente para que le ayude a preparar la solicitud. El envío definitivo siempre lo confirma usted en la web.",
+  "home.openDemo": "Abrir el formulario de ayuda por traslado",
+  "nav.staff": "Consola de revisión",
+  "nav.admin": "Administración de formularios"
 }

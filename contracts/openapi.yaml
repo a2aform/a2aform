@@ -678,6 +678,168 @@ paths:
             application/json:
               schema: {type: object}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/cases/{caseId}/extractions:
+    get:
+      operationId: getCaseExtractions
+      tags: [申请]
+      summary: 申请人查看本人草稿中附件抽取值、原文摘录与纠正历史
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+      responses:
+        '200':
+          description: 抽取值列表
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/cases/{caseId}/extraction-corrections:
+    post:
+      operationId: correctCaseExtraction
+      tags: [申请]
+      summary: 申请人在提交前纠正附件抽取值，保留原抽取值和审计历史
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, fieldKey, value]
+              properties:
+                version: {type: integer}
+                fieldKey: {type: string}
+                attachmentId: {type: string}
+                value: {type: string}
+      responses:
+        '200':
+          description: 纠正后的抽取值
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/staff/cases/{caseId}/extractions:
+    get:
+      operationId: getStaffCaseExtractions
+      tags: [经办]
+      summary: 被分配的审核人查看抽取值、原文摘录与纠正历史
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+      responses:
+        '200':
+          description: 抽取值列表与纠正历史
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/staff/cases/{caseId}/extraction-corrections:
+    post:
+      operationId: correctStaffCaseExtraction
+      tags: [经办]
+      summary: 被分配的审核人纠正抽取值并记录审计历史
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: 纠正后的抽取值
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/staff/cases/{caseId}/extraction-recheck:
+    post:
+      operationId: recheckStaffCaseExtraction
+      tags: [经办]
+      summary: 纠正后重新执行规则核对
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+        - {$ref: '#/components/parameters/Idempotency'}
+      responses:
+        '200':
+          description: 重新核对结果
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/domains:
+    get:
+      operationId: listAdminDomains
+      tags: [管理]
+      summary: 机构管理员查看本机构的自定义域名绑定
+      security: [{Session: []}]
+      responses:
+        '200':
+          description: 域名绑定列表
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: requestAdminDomain
+      tags: [管理]
+      summary: 申请绑定自定义域名，返回待配置的 TXT 验证记录
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hostname]
+              properties:
+                hostname: {type: string}
+      responses:
+        '201':
+          description: 绑定已创建，状态 PENDING
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/domains/{hostname}:
+    get:
+      operationId: getAdminDomain
+      tags: [管理]
+      summary: 查看单个域名绑定状态
+      security: [{Session: []}]
+      parameters:
+        - {in: path, name: hostname, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 域名绑定
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/domains/{hostname}/verify:
+    post:
+      operationId: verifyAdminDomain
+      tags: [管理]
+      summary: 校验 TXT 记录与 HTTPS 就绪状态，通过后绑定生效
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {in: path, name: hostname, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/Idempotency'}
+      responses:
+        '200':
+          description: 绑定已生效
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
 components:
   securitySchemes:
     Session:

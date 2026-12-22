@@ -189,5 +189,10 @@
   "demo.simAccept": "Simulate reviewer marking accepted",
   "demo.toggleModel": "Toggle model mode (currently: {state})",
   "demo.on": "On",
-  "demo.off": "Off"
+  "demo.off": "Off",
+  "app.title": "A2A Form",
+  "home.subtitle": "Use one link to fill in a form yourself on the web, or authorize an assistant to help prepare your application. You always confirm the final submission yourself on the web.",
+  "home.openDemo": "Open the relocation allowance form",
+  "nav.staff": "Review console",
+  "nav.admin": "Form administration"
 }

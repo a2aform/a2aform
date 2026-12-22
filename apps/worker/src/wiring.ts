@@ -55,6 +55,7 @@ import type { ObjectStore, UploadMetadataStore } from "../../../packages/adapter
 import { extractPdfText } from "../../../packages/adapters/extract/pdf-text.ts";
 import { parseDocumentText } from "../../../packages/adapters/extract/parse.ts";
 import { DisabledMailProvider, StubMailProvider, type MailProvider } from "../../../packages/adapters/notify/mail.ts";
+import { localControls, localNow, LocalFakeDnsVerifier } from "./round4.ts";
 import { handleIdentityRoutes, type IdentityWorkerDeps } from "./identity/routes.ts";
 import { createCasesRouter, type AttachmentIngress, type AuthResolver } from "./cases/router.ts";
 import { createStaffRouter } from "./staff/router.ts";
@@ -463,6 +464,7 @@ export function createG07AttachmentIngress(objects: ObjectStore): AttachmentIngr
         const text = pdf.text && pdf.text.trim() ? pdf.text : new TextDecoder("utf-8", { fatal: false }).decode(bytes);
         const combined = `${text} ${file.name || ""}`;
         const parsed = parseDocumentText(combined, fieldKey);
+        if (text && text.trim()) extracted.sourceExcerpt = text.trim().slice(0, 300);
         if (parsed.documentNo) {
           extracted.documentNumber = parsed.documentNo;
         } else {
@@ -768,6 +770,7 @@ export function createIntegratedWorkerHandler(
   const fallbackJournal = opts.deliveryJournal ?? new MemoryJournal();
   const fallbackUploadMeta = new MemoryUploadMetadata();
   const localMailStub = new StubMailProvider();
+  localControls.mailStub = localMailStub;
   const mailProviderFor = (env: WorkerEnv): MailProvider =>
     opts.mailProvider ?? (env.APP_ENV === "local" ? localMailStub : new DisabledMailProvider());
   const precheckEvaluator = createDomainPrecheckEvaluator();
@@ -783,7 +786,13 @@ export function createIntegratedWorkerHandler(
     const store: IdentityStore = opts.identityStore ?? (db ? new D1IdentityStore(db) : fallbackIdStore);
     const allowLocal = isLocalDevMode(env, url);
     const auditLogger = new AuditLogger({ store });
-    const domainService = new CustomDomainService({ store, allowInsecureLocalhost: allowLocal });
+    const domainService = new CustomDomainService({
+      store,
+      allowInsecureLocalhost: allowLocal,
+      // Local dev only: simulated DNS/certificate state (AF-037) and plain-HTTP access to verified custom hosts.
+      // (Keyed on APP_ENV only: a request arriving on a custom Host is not a loopback host.)
+      ...(env.APP_ENV === "local" ? { dnsVerifier: new LocalFakeDnsVerifier(), allowInsecureHttpForVerifiedHosts: true } : {}),
+    });
     const oidcService = new OidcAuthService({ store });
     const sessionManager = new SessionManager({ store });
     const oauthEnabled = env.ENABLE_MCP !== "false" || env.ENABLE_A2A !== "false";
@@ -932,7 +941,7 @@ export function createIntegratedWorkerHandler(
           return {
             hosts: [{ host, verified: true, https: true, tenantMatches: true }],
             canonicalHost: host,
-            oauthConfigured: true,
+            oauthConfigured: !(rc.env.APP_ENV === "local" && !localControls.agentAuthConfigured),
             channelSelfChecks: { mcp: true, a2a: true },
             activeReviewerIds: ["r_hr1", "r_hr2", "rev_default"],
             activeSpecialistIds: ["sp_hr", "spec_default"],
@@ -1062,7 +1071,8 @@ export function createIntegratedWorkerHandler(
    * (policy_json.notificationEmails[principalId]); in APP_ENV=local only, a fictional
    * <principal>@<tenant>.example.invalid address is used so the stub mail provider can be observed.
    */
-  const recipientsFor = (env: WorkerEnv): RecipientDirectory => ({
+  const recipientsFor = (env: WorkerEnv): RecipientDirectory => (localControls.recipients = {
+
     async resolve(row) {
       const db = resolveDb(env);
       if (!db) return null;
@@ -1095,7 +1105,7 @@ export function createIntegratedWorkerHandler(
       const origin = (policy.publicOrigin ?? env.APP_ORIGIN ?? "https://localhost").replace(/\/$/, "");
       return { email, locale: policy.defaultLocale ?? null, organizationName: c.display_name, entryLink: `${origin}/f/${encodeURIComponent(c.slug)}` };
     },
-  });
+  }) as RecipientDirectory;
   const defaultValidity: NotificationValidity = {
     async isStillRelevant() {
       return true;
@@ -1107,7 +1117,7 @@ export function createIntegratedWorkerHandler(
       const db = resolveDb(env);
       const outboxStore: OutboxStore = opts.outboxStore ?? (db ? new SqlOutboxStore(d1SqlExecutor(db)) : fallbackOutbox);
       const journal: DeliveryJournal = opts.deliveryJournal ?? (db ? new D1DeliveryJournal(db) : fallbackJournal);
-      const now = () => Math.floor(Date.now() / 1000);
+      const now = () => (env.APP_ENV === "local" ? localNow() : Math.floor(Date.now() / 1000));
       const queueBatch: MessageBatchLike = {
         queue: batch.queue,
         messages: batch.messages.map((m) => ({
@@ -1139,7 +1149,7 @@ export function createIntegratedWorkerHandler(
       const journal: DeliveryJournal = opts.deliveryJournal ?? (db ? new D1DeliveryJournal(db) : fallbackJournal);
       const metadata: UploadMetadataStore = db ? new D1UploadMetadataStore(db) : fallbackUploadMeta;
       const objects = resolveObjects(env);
-      const now = () => Math.floor(Date.now() / 1000);
+      const now = () => (env.APP_ENV === "local" ? localNow() : Math.floor(Date.now() / 1000));
       const queue: QueueProducer = env.NOTIFY_QUEUE
         ? {
             send: (body) => env.NOTIFY_QUEUE!.send(body),

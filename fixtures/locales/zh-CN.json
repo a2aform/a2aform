@@ -189,5 +189,10 @@
   "demo.simAccept": "模拟经办人确认材料收齐",
   "demo.toggleModel": "切换模型开关（当前：{state}）",
   "demo.on": "开启",
-  "demo.off": "关闭"
+  "demo.off": "关闭",
+  "app.title": "A2A Form 表单办理",
+  "home.subtitle": "通过同一个链接，由本人在网页填写，或授权助手协助准备申请材料。正式提交始终由本人在网页确认。",
+  "home.openDemo": "打开安家补贴申请表",
+  "nav.staff": "经办工作台",
+  "nav.admin": "表单管理"
 }

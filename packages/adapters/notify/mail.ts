@@ -32,6 +32,11 @@ export class StubMailProvider implements MailProvider {
   lookupScript: LookupResult[] = [];
   lookupCalls = 0;
 
+  /** 清空尚未消费的编排结果（本地测试控制用）。 */
+  clearPlan() {
+    this.script = [];
+    this.lookupScript = [];
+  }
   /** 依次返回的结果；用完后默认 SENT。 */
   plan(...results: SendResult[]) {
     this.script.push(...results);

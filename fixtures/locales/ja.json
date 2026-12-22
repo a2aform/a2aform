@@ -189,5 +189,10 @@
   "demo.simAccept": "担当者の書類受領完了を再現",
   "demo.toggleModel": "モデル設定切替（現在：{state}）",
   "demo.on": "オン",
-  "demo.off": "オフ"
+  "demo.off": "オフ",
+  "app.title": "A2A Form",
+  "home.subtitle": "同じリンクから、ご本人がウェブで入力するか、許可したアシスタントに申請資料の準備を手伝ってもらえます。正式な提出は必ずご本人がウェブで確認します。",
+  "home.openDemo": "住宅手当申請フォームを開く",
+  "nav.staff": "審査コンソール",
+  "nav.admin": "フォーム管理"
 }

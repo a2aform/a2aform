@@ -70,6 +70,11 @@ export interface CustomDomainServiceOptions {
   clock?: Clock;
   idGenerator?: IdGenerator;
   allowInsecureLocalhost?: boolean;
+  /**
+   * Local development only (APP_ENV=local): the local dev server is plain HTTP, so a verified,
+   * HTTPS-enabled custom host may be reached over HTTP while developing. Never set in staging/production.
+   */
+  allowInsecureHttpForVerifiedHosts?: boolean;
 }
 
 export class CustomDomainService {
@@ -78,6 +83,7 @@ export class CustomDomainService {
   private readonly clock: Clock;
   private readonly idGenerator: IdGenerator;
   private readonly allowInsecureLocalhost: boolean;
+  private readonly allowInsecureHttpForVerifiedHosts: boolean;
 
   constructor(options: CustomDomainServiceOptions) {
     this.store = options.store;
@@ -85,6 +91,7 @@ export class CustomDomainService {
     this.clock = options.clock ?? defaultClock;
     this.idGenerator = options.idGenerator ?? defaultIdGenerator;
     this.allowInsecureLocalhost = options.allowInsecureLocalhost ?? false;
+    this.allowInsecureHttpForVerifiedHosts = options.allowInsecureHttpForVerifiedHosts ?? false;
   }
 
   verificationTxtRecordName(hostname: string): string {
@@ -220,7 +227,7 @@ export class CustomDomainService {
     }
 
     const isLocalhost = normalized === "localhost" || normalized === "127.0.0.1" || normalized.endsWith(".localhost");
-    if (protocol !== "https:" && !(this.allowInsecureLocalhost && isLocalhost)) {
+    if (protocol !== "https:" && !(this.allowInsecureLocalhost && isLocalhost) && !this.allowInsecureHttpForVerifiedHosts) {
       throw new IdentityError({
         code: "HTTPS_REQUIRED",
         status: 400,
