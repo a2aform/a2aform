@@ -1,0 +1,14 @@
+{
+  "name": "@a2aform/domain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure TypeScript business domain, state machine, and rule engine for A2A Form",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test src/__tests__/*.test.ts"
+  }
+}
