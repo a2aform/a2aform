@@ -310,6 +310,18 @@ export class D1CaseRepository {
     if (!row || row.applicant_id !== ctx.actorId) {
       throw new RepositoryError("NOT_FOUND", 404, "Case not found.");
     }
+    if (ctx.channel === "MCP" || ctx.channel === "A2A") {
+      const formRow = await this.#db
+        .prepare("SELECT mcp_enabled, a2a_enabled FROM forms WHERE tenant_id = ?1 AND form_id = ?2")
+        .bind(ctx.tenantId, row.form_id)
+        .first<{ mcp_enabled: number; a2a_enabled: number }>();
+      if (ctx.channel === "MCP" && formRow && formRow.mcp_enabled !== 1) {
+        throw new RepositoryError("CHANNEL_DISABLED", 403, "MCP access is disabled for this form.");
+      }
+      if (ctx.channel === "A2A" && formRow && formRow.a2a_enabled !== 1) {
+        throw new RepositoryError("CHANNEL_DISABLED", 403, "A2A access is disabled for this form.");
+      }
+    }
     return row;
   }
 

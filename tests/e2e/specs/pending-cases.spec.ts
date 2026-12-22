@@ -31,21 +31,14 @@ function parseCsv(text: string): Record<string, string>[] {
 }
 
 const PENDING: Record<string, string> = {
-  "AF-003": "needs client harness and cross-origin collector",
-  "AF-007": "needs generic paste-back UI",
-  "AF-008": "needs generic paste-back UI",
   "AF-009": "needs real MCP client run (evidence kind client)",
   "AF-010": "needs independent A2A client run (evidence kind client)",
   "AF-023": "needs controllable test clock",
-  "AF-024": "needs connector session and second device context",
   "AF-031": "needs mail stub and outbox inspection",
   "AF-032": "P1 offline deployment, manual",
-  "AF-033": "needs publishing form version 4",
   "AF-034": "needs self-hosted and SaaS deployments of same SHA",
   "AF-036": "needs extraction fixture misreading ZL-2846",
   "AF-037": "needs isolated custom-domain environment",
-  "AF-039": "needs A2A task lifecycle client",
-  "AF-041": "needs admin channel switches",
   "AF-043": "needs separate customer Cloudflare account",
   "AF-045": "needs D1 fault injection hooks",
   "AF-046": "needs queue duplicate/DLQ hooks",
@@ -54,7 +47,6 @@ const PENDING: Record<string, string> = {
   "AF-050": "staging rollback drill, manual",
   "AF-051": "real assistant first install and resume, client/manual",
   "AF-053": "P1 customer external domain, manual",
-  "AF-054": "needs admin publishing UI/API",
   "AF-056": "load harness lives in tests/load; no run recorded yet",
 };
 
