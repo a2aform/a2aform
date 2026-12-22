@@ -483,9 +483,13 @@ test.describe("Auth, permissions, tenant isolation, webOnly & privacy", () => {
       const agentErr = await agentCtx.post(origin + "/mcp", { headers: { Authorization: "Bearer a2a_at_local_linxia_relocation", "Content-Type": "application/json" }, data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_case", arguments: { caseId: "c_doesnotexist" } } } });
       expect(agentErr.status()).toBeLessThan(500);
       void att;
-      await new Promise((r) => setTimeout(r, 1500));
-
-      const log = readFileSync(logPath!, "utf8").slice(startOffset);
+      // Worker stdout reaches the captured log asynchronously; wait until this test's confirmation page request is logged.
+      let log = "";
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 500));
+        log = readFileSync(logPath!).subarray(startOffset).toString("utf8");
+        if (log.includes("/confirm/:confirmationId")) break;
+      }
       const appLines = log.split("\n").filter((l) => l.includes('"event":"http.request"'));
       expect(appLines.length, "application request log lines were captured").toBeGreaterThan(0);
       expect(appLines.some((l) => l.includes("/confirm/:confirmationId")), "confirmation page logged as route template").toBe(true);
@@ -507,6 +511,7 @@ test.describe("Auth, permissions, tenant isolation, webOnly & privacy", () => {
       if (process.env.A2AFORM_LOCAL_D1_SQLITE) {
         const { DatabaseSync } = await import("node:sqlite");
         const db = new DatabaseSync(process.env.A2AFORM_LOCAL_D1_SQLITE, { readOnly: true });
+        db.exec("PRAGMA busy_timeout = 15000");
         const audit = JSON.stringify([
           db.prepare("SELECT * FROM audit_events WHERE case_id = ?1").all(c.caseId),
           db.prepare("SELECT * FROM config_audit_events ORDER BY rowid DESC LIMIT 200").all(),
@@ -635,6 +640,7 @@ test.describe("Auth, permissions, tenant isolation, webOnly & privacy", () => {
       if (process.env.A2AFORM_LOCAL_D1_SQLITE) {
         const { DatabaseSync } = await import("node:sqlite");
         const db = new DatabaseSync(process.env.A2AFORM_LOCAL_D1_SQLITE);
+        db.exec("PRAGMA busy_timeout = 15000"); // other Playwright projects write the same local D1 concurrently
         const sid = "r4legacy" + randomBytes(18).toString("base64url");
         const pid = "anon_r4legacy" + randomBytes(6).toString("hex");
         const now = Date.now();
