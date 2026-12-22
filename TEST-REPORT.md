@@ -1,3 +1,23 @@
+# Test & Verification Report — `integration/round4` Round 4 (2026-12-23)
+
+## Summary
+- `pnpm verify`: PASS on `cd119f5`.
+- Full Playwright, all four projects, local `wrangler dev` (127.0.0.1:8787): **204 passed, 32 failed**. The 32 are the 8 pending placeholder tests (AF-032, AF-034, AF-043, AF-048, AF-050, AF-051, AF-053, AF-056) on each of the 4 projects. Real failures: 0. Log: `evidence/r4/playwright-r4-final.log`.
+- Earlier round 4 full run (`evidence/r4/playwright-r4.log`): 203 passed, 33 failed = 32 placeholders + 1 real failure, `[webkit]` AF-011 expected 200 got 403.
+
+## AF-011 investigation
+- Trace of the reproduced failure: delegated read response body `{"code":"CHANNEL_DISABLED","message":"MCP access is disabled for this form."}`.
+- Worker log of the original run: `POST /api/v1/admin/forms/relocation/channels` between AF-011 token issue and the failing read.
+- Direct reproduction (`evidence/r4/af011-repro-channel-disabled.json`): delegated read 200, disable MCP 200, read 403 `CHANNEL_DISABLED`, re-enable, read 200.
+- Running only AF-011 and AF-041 together reproduced failures on all four projects; after isolating AF-041 on its own form, 6 of 6 runs passed 8/8.
+
+## Live local-worker evidence (round 4)
+- AF-031 `evidence/r4/af031-out.json`, AF-036 `evidence/r4/af036-out.json`, AF-037 `evidence/r4/af037-out.json` + `af037-other-tenant.json`, AF-041 `evidence/r4/af041-out.json`, AF-046 `evidence/r4/af046-out.json`.
+- AF-056 `evidence/r4/af056-load-round4.json`: 20 users x 900 s, query P95 262 ms, save P95 320 ms, precheck P95 312 ms, 0 errors, backlog max 2 final 0, 60/60 notification submissions. Notification latency `evidence/r4/af056-notification-latency-from-d1.txt` (P50 10 s, P95 15 s, max 15 s). Attachment latency `evidence/r4/af056-attachment-latency-from-log.txt` (116 uploads, P95 290 ms). No model provider on the local worker.
+
+## Acceptance
+- 48 PASS / 0 FAIL / 0 BLOCKED / 8 NOT_RUN. P0: 48 PASS / 6 NOT_RUN. P1: 2 NOT_RUN. `mvpAccepted=false`.
+
 # Test & Verification Report — `integration/round1` Round 3 (2026-12-23)
 
 ## Summary

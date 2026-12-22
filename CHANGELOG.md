@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased] — `integration/round4` Round 4 (2026-12-23)
+### Added
+- Extraction review and human correction of extracted values for applicants (before submission) and assigned reviewers, with extracted vs corrected values and correction history (AF-036).
+- Admin custom-domain binding routes: request, verify via DNS TXT and certificate readiness, read; hostnames already bound to another organization are refused (AF-037).
+- Local-only test controls for mail stub, clock offset, agent-auth configuration, simulated DNS and outbox/queue inspection (`APP_ENV=local`).
+- Redacted application request log that records route templates only (AF-052); HTTP to HTTPS redirect for public hosts; missing home page translations.
+
+### Changed
+- Anonymous sessions are accepted only for forms that allow anonymous use and only for the form the session was issued for.
+- Publish checks report `AGENT_AUTH_NOT_CONFIGURED` for MCP/A2A when agent authorization is not configured (AF-041).
+- Contract check expects 38 OpenAPI operations (9 added in round 4).
+
+### Fixed
+- AF-041 E2E test no longer disables MCP on the shared `relocation` form, which intermittently made the parallel AF-011 delegated read fail with `403 CHANNEL_DISABLED`.
+
 ## [Unreleased] — `integration/round1` Round 3 (2026-12-23)
 ### Added
 - Round 3 acceptance E2E specs for core API/rules, auth/tenant security, channels/paste/admin, resilience and agents, plus in-process acceptance tests in `apps/worker/src/local-worker-acceptance.test.ts`.

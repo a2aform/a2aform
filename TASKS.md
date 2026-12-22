@@ -58,3 +58,17 @@
 - NOT_RUN: AF-003 (assistant client), AF-008 (partial), AF-031 (live mail outage/retry), AF-032 (P1 offline), AF-034 (OSS vs SaaS same SHA), AF-036 (no product extraction-correction path), AF-037 (no domain binding route; staging), AF-041 (unconfigured channel publish failure not exercised), AF-043 (customer Cloudflare account), AF-046 (live queue duplicate/DLQ), AF-048, AF-050, AF-051, AF-052 (request log records attachment paths and confirmation URLs), AF-053 (P1), AF-056 (queue backlog check NOT_RUN).
 - 86 historical outbox events are DEAD with `NO_RECIPIENT` from before the recipient fix; decide whether to replay them.
 - Pending placeholder tests remain in `tests/e2e/specs/pending-cases.spec.ts` and fail explicitly as NOT_RUN.
+
+## Round 4 Status (2026-12-23, `integration/round4`, tested `cd119f5`)
+| Item | Status |
+| --- | --- |
+| `pnpm verify` | PASS |
+| Full Playwright, 4 projects | 204 passed; 32 pending-placeholder failures; 0 real failures |
+| AF-011 webkit 403 | Root cause: parallel AF-041 disabled MCP on shared `relocation` form (`CHANNEL_DISABLED`); AF-041 moved to a dedicated form |
+| AF-056 load 20 x 900 s | PASS (0 errors; query P95 262 ms, save 320 ms, precheck 312 ms; backlog max 2 final 0) |
+| Acceptance results | 48 PASS / 8 NOT_RUN / 0 FAIL / 0 BLOCKED (P0 48 PASS / 6 NOT_RUN) |
+
+### Still open
+- NOT_RUN: AF-003 (assistant client cross-origin manifest behavior), AF-032 (P1 offline), AF-034 (OSS vs SaaS same SHA), AF-043 (customer Cloudflare account), AF-048 (staging/production separation), AF-050 (rollback drill), AF-051 (real assistant install/resume), AF-053 (P1 external domain).
+- 87 outbox events are DEAD in local D1 (86 historical `NO_RECIPIENT` plus one later dead event); decide whether to replay them.
+- Staging deployment and staging acceptance not started.

@@ -21,6 +21,12 @@
 - Replace in-memory stores in Worker wiring (G02 `InMemoryIdentityStore`, G05 `MemoryStaffStore`, G07 `MemoryOutboxStore`/`MemoryUploadMetadata`) with D1-backed implementations
 - Wire G02 local test auth hook (`E2E_AUTH_DIR`) and run full Playwright E2E suite against local `wrangler dev` with seeded D1
 
+## Round 4 — Remaining Local Acceptance (`integration/round4`)
+- Extraction correction, custom domain binding routes, anonymous session scope, redacted request logs, HTTPS redirect
+- AF-011 intermittent 403 traced to parallel AF-041 channel toggle; AF-041 isolated on its own form
+- Full Playwright 4 projects: 204 passed, 0 real failures; AF-056 20 x 900 s PASS
+- Acceptance 48 PASS / 8 NOT_RUN; staging deployment not started
+
 ## Phase 3 — Cloudflare Staging & Production Rollout
 - Provision isolated staging D1, R2, Queues + DLQ, Cron, OIDC, and Mail secrets via private `a2aform/saas`
 - Execute live `pnpm smoke`, full 56-case acceptance run (54 P0 + 2 P1), and AF-056 20-VU 15-minute load test
