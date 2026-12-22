@@ -1,0 +1,41 @@
+{
+  "name": "a2aform-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=24.0.0 <25.0.0",
+    "pnpm": ">=10.33.0 <11.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @a2aform/web --filter @a2aform/worker dev",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "verify": "node tools/run-verify.mjs",
+    "build": "pnpm --filter @a2aform/contracts build && pnpm --filter @a2aform/web build && pnpm --filter @a2aform/worker build && node tools/check-build.mjs",
+    "test:e2e": "node tools/stub-runner.mjs test:e2e G08",
+    "test:load": "node tools/stub-runner.mjs test:load G08",
+    "smoke": "node tools/stub-runner.mjs smoke G08"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.1.0",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2",
+    "wrangler": "4.176.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "workerd"
+    ]
+  }
+}
