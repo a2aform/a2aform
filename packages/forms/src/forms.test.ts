@@ -46,11 +46,11 @@ test("relocation template reproduces the four fixture manifests", () => {
 
 test("definition validation rejects duplicate keys, unknown refs, cycles and bad types", () => {
   const dup = ready();
-  dup.fields.push({ ...dup.fields[0] });
+  dup.fields.push({ ...dup.fields[0]! });
   assert.ok(validateDefinition(dup).some((i) => i.code === "FIELD_KEY_DUPLICATE"));
 
   const unknown = ready();
-  unknown.fields[1].visibleWhen = { key: "doesNotExist", equals: true };
+  unknown.fields[1]!.visibleWhen = { key: "doesNotExist", equals: true };
   assert.ok(validateDefinition(unknown).some((i) => i.code === "VISIBLE_WHEN_UNKNOWN_KEY"));
 
   const cycle = ready();
@@ -65,11 +65,11 @@ test("definition validation rejects duplicate keys, unknown refs, cycles and bad
   assert.ok(validateDefinition(mismatch).some((i) => i.code === "VISIBLE_WHEN_TYPE_MISMATCH"));
 
   const rule = ready();
-  rule.rules[0].keys = ["leaseStart", "ghost"];
+  rule.rules[0]!.keys = ["leaseStart", "ghost"];
   assert.ok(validateDefinition(rule).some((i) => i.code === "RULE_UNKNOWN_KEY"));
 
   const paste = ready();
-  paste.fields[5].pasteAllowed = true;
+  paste.fields[5]!.pasteAllowed = true;
   assert.ok(validateDefinition(paste).some((i) => i.code === "PASTE_NOT_ALLOWED"));
   assert.ok(validateDefinition(blankTemplate()).some((i) => i.code === "NO_FIELDS"));
 });

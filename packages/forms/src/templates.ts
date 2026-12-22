@@ -47,8 +47,8 @@ export function relocationTemplate(): FormDraft {
     required: true,
     webOnly: false,
     pasteAllowed,
-    label: { ...fieldText[key].label },
-    help: { ...fieldText[key].help },
+    label: { ...fieldText[key]!.label },
+    help: { ...fieldText[key]!.help },
     ...(type === "attachment" ? { ...FILE, acceptedMediaTypes: [...FILE.acceptedMediaTypes] } : {}),
   });
   return {

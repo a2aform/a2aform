@@ -124,7 +124,7 @@ export function negotiateLocale(header: string | null | undefined, enabled: read
       const [tag, ...params] = part.trim().split(";");
       const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
       const weight = q ? Number(q.slice(2)) : 1;
-      return { tag: tag.trim(), weight: Number.isFinite(weight) ? weight : 0 };
+      return { tag: (tag ?? "").trim(), weight: Number.isFinite(weight) ? weight : 0 };
     })
     .filter((c) => c.tag && c.weight > 0)
     .sort((a, b) => b.weight - a.weight);

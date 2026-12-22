@@ -142,7 +142,7 @@ export function validateDefinition(draft: FormDraft): DefinitionIssue[] {
       issues.push(issue("RULE_OP_INVALID", path + ".op"));
       return;
     }
-    const spec = RULE_KEY_TYPES[r.op];
+    const spec = RULE_KEY_TYPES[r.op]!;
     if (!Array.isArray(r.keys) || r.keys.length !== spec.count || new Set(r.keys).size !== r.keys.length) {
       issues.push(issue("RULE_KEYS_INVALID", path + ".keys"));
       return;
@@ -150,7 +150,7 @@ export function validateDefinition(draft: FormDraft): DefinitionIssue[] {
     r.keys.forEach((k, j) => {
       const target = byKey.get(k);
       if (!target) issues.push(issue("RULE_UNKNOWN_KEY", path + ".keys[" + j + "]", { detail: k }));
-      else if (!spec.types[j].includes(target.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[" + j + "]", { key: k }));
+      else if (!spec.types[j]!.includes(target.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[" + j + "]", { key: k }));
     });
     if (typeof r.code !== "string" || !/^[A-Z][A-Z0-9_]{1,63}$/.test(r.code)) issues.push(issue("RULE_CODE_INVALID", path + ".code"));
     if (r.op === "allowedEvidence") {

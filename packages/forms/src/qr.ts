@@ -11,11 +11,11 @@ const LOG = new Uint8Array(256);
     x <<= 1;
     if (x & 0x100) x ^= 0x11d;
   }
-  for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+  for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255]!;
 })();
 
 function gmul(a: number, b: number): number {
-  return a === 0 || b === 0 ? 0 : EXP[LOG[a] + LOG[b]];
+  return a === 0 || b === 0 ? 0 : EXP[LOG[a]! + LOG[b]!]!;
 }
 
 function rsGenerator(degree: number): number[] {
@@ -23,8 +23,8 @@ function rsGenerator(degree: number): number[] {
   for (let i = 0; i < degree; i++) {
     const next = new Array<number>(poly.length + 1).fill(0);
     for (let j = 0; j < poly.length; j++) {
-      next[j] ^= poly[j];
-      next[j + 1] ^= gmul(poly[j], EXP[i]);
+      next[j]! ^= poly[j]!;
+      next[j + 1]! ^= gmul(poly[j]!, EXP[i]!);
     }
     poly = next;
   }
@@ -37,7 +37,7 @@ export function rsRemainder(data: readonly number[], degree: number): number[] {
   for (const b of data) {
     const factor = b ^ (res.shift() as number);
     res.push(0);
-    for (let i = 0; i < degree; i++) res[i] ^= gmul(gen[i + 1], factor);
+    for (let i = 0; i < degree; i++) res[i]! ^= gmul(gen[i + 1]!, factor);
   }
   return res;
 }
@@ -66,7 +66,7 @@ export interface QrCode {
 }
 
 function dataCapacity(version: number): number {
-  const [, groups] = EC_M[version - 1];
+  const [, groups] = EC_M[version - 1]!;
   return groups.reduce((s, [n, d]) => s + n * d, 0);
 }
 
@@ -88,7 +88,7 @@ function encodeData(bytes: Uint8Array, version: number): number[] {
 }
 
 function interleave(data: number[], version: number): number[] {
-  const [ecLen, groups] = EC_M[version - 1];
+  const [ecLen, groups] = EC_M[version - 1]!;
   const blocks: number[][] = [];
   const ecs: number[][] = [];
   let offset = 0;
@@ -102,16 +102,16 @@ function interleave(data: number[], version: number): number[] {
   }
   const out: number[] = [];
   const maxLen = Math.max(...blocks.map((b) => b.length));
-  for (let i = 0; i < maxLen; i++) for (const b of blocks) if (i < b.length) out.push(b[i]);
-  for (let i = 0; i < ecLen; i++) for (const e of ecs) out.push(e[i]);
+  for (let i = 0; i < maxLen; i++) for (const b of blocks) if (i < b.length) out.push(b[i]!);
+  for (let i = 0; i < ecLen; i++) for (const e of ecs) out.push(e[i]!);
   return out;
 }
 
 type Grid = { size: number; m: boolean[][]; fn: boolean[][] };
 
 function setFn(g: Grid, x: number, y: number, dark: boolean) {
-  g.m[y][x] = dark;
-  g.fn[y][x] = true;
+  g.m[y]![x] = dark;
+  g.fn[y]![x] = true;
 }
 
 function drawFinder(g: Grid, cx: number, cy: number) {
@@ -173,11 +173,11 @@ function drawFunctionPatterns(g: Grid, version: number) {
   drawFinder(g, 3, 3);
   drawFinder(g, n - 4, 3);
   drawFinder(g, 3, n - 4);
-  const pos = ALIGN[version - 1];
+  const pos = ALIGN[version - 1]!;
   for (let i = 0; i < pos.length; i++)
     for (let j = 0; j < pos.length; j++) {
       if ((i === 0 && j === 0) || (i === 0 && j === pos.length - 1) || (i === pos.length - 1 && j === 0)) continue;
-      drawAlignment(g, pos[i], pos[j]);
+      drawAlignment(g, pos[i]!, pos[j]!);
     }
   drawFormat(g, 0);
   drawVersion(g, version);
@@ -193,8 +193,8 @@ function drawCodewords(g: Grid, codewords: number[]) {
         const x = right - j;
         const upward = ((right + 1) & 2) === 0;
         const y = upward ? n - 1 - vert : vert;
-        if (!g.fn[y][x] && i < codewords.length * 8) {
-          g.m[y][x] = ((codewords[i >>> 3] >>> (7 - (i & 7))) & 1) === 1;
+        if (!g.fn[y]![x]! && i < codewords.length * 8) {
+          g.m[y]![x] = ((codewords[i >>> 3]! >>> (7 - (i & 7))) & 1) === 1;
           i++;
         }
       }
@@ -217,7 +217,7 @@ function maskBit(mask: number, x: number, y: number): boolean {
 
 function applyMask(g: Grid, mask: number) {
   for (let y = 0; y < g.size; y++)
-    for (let x = 0; x < g.size; x++) if (!g.fn[y][x] && maskBit(mask, x, y)) g.m[y][x] = !g.m[y][x];
+    for (let x = 0; x < g.size; x++) if (!g.fn[y]![x]! && maskBit(mask, x, y)) g.m[y]![x] = !g.m[y]![x];
 }
 
 function penalty(m: boolean[][]): number {
@@ -225,13 +225,13 @@ function penalty(m: boolean[][]): number {
   let score = 0;
   const lines: boolean[][] = [];
   for (let i = 0; i < n; i++) {
-    lines.push(m[i]);
-    lines.push(m.map((row) => row[i]));
+    lines.push(m[i]!);
+    lines.push(m.map((row) => row[i]!));
   }
   for (const line of lines) {
     let run = 1;
     for (let i = 1; i <= n; i++) {
-      if (i < n && line[i] === line[i - 1]) run++;
+      if (i < n && line[i]! === line[i - 1]!) run++;
       else {
         if (run >= 5) score += 3 + (run - 5);
         run = 1;
@@ -248,8 +248,8 @@ function penalty(m: boolean[][]): number {
   }
   for (let y = 0; y < n - 1; y++)
     for (let x = 0; x < n - 1; x++) {
-      const c = m[y][x];
-      if (c === m[y][x + 1] && c === m[y + 1][x] && c === m[y + 1][x + 1]) score += 3;
+      const c = m[y]![x];
+      if (c === m[y]![x + 1] && c === m[y + 1]![x] && c === m[y + 1]![x + 1]) score += 3;
     }
   let dark = 0;
   for (const row of m) for (const c of row) if (c) dark++;
@@ -291,7 +291,7 @@ export function qrSvg(text: string, opts: { title?: string; moduleSize?: number 
   const dim = qr.size + quiet * 2;
   const parts: string[] = [];
   for (let y = 0; y < qr.size; y++)
-    for (let x = 0; x < qr.size; x++) if (qr.modules[y][x]) parts.push("M" + (x + quiet) + " " + (y + quiet) + "h1v1h-1z");
+    for (let x = 0; x < qr.size; x++) if (qr.modules[y]![x]!) parts.push("M" + (x + quiet) + " " + (y + quiet) + "h1v1h-1z");
   const px = (opts.moduleSize ?? 6) * dim;
   const title = escapeXml(opts.title ?? text);
   return (
