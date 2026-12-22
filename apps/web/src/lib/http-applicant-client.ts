@@ -143,6 +143,7 @@ export function createHttpApplicantClient(
         const { data } = await requestJson<{
           authenticated?: boolean;
           signedIn?: boolean;
+          kind?: "USER" | "ANONYMOUS";
           principalId?: string;
           displayName?: string;
           organization?: string;
@@ -153,6 +154,7 @@ export function createHttpApplicantClient(
         const signedIn = Boolean(data.authenticated ?? data.signedIn);
         return {
           signedIn,
+          kind: data.kind,
           userId: data.principalId,
           displayName: data.displayName,
           organization: data.organization,

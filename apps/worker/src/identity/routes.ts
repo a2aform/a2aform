@@ -10,6 +10,7 @@ import {
   buildHealthPayload,
   formatClearSessionCookie,
   formatSetSessionCookie,
+  LOCAL_SESSION_COOKIE_NAME,
   negotiateLocale,
   parseCookies,
   parseSessionCookie,
@@ -168,7 +169,7 @@ export async function handleIdentityRoutes(
         tenant.tenantId,
         body.formSlug,
       );
-      return jsonNoStore(
+      const anonRes = jsonNoStore(
         {
           principalId: session.principalId,
           kind: session.kind,
@@ -179,6 +180,17 @@ export async function handleIdentityRoutes(
         locale,
         { "set-cookie": formatSetSessionCookie(session.sessionId, 4 * 3600) },
       );
+      if (url.protocol === "http:") {
+        // Plain-HTTP local development only: WebKit drops Secure __Host- cookies over http,
+        // so mirror the local test-login cookie used by the local session endpoint.
+        const headers = new Headers(anonRes.headers);
+        headers.append(
+          "set-cookie",
+          LOCAL_SESSION_COOKIE_NAME + "=" + session.sessionId + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=14400",
+        );
+        return new Response(anonRes.body, { status: anonRes.status, headers });
+      }
+      return anonRes;
     } catch (err) {
       return errorToResponse(err, locale);
     }

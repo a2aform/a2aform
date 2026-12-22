@@ -139,6 +139,8 @@ export interface Case extends CaseSummary {
 
 export interface ApplicantSession {
   signedIn: boolean;
+  /** ANONYMOUS for isolated anonymous browser sessions (AF-042). */
+  kind?: "USER" | "ANONYMOUS";
   userId?: string;
   displayName?: string;
   organization?: string;

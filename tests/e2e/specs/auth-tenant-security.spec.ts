@@ -312,7 +312,7 @@ test.describe("Auth, permissions, tenant isolation, webOnly & privacy", () => {
     }
   });
 
-  test("AF-042 低风险匿名会话隔离", async ({ playwright }, testInfo) => {
+  test("AF-042 低风险匿名会话隔离", async ({ playwright, browser }, testInfo) => {
     const origin = requireTarget(testInfo);
     const ctxA = await playwright.request.newContext();
     const ctxB = await playwright.request.newContext();
@@ -338,6 +338,35 @@ test.describe("Auth, permissions, tenant isolation, webOnly & privacy", () => {
 
       const bGet = await b.getCase(cA.body.caseId);
       expect([403, 404]).toContain(bGet.status);
+
+      // Browser A sees the anonymous-mode notice (cannot recover across devices, link does not carry identity)
+      const uiA = await browser.newContext();
+      try {
+        const started = await uiA.request.post(origin + "/auth/anonymous", {
+          headers: { origin },
+          data: { formSlug: "anon-survey" },
+        });
+        expect(started.status()).toBe(201);
+        const pageA = await uiA.newPage();
+        await pageA.goto(origin + "/f/anon-survey", { waitUntil: "networkidle" });
+        const notice = pageA.getByTestId("anonymous-mode-notice");
+        await expect(notice).toBeVisible({ timeout: 15000 });
+        await expect(notice).toContainText(/无法找回|cannot be recovered|復元できません|no se pueden recuperar/);
+        await expect(notice).toContainText(/不会传递|does not share|共有されません|no transfiere/);
+      } finally {
+        await uiA.close();
+      }
+
+      // Browser B opens the copied plain link without A's cookies: no session is inherited
+      const uiB = await browser.newContext();
+      try {
+        const pageB = await uiB.newPage();
+        await pageB.goto(origin + "/f/anon-survey", { waitUntil: "networkidle" });
+        expect((await uiB.cookies()).some((ck) => /session/.test(ck.name))).toBe(false);
+        await expect(pageB.getByTestId("anonymous-mode-notice")).toHaveCount(0);
+      } finally {
+        await uiB.close();
+      }
     } finally {
       await ctxA.dispose();
       await ctxB.dispose();

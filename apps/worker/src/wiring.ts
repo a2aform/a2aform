@@ -841,6 +841,7 @@ export function createIntegratedWorkerHandler(
             authenticated: true,
             tenantId: session.tenantId,
             principalId: session.principalId,
+            kind: session.kind,
             displayName: session.principalId,
             csrfToken: session.csrfToken,
             roles: roles.map((r) => r.role),

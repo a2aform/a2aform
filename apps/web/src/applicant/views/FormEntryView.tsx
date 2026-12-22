@@ -1,5 +1,6 @@
 import React from "react";
 import { useI18n } from "../../i18n";
+import { getAnonymousModeNotice } from "../../identity/anonymous-notice";
 import { AlertBanner, Button, Card, StatusBadge } from "../../ui";
 import type { ApplicantSession, CaseSummary, Manifest } from "../types";
 
@@ -28,7 +29,8 @@ export function FormEntryView({
   onOpenAiGrant,
   onResumeCase,
 }: FormEntryViewProps): React.ReactElement {
-  const { t, formatDateTime, formatBytes } = useI18n();
+  const { t, locale, formatDateTime, formatBytes } = useI18n();
+  const anonymousNotice = session.kind === "ANONYMOUS" ? getAnonymousModeNotice(locale) : null;
   const activeCases = cases.filter((c) => c.status !== "WITHDRAWN");
   const primaryActive = activeCases[0];
 
@@ -46,6 +48,15 @@ export function FormEntryView({
           <p>{manifest.purpose}</p>
           <p className="a2a-small">{t("entry.storage")}</p>
         </div>
+
+        {anonymousNotice ? (
+          <div data-testid="anonymous-mode-notice">
+            <AlertBanner tone="info" title={anonymousNotice.title}>
+              <p>{anonymousNotice.body}</p>
+              <p>{anonymousNotice.linkWarning}</p>
+            </AlertBanner>
+          </div>
+        ) : null}
 
         {manifest.paused ? (
           <AlertBanner tone="attention" title={t("entry.paused")} />
