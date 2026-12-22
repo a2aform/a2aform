@@ -1,0 +1,135 @@
+{
+  "slug": "relocation",
+  "formVersion": 3,
+  "title": "転居手当の申請",
+  "recipient": "青屿科技 人事部",
+  "purpose": "今回の転居手当の申請内容を審査します。",
+  "languages": [
+    "zh-CN",
+    "en",
+    "ja",
+    "es"
+  ],
+  "defaultLanguage": "zh-CN",
+  "auth": "organization",
+  "allowManualReview": true,
+  "capabilities": {
+    "web": true,
+    "mcp": true,
+    "a2a": true
+  },
+  "fields": [
+    {
+      "key": "renterName",
+      "label": "賃借人の氏名",
+      "type": "text",
+      "required": true,
+      "webOnly": false,
+      "help": "契約書に記載された氏名をそのまま入力してください。",
+      "pasteAllowed": false
+    },
+    {
+      "key": "address",
+      "label": "賃貸物件の住所",
+      "type": "text",
+      "required": true,
+      "webOnly": false,
+      "help": "契約書の住所を省略せずに入力してください。",
+      "pasteAllowed": false
+    },
+    {
+      "key": "leaseStart",
+      "label": "契約開始日",
+      "type": "date",
+      "required": true,
+      "webOnly": false,
+      "help": "契約終了日以前の日付を入力してください。",
+      "pasteAllowed": true
+    },
+    {
+      "key": "leaseEnd",
+      "label": "契約終了日",
+      "type": "date",
+      "required": true,
+      "webOnly": false,
+      "help": "契約開始日以降の日付を入力してください。",
+      "pasteAllowed": true
+    },
+    {
+      "key": "leaseNo",
+      "label": "契約番号",
+      "type": "text",
+      "required": true,
+      "webOnly": false,
+      "help": "契約書に記載された契約番号を入力してください。",
+      "pasteAllowed": false
+    },
+    {
+      "key": "leasePages",
+      "label": "賃貸借契約書の最初の2ページ",
+      "type": "attachment",
+      "required": true,
+      "webOnly": false,
+      "help": "最初の2ページを1つのファイルにまとめてください。",
+      "pasteAllowed": false,
+      "maxBytes": 10485760,
+      "acceptedMediaTypes": [
+        "application/pdf",
+        "image/jpeg",
+        "image/png"
+      ]
+    },
+    {
+      "key": "signedProof",
+      "label": "署名の証明書",
+      "type": "attachment",
+      "required": true,
+      "webOnly": false,
+      "help": "双方の署名があるページ、または契約番号が一致し、双方が署名を済ませたことを示す電子署名完了証明書を提出してください。",
+      "pasteAllowed": false,
+      "maxBytes": 10485760,
+      "acceptedMediaTypes": [
+        "application/pdf",
+        "image/jpeg",
+        "image/png"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "op": "dateOrder",
+      "keys": [
+        "leaseStart",
+        "leaseEnd"
+      ],
+      "code": "INVALID_RANGE"
+    },
+    {
+      "op": "allowedEvidence",
+      "keys": [
+        "signedProof"
+      ],
+      "accepts": [
+        "signedPage",
+        "electronicCompletion"
+      ],
+      "code": "EVIDENCE_NOT_ACCEPTED"
+    },
+    {
+      "op": "matchingDocumentNumber",
+      "keys": [
+        "leaseNo",
+        "leasePages",
+        "signedProof"
+      ],
+      "code": "LEASE_NO_MISMATCH"
+    },
+    {
+      "op": "allPartiesSigned",
+      "keys": [
+        "signedProof"
+      ],
+      "code": "SIGNATURES_INCOMPLETE"
+    }
+  ]
+}

@@ -1,0 +1,135 @@
+{
+  "slug": "relocation",
+  "formVersion": 3,
+  "title": "Solicitud de ayuda por traslado",
+  "recipient": "Recursos Humanos de Qingyu Technology",
+  "purpose": "Evaluar esta solicitud de ayuda por traslado.",
+  "languages": [
+    "zh-CN",
+    "en",
+    "ja",
+    "es"
+  ],
+  "defaultLanguage": "zh-CN",
+  "auth": "organization",
+  "allowManualReview": true,
+  "capabilities": {
+    "web": true,
+    "mcp": true,
+    "a2a": true
+  },
+  "fields": [
+    {
+      "key": "renterName",
+      "label": "Nombre completo del arrendatario",
+      "type": "text",
+      "required": true,
+      "webOnly": false,
+      "help": "Escribe el nombre tal como aparece en el contrato.",
+      "pasteAllowed": false
+    },
+    {
+      "key": "address",
+      "label": "Dirección de la vivienda alquilada",
+      "type": "text",
+      "required": true,
+      "webOnly": false,
+      "help": "Escribe la dirección completa tal como figura en el contrato.",
+      "pasteAllowed": false
+    },
+    {
+      "key": "leaseStart",
+      "label": "Fecha de inicio del contrato",
+      "type": "date",
+      "required": true,
+      "webOnly": false,
+      "help": "La fecha de inicio no puede ser posterior a la fecha de fin.",
+      "pasteAllowed": true
+    },
+    {
+      "key": "leaseEnd",
+      "label": "Fecha de fin del contrato",
+      "type": "date",
+      "required": true,
+      "webOnly": false,
+      "help": "La fecha de fin no puede ser anterior a la fecha de inicio.",
+      "pasteAllowed": true
+    },
+    {
+      "key": "leaseNo",
+      "label": "Número de contrato",
+      "type": "text",
+      "required": true,
+      "webOnly": false,
+      "help": "Indica el número que aparece en el contrato de alquiler.",
+      "pasteAllowed": false
+    },
+    {
+      "key": "leasePages",
+      "label": "Dos primeras páginas del contrato",
+      "type": "attachment",
+      "required": true,
+      "webOnly": false,
+      "help": "Adjunta las dos primeras páginas del contrato en un solo archivo.",
+      "pasteAllowed": false,
+      "maxBytes": 10485760,
+      "acceptedMediaTypes": [
+        "application/pdf",
+        "image/jpeg",
+        "image/png"
+      ]
+    },
+    {
+      "key": "signedProof",
+      "label": "Comprobante de firma",
+      "type": "attachment",
+      "required": true,
+      "webOnly": false,
+      "help": "Adjunta la página firmada por ambas partes o un certificado de firma electrónica con el mismo número de contrato que confirme que ambas partes han firmado.",
+      "pasteAllowed": false,
+      "maxBytes": 10485760,
+      "acceptedMediaTypes": [
+        "application/pdf",
+        "image/jpeg",
+        "image/png"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "op": "dateOrder",
+      "keys": [
+        "leaseStart",
+        "leaseEnd"
+      ],
+      "code": "INVALID_RANGE"
+    },
+    {
+      "op": "allowedEvidence",
+      "keys": [
+        "signedProof"
+      ],
+      "accepts": [
+        "signedPage",
+        "electronicCompletion"
+      ],
+      "code": "EVIDENCE_NOT_ACCEPTED"
+    },
+    {
+      "op": "matchingDocumentNumber",
+      "keys": [
+        "leaseNo",
+        "leasePages",
+        "signedProof"
+      ],
+      "code": "LEASE_NO_MISMATCH"
+    },
+    {
+      "op": "allPartiesSigned",
+      "keys": [
+        "signedProof"
+      ],
+      "code": "SIGNATURES_INCOMPLETE"
+    }
+  ]
+}

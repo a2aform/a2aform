@@ -1,0 +1,135 @@
+{
+  "slug": "relocation",
+  "formVersion": 3,
+  "title": "Relocation allowance application",
+  "recipient": "Human Resources, Qingyu Technology",
+  "purpose": "Review this application for a relocation allowance.",
+  "languages": [
+    "zh-CN",
+    "en",
+    "ja",
+    "es"
+  ],
+  "defaultLanguage": "zh-CN",
+  "auth": "organization",
+  "allowManualReview": true,
+  "capabilities": {
+    "web": true,
+    "mcp": true,
+    "a2a": true
+  },
+  "fields": [
+    {
+      "key": "renterName",
+      "label": "Tenant’s full name",
+      "type": "text",
+      "required": true,
+      "webOnly": false,
+      "help": "Enter the name exactly as it appears on the lease.",
+      "pasteAllowed": false
+    },
+    {
+      "key": "address",
+      "label": "Rental address",
+      "type": "text",
+      "required": true,
+      "webOnly": false,
+      "help": "Keep the full address as written in the lease.",
+      "pasteAllowed": false
+    },
+    {
+      "key": "leaseStart",
+      "label": "Lease start date",
+      "type": "date",
+      "required": true,
+      "webOnly": false,
+      "help": "The start date must be on or before the end date.",
+      "pasteAllowed": true
+    },
+    {
+      "key": "leaseEnd",
+      "label": "Lease end date",
+      "type": "date",
+      "required": true,
+      "webOnly": false,
+      "help": "The end date must be on or after the start date.",
+      "pasteAllowed": true
+    },
+    {
+      "key": "leaseNo",
+      "label": "Lease number",
+      "type": "text",
+      "required": true,
+      "webOnly": false,
+      "help": "Enter the number shown on the lease.",
+      "pasteAllowed": false
+    },
+    {
+      "key": "leasePages",
+      "label": "First two pages of the lease",
+      "type": "attachment",
+      "required": true,
+      "webOnly": false,
+      "help": "Combine the first two pages of the lease into one file.",
+      "pasteAllowed": false,
+      "maxBytes": 10485760,
+      "acceptedMediaTypes": [
+        "application/pdf",
+        "image/jpeg",
+        "image/png"
+      ]
+    },
+    {
+      "key": "signedProof",
+      "label": "Proof of signing",
+      "type": "attachment",
+      "required": true,
+      "webOnly": false,
+      "help": "Provide the page signed by both parties or an electronic signing certificate with the same lease number confirming that both parties have signed.",
+      "pasteAllowed": false,
+      "maxBytes": 10485760,
+      "acceptedMediaTypes": [
+        "application/pdf",
+        "image/jpeg",
+        "image/png"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "op": "dateOrder",
+      "keys": [
+        "leaseStart",
+        "leaseEnd"
+      ],
+      "code": "INVALID_RANGE"
+    },
+    {
+      "op": "allowedEvidence",
+      "keys": [
+        "signedProof"
+      ],
+      "accepts": [
+        "signedPage",
+        "electronicCompletion"
+      ],
+      "code": "EVIDENCE_NOT_ACCEPTED"
+    },
+    {
+      "op": "matchingDocumentNumber",
+      "keys": [
+        "leaseNo",
+        "leasePages",
+        "signedProof"
+      ],
+      "code": "LEASE_NO_MISMATCH"
+    },
+    {
+      "op": "allPartiesSigned",
+      "keys": [
+        "signedProof"
+      ],
+      "code": "SIGNATURES_INCOMPLETE"
+    }
+  ]
+}

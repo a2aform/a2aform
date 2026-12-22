@@ -1,0 +1,135 @@
+{
+  "slug": "relocation",
+  "formVersion": 3,
+  "title": "安家补贴申请",
+  "recipient": "青屿科技人事部",
+  "purpose": "审核本次安家补贴申请",
+  "languages": [
+    "zh-CN",
+    "en",
+    "ja",
+    "es"
+  ],
+  "defaultLanguage": "zh-CN",
+  "auth": "organization",
+  "allowManualReview": true,
+  "capabilities": {
+    "web": true,
+    "mcp": true,
+    "a2a": true
+  },
+  "fields": [
+    {
+      "key": "renterName",
+      "label": "承租人姓名",
+      "type": "text",
+      "required": true,
+      "webOnly": false,
+      "help": "请按租约上的原文填写姓名。",
+      "pasteAllowed": false
+    },
+    {
+      "key": "address",
+      "label": "租赁地址",
+      "type": "text",
+      "required": true,
+      "webOnly": false,
+      "help": "请保留租约中的完整地址。",
+      "pasteAllowed": false
+    },
+    {
+      "key": "leaseStart",
+      "label": "起租日",
+      "type": "date",
+      "required": true,
+      "webOnly": false,
+      "help": "起租日不得晚于到期日。",
+      "pasteAllowed": true
+    },
+    {
+      "key": "leaseEnd",
+      "label": "到期日",
+      "type": "date",
+      "required": true,
+      "webOnly": false,
+      "help": "到期日不得早于起租日。",
+      "pasteAllowed": true
+    },
+    {
+      "key": "leaseNo",
+      "label": "合同编号",
+      "type": "text",
+      "required": true,
+      "webOnly": false,
+      "help": "请填写租约上的合同编号。",
+      "pasteAllowed": false
+    },
+    {
+      "key": "leasePages",
+      "label": "租约前两页",
+      "type": "attachment",
+      "required": true,
+      "webOnly": false,
+      "help": "请将租约前两页合并为一份文件。",
+      "pasteAllowed": false,
+      "maxBytes": 10485760,
+      "acceptedMediaTypes": [
+        "application/pdf",
+        "image/jpeg",
+        "image/png"
+      ]
+    },
+    {
+      "key": "signedProof",
+      "label": "签署证明",
+      "type": "attachment",
+      "required": true,
+      "webOnly": false,
+      "help": "请提交双方签字页，或合同编号一致且双方均已签署的电子签署完成证明。",
+      "pasteAllowed": false,
+      "maxBytes": 10485760,
+      "acceptedMediaTypes": [
+        "application/pdf",
+        "image/jpeg",
+        "image/png"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "op": "dateOrder",
+      "keys": [
+        "leaseStart",
+        "leaseEnd"
+      ],
+      "code": "INVALID_RANGE"
+    },
+    {
+      "op": "allowedEvidence",
+      "keys": [
+        "signedProof"
+      ],
+      "accepts": [
+        "signedPage",
+        "electronicCompletion"
+      ],
+      "code": "EVIDENCE_NOT_ACCEPTED"
+    },
+    {
+      "op": "matchingDocumentNumber",
+      "keys": [
+        "leaseNo",
+        "leasePages",
+        "signedProof"
+      ],
+      "code": "LEASE_NO_MISMATCH"
+    },
+    {
+      "op": "allPartiesSigned",
+      "keys": [
+        "signedProof"
+      ],
+      "code": "SIGNATURES_INCOMPLETE"
+    }
+  ]
+}

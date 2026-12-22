@@ -1,0 +1,1128 @@
+{
+  "description": "虚构的离线交互样本。steps 按时间排列。initial 为首次办理，correction 为原申请补件。actor 只标注调用方，不是客户端自报参数。",
+  "usage": "request.path 相对 baseUrl。示例省略所有认证数据、Cookie 和防伪凭据。multipart 的 file 字符串只表示文件名，实际接入须传文件本体。HTML 为展示片段。禁止直接作为真实请求重放。",
+  "baseUrl": "https://forms.example.org",
+  "formVersion": 3,
+  "caseId": "c_017",
+  "steps": [
+    {
+      "step": 1,
+      "phase": "initial",
+      "actor": "agent",
+      "at": "2026-06-28T09:00:00Z",
+      "request": {
+        "method": "GET",
+        "path": "/f/relocation",
+        "headers": {
+          "Accept-Language": "zh-CN"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "text/html"
+        },
+        "body": "<link rel=\"alternate\" type=\"application/json\" href=\"/api/v1/forms/relocation/manifest\"><h1>安家补贴申请</h1>"
+      }
+    },
+    {
+      "step": 2,
+      "phase": "initial",
+      "actor": "agent",
+      "at": "2026-06-28T09:00:30Z",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/forms/relocation/manifest",
+        "headers": {
+          "Accept-Language": "zh-CN"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "slug": "relocation",
+          "formVersion": 3,
+          "title": "安家补贴申请",
+          "recipient": "青屿科技人事部",
+          "purpose": "审核本次安家补贴申请",
+          "languages": [
+            "zh-CN",
+            "en",
+            "ja",
+            "es"
+          ],
+          "defaultLanguage": "zh-CN",
+          "auth": "organization",
+          "allowManualReview": true,
+          "capabilities": {
+            "web": true,
+            "mcp": true,
+            "a2a": true
+          },
+          "fields": [
+            {
+              "key": "renterName",
+              "label": "承租人姓名",
+              "type": "text",
+              "required": true,
+              "webOnly": false,
+              "help": "请按租约上的原文填写姓名。",
+              "pasteAllowed": false
+            },
+            {
+              "key": "address",
+              "label": "租赁地址",
+              "type": "text",
+              "required": true,
+              "webOnly": false,
+              "help": "请保留租约中的完整地址。",
+              "pasteAllowed": false
+            },
+            {
+              "key": "leaseStart",
+              "label": "起租日",
+              "type": "date",
+              "required": true,
+              "webOnly": false,
+              "help": "起租日不得晚于到期日。",
+              "pasteAllowed": true
+            },
+            {
+              "key": "leaseEnd",
+              "label": "到期日",
+              "type": "date",
+              "required": true,
+              "webOnly": false,
+              "help": "到期日不得早于起租日。",
+              "pasteAllowed": true
+            },
+            {
+              "key": "leaseNo",
+              "label": "合同编号",
+              "type": "text",
+              "required": true,
+              "webOnly": false,
+              "help": "请填写租约上的合同编号。",
+              "pasteAllowed": false
+            },
+            {
+              "key": "leasePages",
+              "label": "租约前两页",
+              "type": "attachment",
+              "required": true,
+              "webOnly": false,
+              "help": "请将租约前两页合并为一份文件。",
+              "pasteAllowed": false,
+              "maxBytes": 10485760,
+              "acceptedMediaTypes": [
+                "application/pdf",
+                "image/jpeg",
+                "image/png"
+              ]
+            },
+            {
+              "key": "signedProof",
+              "label": "签署证明",
+              "type": "attachment",
+              "required": true,
+              "webOnly": false,
+              "help": "请提交双方签字页，或合同编号一致且双方均已签署的电子签署完成证明。",
+              "pasteAllowed": false,
+              "maxBytes": 10485760,
+              "acceptedMediaTypes": [
+                "application/pdf",
+                "image/jpeg",
+                "image/png"
+              ]
+            }
+          ],
+          "rules": [
+            {
+              "op": "dateOrder",
+              "keys": [
+                "leaseStart",
+                "leaseEnd"
+              ],
+              "code": "INVALID_RANGE"
+            },
+            {
+              "op": "allowedEvidence",
+              "keys": [
+                "signedProof"
+              ],
+              "accepts": [
+                "signedPage",
+                "electronicCompletion"
+              ],
+              "code": "EVIDENCE_NOT_ACCEPTED"
+            },
+            {
+              "op": "matchingDocumentNumber",
+              "keys": [
+                "leaseNo",
+                "leasePages",
+                "signedProof"
+              ],
+              "code": "LEASE_NO_MISMATCH"
+            },
+            {
+              "op": "allPartiesSigned",
+              "keys": [
+                "signedProof"
+              ],
+              "code": "SIGNATURES_INCOMPLETE"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "phase": "initial",
+      "actor": "agent",
+      "at": "2026-06-28T09:01:00Z",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/forms/relocation/cases",
+        "headers": {
+          "Accept-Language": "zh-CN"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "items": []
+        }
+      }
+    },
+    {
+      "step": 4,
+      "phase": "initial",
+      "actor": "agent",
+      "at": "2026-06-28T09:01:30Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/forms/relocation/cases",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "demo-relocation-017-04"
+        },
+        "body": {
+          "formVersion": 3
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "formVersion": 3,
+          "status": "DRAFT",
+          "version": 1,
+          "fields": {},
+          "attachments": [],
+          "receipts": [],
+          "updatedAt": "2026-06-28T09:01:30Z"
+        }
+      }
+    },
+    {
+      "step": 5,
+      "phase": "initial",
+      "actor": "agent",
+      "at": "2026-06-28T09:02:00Z",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v1/cases/c_017",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "demo-relocation-017-05"
+        },
+        "body": {
+          "version": 1,
+          "fields": {
+            "renterName": "林夏",
+            "address": "青屿市松月路18号302室",
+            "leaseStart": "2026-06-01",
+            "leaseEnd": "2027-05-31",
+            "leaseNo": "ZL-2846"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "formVersion": 3,
+          "status": "DRAFT",
+          "version": 2,
+          "fields": {
+            "renterName": "林夏",
+            "address": "青屿市松月路18号302室",
+            "leaseStart": "2026-06-01",
+            "leaseEnd": "2027-05-31",
+            "leaseNo": "ZL-2846"
+          },
+          "attachments": [],
+          "receipts": [],
+          "updatedAt": "2026-06-28T09:02:00Z"
+        }
+      }
+    },
+    {
+      "step": 6,
+      "phase": "initial",
+      "actor": "agent",
+      "at": "2026-06-28T09:02:30Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/cases/c_017/attachments",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "multipart/form-data",
+          "Idempotency-Key": "demo-relocation-017-06"
+        },
+        "body": {
+          "version": 2,
+          "key": "leasePages",
+          "file": "lease-ZL-2846.pdf"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "formVersion": 3,
+          "status": "DRAFT",
+          "version": 3,
+          "fields": {
+            "renterName": "林夏",
+            "address": "青屿市松月路18号302室",
+            "leaseStart": "2026-06-01",
+            "leaseEnd": "2027-05-31",
+            "leaseNo": "ZL-2846"
+          },
+          "attachments": [
+            {
+              "key": "leasePages",
+              "attachmentId": "at_11",
+              "fileName": "lease-ZL-2846.pdf"
+            }
+          ],
+          "receipts": [],
+          "updatedAt": "2026-06-28T09:02:30Z"
+        }
+      }
+    },
+    {
+      "step": 7,
+      "phase": "initial",
+      "actor": "agent",
+      "at": "2026-06-28T09:03:00Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/cases/c_017/attachments",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "multipart/form-data",
+          "Idempotency-Key": "demo-relocation-017-07"
+        },
+        "body": {
+          "version": 3,
+          "key": "signedProof",
+          "file": "proof-ZL-1730.pdf"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "formVersion": 3,
+          "status": "DRAFT",
+          "version": 4,
+          "fields": {
+            "renterName": "林夏",
+            "address": "青屿市松月路18号302室",
+            "leaseStart": "2026-06-01",
+            "leaseEnd": "2027-05-31",
+            "leaseNo": "ZL-2846"
+          },
+          "attachments": [
+            {
+              "key": "leasePages",
+              "attachmentId": "at_11",
+              "fileName": "lease-ZL-2846.pdf"
+            },
+            {
+              "key": "signedProof",
+              "attachmentId": "at_old",
+              "fileName": "proof-ZL-1730.pdf"
+            }
+          ],
+          "receipts": [],
+          "updatedAt": "2026-06-28T09:03:00Z"
+        }
+      }
+    },
+    {
+      "step": 8,
+      "phase": "initial",
+      "actor": "agent",
+      "at": "2026-06-28T09:03:30Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/cases/c_017/prechecks",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "demo-relocation-017-08"
+        },
+        "body": {
+          "version": 4
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "precheckId": "pc_31",
+          "version": 4,
+          "passed": false,
+          "issues": [
+            {
+              "key": "signedProof",
+              "code": "LEASE_NO_MISMATCH",
+              "severity": "BLOCKING",
+              "message": "证明与租约的合同号不同。",
+              "suggestion": "请只替换本次租约的签署证明。"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 9,
+      "phase": "initial",
+      "actor": "agent",
+      "at": "2026-06-28T09:04:00Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/cases/c_017/attachments",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "multipart/form-data",
+          "Idempotency-Key": "demo-relocation-017-09"
+        },
+        "body": {
+          "version": 4,
+          "key": "signedProof",
+          "file": "proof-ZL-2846.pdf"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "formVersion": 3,
+          "status": "DRAFT",
+          "version": 5,
+          "fields": {
+            "renterName": "林夏",
+            "address": "青屿市松月路18号302室",
+            "leaseStart": "2026-06-01",
+            "leaseEnd": "2027-05-31",
+            "leaseNo": "ZL-2846"
+          },
+          "attachments": [
+            {
+              "key": "leasePages",
+              "attachmentId": "at_11",
+              "fileName": "lease-ZL-2846.pdf"
+            },
+            {
+              "key": "signedProof",
+              "attachmentId": "at_12",
+              "fileName": "proof-ZL-2846.pdf"
+            }
+          ],
+          "receipts": [],
+          "updatedAt": "2026-06-28T09:04:00Z"
+        }
+      }
+    },
+    {
+      "step": 10,
+      "phase": "initial",
+      "actor": "agent",
+      "at": "2026-06-28T09:04:30Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/cases/c_017/prechecks",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "demo-relocation-017-10"
+        },
+        "body": {
+          "version": 5
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "precheckId": "pc_32",
+          "version": 5,
+          "passed": true,
+          "issues": []
+        }
+      }
+    },
+    {
+      "step": 11,
+      "phase": "initial",
+      "actor": "agent",
+      "at": "2026-06-28T09:05:00Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/cases/c_017/confirmations",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "demo-relocation-017-11"
+        },
+        "body": {
+          "version": 5,
+          "precheckId": "pc_32"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "version": 6,
+          "status": "AWAITING_CONFIRMATION",
+          "confirmationUrl": "https://forms.example.org/confirm/cf_23",
+          "expiresAt": "2026-06-28T09:15:00Z"
+        }
+      }
+    },
+    {
+      "step": 12,
+      "phase": "initial",
+      "actor": "web",
+      "at": "2026-06-28T09:05:30Z",
+      "request": {
+        "method": "GET",
+        "path": "/confirm/cf_23",
+        "headers": {
+          "Accept-Language": "zh-CN"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "text/html"
+        },
+        "body": "<main><h1>青屿科技人事部</h1><p>首次提交，请核对全部信息和附件。</p></main>"
+      }
+    },
+    {
+      "step": 13,
+      "phase": "initial",
+      "actor": "web",
+      "at": "2026-06-28T09:06:00Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/confirmations/cf_23/approve",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "demo-relocation-017-13"
+        },
+        "body": {
+          "version": 6,
+          "approved": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "formVersion": 3,
+          "status": "SUBMITTED",
+          "version": 7,
+          "fields": {
+            "renterName": "林夏",
+            "address": "青屿市松月路18号302室",
+            "leaseStart": "2026-06-01",
+            "leaseEnd": "2027-05-31",
+            "leaseNo": "ZL-2846"
+          },
+          "attachments": [
+            {
+              "key": "leasePages",
+              "attachmentId": "at_11",
+              "fileName": "lease-ZL-2846.pdf"
+            },
+            {
+              "key": "signedProof",
+              "attachmentId": "at_12",
+              "fileName": "proof-ZL-2846.pdf"
+            }
+          ],
+          "receipts": [
+            {
+              "receiptId": "receipt_017_01",
+              "version": 7,
+              "submittedAt": "2026-06-28T09:06:00Z"
+            }
+          ],
+          "updatedAt": "2026-06-28T09:06:00Z"
+        }
+      }
+    },
+    {
+      "step": 14,
+      "phase": "correction",
+      "actor": "reviewer",
+      "at": "2026-06-28T09:06:30Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/cases/c_017/corrections",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "demo-relocation-017-14"
+        },
+        "body": {
+          "version": 7,
+          "keys": [
+            "signedProof"
+          ],
+          "reason": "签署末页模糊。请仅替换为清晰的签署证明，其他材料已保留。"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "formVersion": 3,
+          "status": "NEEDS_INFO",
+          "version": 8,
+          "fields": {
+            "renterName": "林夏",
+            "address": "青屿市松月路18号302室",
+            "leaseStart": "2026-06-01",
+            "leaseEnd": "2027-05-31",
+            "leaseNo": "ZL-2846"
+          },
+          "attachments": [
+            {
+              "key": "leasePages",
+              "attachmentId": "at_11",
+              "fileName": "lease-ZL-2846.pdf"
+            },
+            {
+              "key": "signedProof",
+              "attachmentId": "at_12",
+              "fileName": "proof-ZL-2846.pdf"
+            }
+          ],
+          "receipts": [
+            {
+              "receiptId": "receipt_017_01",
+              "version": 7,
+              "submittedAt": "2026-06-28T09:06:00Z"
+            }
+          ],
+          "updatedAt": "2026-06-28T09:06:30Z",
+          "correction": {
+            "correctionId": "cr_01",
+            "keys": [
+              "signedProof"
+            ],
+            "reason": "签署末页模糊。请仅替换为清晰的签署证明，其他材料已保留。"
+          }
+        }
+      }
+    },
+    {
+      "step": 15,
+      "phase": "correction",
+      "actor": "agent",
+      "at": "2026-06-28T09:07:00Z",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/forms/relocation/cases",
+        "headers": {
+          "Accept-Language": "zh-CN"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "items": [
+            {
+              "caseId": "c_017",
+              "formVersion": 3,
+              "version": 8,
+              "status": "NEEDS_INFO",
+              "updatedAt": "2026-06-28T09:06:30Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 16,
+      "phase": "correction",
+      "actor": "agent",
+      "at": "2026-06-28T09:07:30Z",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/cases/c_017",
+        "headers": {
+          "Accept-Language": "zh-CN"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "formVersion": 3,
+          "status": "NEEDS_INFO",
+          "version": 8,
+          "fields": {
+            "renterName": "林夏",
+            "address": "青屿市松月路18号302室",
+            "leaseStart": "2026-06-01",
+            "leaseEnd": "2027-05-31",
+            "leaseNo": "ZL-2846"
+          },
+          "attachments": [
+            {
+              "key": "leasePages",
+              "attachmentId": "at_11",
+              "fileName": "lease-ZL-2846.pdf"
+            },
+            {
+              "key": "signedProof",
+              "attachmentId": "at_12",
+              "fileName": "proof-ZL-2846.pdf"
+            }
+          ],
+          "receipts": [
+            {
+              "receiptId": "receipt_017_01",
+              "version": 7,
+              "submittedAt": "2026-06-28T09:06:00Z"
+            }
+          ],
+          "updatedAt": "2026-06-28T09:06:30Z",
+          "correction": {
+            "correctionId": "cr_01",
+            "keys": [
+              "signedProof"
+            ],
+            "reason": "签署末页模糊。请仅替换为清晰的签署证明，其他材料已保留。"
+          }
+        }
+      }
+    },
+    {
+      "step": 17,
+      "phase": "correction",
+      "actor": "web",
+      "at": "2026-06-28T09:08:00Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/cases/c_017/attachments",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "multipart/form-data",
+          "Idempotency-Key": "demo-relocation-017-17"
+        },
+        "body": {
+          "version": 8,
+          "key": "signedProof",
+          "file": "proof-ZL-2846-clear.pdf"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "formVersion": 3,
+          "status": "NEEDS_INFO",
+          "version": 9,
+          "fields": {
+            "renterName": "林夏",
+            "address": "青屿市松月路18号302室",
+            "leaseStart": "2026-06-01",
+            "leaseEnd": "2027-05-31",
+            "leaseNo": "ZL-2846"
+          },
+          "attachments": [
+            {
+              "key": "leasePages",
+              "attachmentId": "at_11",
+              "fileName": "lease-ZL-2846.pdf"
+            },
+            {
+              "key": "signedProof",
+              "attachmentId": "at_13",
+              "fileName": "proof-ZL-2846-clear.pdf"
+            }
+          ],
+          "receipts": [
+            {
+              "receiptId": "receipt_017_01",
+              "version": 7,
+              "submittedAt": "2026-06-28T09:06:00Z"
+            }
+          ],
+          "updatedAt": "2026-06-28T09:08:00Z",
+          "correction": {
+            "correctionId": "cr_01",
+            "keys": [
+              "signedProof"
+            ],
+            "reason": "签署末页模糊。请仅替换为清晰的签署证明，其他材料已保留。"
+          }
+        }
+      }
+    },
+    {
+      "step": 18,
+      "phase": "correction",
+      "actor": "agent",
+      "at": "2026-06-28T09:08:30Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/cases/c_017/prechecks",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "demo-relocation-017-18"
+        },
+        "body": {
+          "version": 9
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "precheckId": "pc_33",
+          "version": 9,
+          "passed": true,
+          "issues": []
+        }
+      }
+    },
+    {
+      "step": 19,
+      "phase": "correction",
+      "actor": "agent",
+      "at": "2026-06-28T09:09:00Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/cases/c_017/confirmations",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "demo-relocation-017-19"
+        },
+        "body": {
+          "version": 9,
+          "precheckId": "pc_33"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "version": 10,
+          "status": "AWAITING_CONFIRMATION",
+          "confirmationUrl": "https://forms.example.org/confirm/cf_24",
+          "expiresAt": "2026-06-28T09:19:00Z"
+        }
+      }
+    },
+    {
+      "step": 20,
+      "phase": "correction",
+      "actor": "web",
+      "at": "2026-06-28T09:09:30Z",
+      "request": {
+        "method": "GET",
+        "path": "/confirm/cf_24",
+        "headers": {
+          "Accept-Language": "zh-CN"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "text/html"
+        },
+        "body": "<main><h1>青屿科技人事部</h1><p>补件提交，仅更新签署证明，请核对全部信息和附件。</p></main>"
+      }
+    },
+    {
+      "step": 21,
+      "phase": "correction",
+      "actor": "web",
+      "at": "2026-06-28T09:10:00Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/confirmations/cf_24/approve",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "demo-relocation-017-21"
+        },
+        "body": {
+          "version": 10,
+          "approved": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "formVersion": 3,
+          "status": "SUBMITTED",
+          "version": 11,
+          "fields": {
+            "renterName": "林夏",
+            "address": "青屿市松月路18号302室",
+            "leaseStart": "2026-06-01",
+            "leaseEnd": "2027-05-31",
+            "leaseNo": "ZL-2846"
+          },
+          "attachments": [
+            {
+              "key": "leasePages",
+              "attachmentId": "at_11",
+              "fileName": "lease-ZL-2846.pdf"
+            },
+            {
+              "key": "signedProof",
+              "attachmentId": "at_13",
+              "fileName": "proof-ZL-2846-clear.pdf"
+            }
+          ],
+          "receipts": [
+            {
+              "receiptId": "receipt_017_01",
+              "version": 7,
+              "submittedAt": "2026-06-28T09:06:00Z"
+            },
+            {
+              "receiptId": "receipt_017_02",
+              "version": 11,
+              "submittedAt": "2026-06-28T09:10:00Z"
+            }
+          ],
+          "updatedAt": "2026-06-28T09:10:00Z"
+        }
+      }
+    },
+    {
+      "step": 22,
+      "phase": "correction",
+      "actor": "reviewer",
+      "at": "2026-06-28T09:10:30Z",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/cases/c_017/review",
+        "headers": {
+          "Accept-Language": "zh-CN",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "demo-relocation-017-22"
+        },
+        "body": {
+          "version": 11
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "formVersion": 3,
+          "status": "ACCEPTED",
+          "version": 12,
+          "fields": {
+            "renterName": "林夏",
+            "address": "青屿市松月路18号302室",
+            "leaseStart": "2026-06-01",
+            "leaseEnd": "2027-05-31",
+            "leaseNo": "ZL-2846"
+          },
+          "attachments": [
+            {
+              "key": "leasePages",
+              "attachmentId": "at_11",
+              "fileName": "lease-ZL-2846.pdf"
+            },
+            {
+              "key": "signedProof",
+              "attachmentId": "at_13",
+              "fileName": "proof-ZL-2846-clear.pdf"
+            }
+          ],
+          "receipts": [
+            {
+              "receiptId": "receipt_017_01",
+              "version": 7,
+              "submittedAt": "2026-06-28T09:06:00Z"
+            },
+            {
+              "receiptId": "receipt_017_02",
+              "version": 11,
+              "submittedAt": "2026-06-28T09:10:00Z"
+            }
+          ],
+          "updatedAt": "2026-06-28T09:10:30Z"
+        }
+      }
+    },
+    {
+      "step": 23,
+      "phase": "correction",
+      "actor": "agent",
+      "at": "2026-06-28T09:11:00Z",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/cases/c_017",
+        "headers": {
+          "Accept-Language": "zh-CN"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Language": "zh-CN",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "caseId": "c_017",
+          "formVersion": 3,
+          "status": "ACCEPTED",
+          "version": 12,
+          "fields": {
+            "renterName": "林夏",
+            "address": "青屿市松月路18号302室",
+            "leaseStart": "2026-06-01",
+            "leaseEnd": "2027-05-31",
+            "leaseNo": "ZL-2846"
+          },
+          "attachments": [
+            {
+              "key": "leasePages",
+              "attachmentId": "at_11",
+              "fileName": "lease-ZL-2846.pdf"
+            },
+            {
+              "key": "signedProof",
+              "attachmentId": "at_13",
+              "fileName": "proof-ZL-2846-clear.pdf"
+            }
+          ],
+          "receipts": [
+            {
+              "receiptId": "receipt_017_01",
+              "version": 7,
+              "submittedAt": "2026-06-28T09:06:00Z"
+            },
+            {
+              "receiptId": "receipt_017_02",
+              "version": 11,
+              "submittedAt": "2026-06-28T09:10:00Z"
+            }
+          ],
+          "updatedAt": "2026-06-28T09:10:30Z"
+        }
+      }
+    }
+  ]
+}

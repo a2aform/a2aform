@@ -1,0 +1,50 @@
+# A2A Form
+
+一条表单链接，让申请人和自己的 AI 看懂同一份要求。助手先检查材料，申请人核对后提交。经办人只退有问题的一项，补件沿用原单。
+
+**当前版本是可执行的设计与验收基线。** 已包含 OpenAPI、四语样例、内存流程、候选 D1 结构和分工工具。还没有可上线的 Web 应用、Worker 或已认证的第三方连接器。开发从 [Grok 开工单](GROK.md) 开始。
+
+A2A Form is an open-source specification and test kit for form intake, user-confirmed submission and targeted corrections. The reference workflow runs locally. The planned application targets Cloudflare Workers. [Apache-2.0](LICENSE).
+
+## 用一次补件检验设计
+
+> 请帮我办理 https://forms.example.org/f/relocation 。先找我的原申请，只使用我选中的资料。告诉我还缺什么，等我核对后再交。
+
+示例域名仅作说明。试点中，员工申请安家补贴时误传了其他租约的证明。服务端指出相冲突的编号，保留其余材料。本人提交后，人事要求换一张清晰的签署证明。再次发送最初的网址，登录后只改证明。最终应看到一张申请、两份回执，状态为材料已收齐。
+
+![助手、机构与申请人之间的办理时序](figures/sequence.png)
+
+网页可以独立办理。支持工具的助手在授权后通过 MCP 或 A2A 接入。缺少连接器时，用户可复制指定字段并导入建议。正式提交始终由本人确认。
+
+## 现在就能运行
+
+在仓库根目录使用 Python 3.12。第一行流程重放仅依赖标准库，完整检查需先安装校验依赖。
+
+```bash
+python3 -B reference/replay.py
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r qa/requirements.txt
+python -B tools/verify.py
+python tools/dispatch.py list
+python tools/dispatch.py brief G06
+```
+
+检查覆盖 12 个路径和 14 个操作、23 步请求响应、4 份表单定义、4 份语言词典、参考逻辑与候选数据库测试。它也检查 56 条验收记录和分工完整性。产品运行结果需要单独取证。
+
+## 交付索引
+
+| 要解决的问题 | 入口 |
+|---|---|
+| 为什么做、先给谁用、如何判断有用 | [产品目标、范围与指标](docs/product/requirements.md) |
+| 每页怎么表现、错误怎么修、如何翻译 | [设计规范](docs/product/design-system.md) · [多语言](docs/product/i18n.md) · [词典](fixtures/locales/) |
+| 员工、经办人、管理员怎么操作 | [操作手册](docs/product/manual.md) |
+| 如何接入自己的助手 | [代理约定](contracts/agent-integration.md) · [客户端实测步骤](docs/engineering/clients.md) |
+| 怎样分离应用和部署 | [系统架构](docs/engineering/architecture.md) · [服务接口与集成](docs/engineering/integration.md) |
+| 怎样避免重复提交和数据串单 | [数据模型](docs/engineering/data-model.md) · [候选 SQL](design/d1/001-proposed.sql) |
+| 机器接口如何联调 | [OpenAPI 3.1](contracts/openapi.yaml) · [中文表单](fixtures/manifest.zh-CN.json) · [全流程夹具](fixtures/case-trace.json) |
+| 怎么在自己的账号部署 | [Cloudflare 自建手册](docs/delivery/cloudflare.md) · [配置模板](deploy/wrangler.example.jsonc) |
+| 何时可发布，如何核验 | [里程碑](docs/delivery/plan.md) · [测试策略](docs/delivery/testing.md) · [验收矩阵](qa/acceptance.csv) |
+| 多个 Bot 怎么协作 | [执行指令](GROK.md) · [协作约束](AGENTS.md) · [任务清单](plan/lanes.json) |
+
+开源实例与托管服务使用同一份公开代码和迁移。首版自建目标是机构自己的 Cloudflare 账号。完全断网部署和外部客户域名自助接入安排在后续版本。
