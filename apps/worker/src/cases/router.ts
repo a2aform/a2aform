@@ -25,6 +25,47 @@ export interface CasesRouterDeps {
   attachments?: AttachmentIngress;
 }
 
+const LEASE_MISMATCH_TEMPLATES: Record<string, { message: string; suggestion: string }> = {
+  "zh-CN": {
+    message: "证明上的编号是 {actual}，租约上的编号是 {expected}。请只更换签署证明。",
+    suggestion: "请只替换为对应合同编号的签署证明，其他材料已保留。",
+  },
+  en: {
+    message: "The proof shows {actual}, but the lease shows {expected}. Replace only the proof of signing.",
+    suggestion: "Replace only the proof of signing with the document matching your lease number.",
+  },
+  ja: {
+    message: "証明書の番号は {actual}、契約書の番号は {expected} です。署名の証明書だけを差し替えてください。",
+    suggestion: "契約番号が一致する署名の証明書だけを差し替えてください。",
+  },
+  es: {
+    message: "El comprobante indica {actual} y el contrato indica {expected}. Cambia solo el comprobante de firma.",
+    suggestion: "Reemplaza solo el comprobante de firma con el número de contrato correcto.",
+  },
+};
+
+function localizePrecheck<T extends { issues?: Array<{ code: string; message: string; suggestion: string }> }>(
+  result: T,
+  lang: string,
+): T {
+  if (!result.issues) return result;
+  const tpl = LEASE_MISMATCH_TEMPLATES[lang] ?? LEASE_MISMATCH_TEMPLATES["zh-CN"]!;
+  return {
+    ...result,
+    issues: result.issues.map((iss) => {
+      if (iss.code === "LEASE_NO_MISMATCH" && iss.message.startsWith("__LEASE_NO_MISMATCH__:")) {
+        const [, actual = "", expected = ""] = iss.message.split(":");
+        return {
+          ...iss,
+          message: tpl.message.replace("{actual}", actual).replace("{expected}", expected),
+          suggestion: tpl.suggestion,
+        };
+      }
+      return iss;
+    }),
+  };
+}
+
 const SUPPORTED_LANGS = ["zh-CN", "en", "ja", "es"] as const;
 
 export function negotiateLanguage(
@@ -188,12 +229,19 @@ export function createCasesRouter(deps: CasesRouterDeps) {
         if (!form || !form.enabled) {
           return errorResponse(404, "NOT_FOUND", "Form not found.", requestId, reqLang);
         }
+        const qLang = url.searchParams.get("lang");
         const lang = negotiateLanguage(
-          request.headers.get("Accept-Language"),
+          qLang || request.headers.get("Accept-Language"),
           form.manifest.languages,
           form.manifest.defaultLanguage,
         );
-        return jsonResponse(form.manifest, 200, lang);
+        const raw = form.manifest as unknown as Record<string, unknown>;
+        const localesMap = raw.locales as Record<string, Record<string, unknown>> | undefined;
+        const localized = localesMap?.[lang] ?? (() => {
+          const { locales: _drop, ...rest } = raw;
+          return rest;
+        })();
+        return jsonResponse(localized, 200, lang);
       }
 
       // 2. GET / POST /api/v1/forms/:slug/cases
@@ -317,7 +365,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
 
         if (sub === "prechecks") {
           const result = await repo.precheckCase(ctx, caseId, { version, language: reqLang }, idemKey);
-          return jsonResponse(result, 200, reqLang);
+          return jsonResponse(localizePrecheck(result, reqLang), 200, reqLang);
         }
         if (sub === "confirmations") {
           if (typeof body.precheckId !== "string" || !body.precheckId) {

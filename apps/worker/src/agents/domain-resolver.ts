@@ -43,7 +43,10 @@ export function resolveFormUrl(
     throw new AgentError(400, "INVALID_FORM_URL", "Invalid form URL format.", requestId);
   }
 
-  if (parsed.protocol !== "https:") {
+  const isLoopback = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+  const allowLocalHttp =
+    parsed.protocol === "http:" && isLoopback && registry.resolveOrigin(parsed.origin) !== null;
+  if (parsed.protocol !== "https:" && !allowLocalHttp) {
     throw new AgentError(
       400,
       "HTTPS_REQUIRED",

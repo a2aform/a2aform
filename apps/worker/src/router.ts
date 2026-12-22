@@ -223,6 +223,7 @@ export function createWorkerHandler(
           pathname.startsWith("/api/v1/forms/") ||
           pathname.startsWith("/api/v1/cases/") ||
           pathname.startsWith("/api/v1/confirmations/") ||
+          pathname.startsWith("/api/v1/reviewer/") ||
           (pathname.startsWith("/confirm/") &&
             ((request.headers.get("accept") ?? "").includes("application/json") || !env.ASSETS))
         ) {
@@ -273,10 +274,25 @@ export function createWorkerHandler(
             headers.set("cache-control", "no-store");
             const formMatch = pathname.match(/^\/f\/([a-z0-9][a-z0-9-]{0,79})$/);
             if (formMatch?.[1]) {
+              const manifestHref = `/api/v1/forms/${formMatch[1]}/manifest`;
               headers.set(
                 "link",
-                `</api/v1/forms/${formMatch[1]}/manifest>; rel="alternate"; type="application/json"`,
+                `<${manifestHref}>; rel="alternate"; type="application/json"`,
               );
+              const ct = headers.get("content-type") ?? "";
+              if (ct.includes("text/html") && method === "GET") {
+                const html = await assetRes.text();
+                const linkTag = `<link rel="alternate" type="application/json" href="${manifestHref}" />`;
+                const injected = html.includes("</head>")
+                  ? html.replace("</head>", `  ${linkTag}\n  </head>`)
+                  : `${linkTag}\n${html}`;
+                headers.delete("content-length");
+                return new Response(injected, {
+                  status: assetRes.status,
+                  statusText: assetRes.statusText,
+                  headers,
+                });
+              }
             }
           }
 
@@ -289,6 +305,7 @@ export function createWorkerHandler(
 
         throw new AppError("NOT_FOUND", "Resource not found.");
       } catch (err) {
+        if (!(err instanceof AppError)) console.error("[worker:unhandled]", requestId, err);
         return errorResponse(err, requestId, locale);
       }
     },

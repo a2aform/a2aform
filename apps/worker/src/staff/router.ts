@@ -215,7 +215,7 @@ export function createStaffRouter(deps: StaffRouterDeps) {
       fail(404, "NOT_FOUND");
     } catch (e) {
       if (e instanceof StaffError) return json(errorBody(e, locale, requestId), e.status, locale);
-      return json({ code: "INTERNAL_ERROR", message: "", requestId }, 500, locale);
+      console.error("[staff:error]", requestId, e); return json({ code: "INTERNAL_ERROR", message: "", requestId }, 500, locale);
     }
     return null;
   };
