@@ -207,6 +207,7 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
       await page.getByTestId("request-confirmation").click();
       await page.getByTestId("confirm-submit").waitFor({ state: "visible", timeout: 10000 });
       await page.getByTestId("confirm-submit").click();
+      await expect(page.locator('[data-testid="receipt-list"] li').first()).toBeVisible({ timeout: 15000 });
       await page.getByTestId("case-status").waitFor({ state: "visible", timeout: 10000 });
 
       // 3. Agent resumes and queries progress via MCP -> sees same caseId, SUBMITTED, 1 receipt
