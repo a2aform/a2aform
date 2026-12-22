@@ -28,3 +28,7 @@ export {
   type PrecheckContext,
   type PrecheckEvaluator,
 } from "./types.ts";
+export { D1IdentityStore } from "./d1-identity-store.ts";
+export { D1StaffStore } from "./d1-staff-store.ts";
+export { D1A2ATaskStore } from "./d1-a2a-task-store.ts";
+export { d1SqlExecutor, D1DeliveryJournal, D1UploadMetadataStore } from "./d1-jobs-store.ts";

@@ -25,9 +25,11 @@ export function parseCookies(cookieHeader: string | null | undefined): Record<st
   return out;
 }
 
+export const LOCAL_SESSION_COOKIE_NAME = "a2aform_local_session";
+
 export function parseSessionCookie(cookieHeader: string | null | undefined): string | null {
   const cookies = parseCookies(cookieHeader);
-  return cookies[SESSION_COOKIE_NAME] ?? null;
+  return cookies[SESSION_COOKIE_NAME] ?? cookies[LOCAL_SESSION_COOKIE_NAME] ?? null;
 }
 
 export function formatSetSessionCookie(sessionId: string, maxAgeSeconds: number): string {

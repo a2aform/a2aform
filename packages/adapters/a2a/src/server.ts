@@ -29,15 +29,21 @@ import {
   type A2ATask,
 } from "./types.ts";
 
+export interface A2ATaskStore {
+  get(taskId: string): Promise<StoredA2ATask | null>;
+  set(taskId: string, record: StoredA2ATask): Promise<void>;
+}
+
 export interface A2AServerDeps {
   domains: VerifiedDomainRegistry;
   auth: OAuthDelegationHook;
   cases: AgentCaseService;
   idempotency?: AdapterIdempotencyStore;
+  taskStore?: A2ATaskStore;
   now?: () => Date;
 }
 
-interface StoredA2ATask {
+export interface StoredA2ATask {
   task: A2ATask;
   tenantId: string;
   ownerPrincipalId: string;
@@ -190,6 +196,26 @@ export class A2AFormProtocolServer {
   private readonly deps: A2AServerDeps;
   private readonly idempotency: AdapterIdempotencyStore;
   private readonly tasks = new Map<string, StoredA2ATask>();
+
+  private async loadTask(taskId: string): Promise<StoredA2ATask | undefined> {
+    const cached = await this.loadTask(taskId);
+    if (cached) return cached;
+    if (this.deps.taskStore) {
+      const persisted = await this.deps.taskStore.get(taskId);
+      if (persisted) {
+        await this.saveTask(taskId, persisted);
+        return persisted;
+      }
+    }
+    return undefined;
+  }
+
+  private async saveTask(taskId: string, record: StoredA2ATask): Promise<void> {
+    await this.saveTask(taskId, record);
+    if (this.deps.taskStore) {
+      await this.deps.taskStore.set(taskId, record);
+    }
+  }
   private readonly now: () => Date;
 
   constructor(deps: A2AServerDeps) {
@@ -337,7 +363,7 @@ export class A2AFormProtocolServer {
     // Check existing task if taskId is supplied
     let storedTask: StoredA2ATask | undefined;
     if (message.taskId) {
-      storedTask = this.tasks.get(message.taskId);
+      storedTask = await this.loadTask(message.taskId);
       if (!storedTask || storedTask.tenantId !== tenant.tenantId || storedTask.ownerPrincipalId !== ctx.principalId) {
         throw new AgentError(404, "TASK_NOT_FOUND", "Task not found or not accessible.", requestId);
       }
@@ -397,7 +423,7 @@ export class A2AFormProtocolServer {
           ...(payload.caseId ? { caseId: payload.caseId } : {}),
         },
       };
-      this.tasks.set(taskId, {
+      await this.saveTask(taskId, {
         task,
         tenantId: tenant.tenantId,
         ownerPrincipalId: ctx.principalId!,
@@ -590,7 +616,7 @@ export class A2AFormProtocolServer {
         metadata: { skill: "form.prepare", caseId, formUrl },
       };
 
-      this.tasks.set(taskId, {
+      await this.saveTask(taskId, {
         task,
         tenantId: tenant.tenantId,
         ownerPrincipalId: ctx.principalId!,
@@ -641,7 +667,7 @@ export class A2AFormProtocolServer {
       metadata: { skill: "form.prepare", caseId, formUrl },
     };
 
-    this.tasks.set(taskId, {
+    await this.saveTask(taskId, {
       task,
       tenantId: tenant.tenantId,
       ownerPrincipalId: ctx.principalId!,
@@ -669,7 +695,7 @@ export class A2AFormProtocolServer {
       requestId,
     );
 
-    const stored = this.tasks.get(taskId);
+    const stored = await this.loadTask(taskId);
     if (!stored || stored.tenantId !== tenant.tenantId || stored.ownerPrincipalId !== ctx.principalId) {
       throw new AgentError(404, "TASK_NOT_FOUND", "Task not found.", requestId);
     }
@@ -728,7 +754,7 @@ export class A2AFormProtocolServer {
       requestId,
     );
 
-    const stored = this.tasks.get(taskId);
+    const stored = await this.loadTask(taskId);
     if (!stored || stored.tenantId !== tenant.tenantId || stored.ownerPrincipalId !== ctx.principalId) {
       throw new AgentError(404, "TASK_NOT_FOUND", "Task not found.", requestId);
     }
