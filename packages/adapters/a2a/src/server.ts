@@ -198,12 +198,12 @@ export class A2AFormProtocolServer {
   private readonly tasks = new Map<string, StoredA2ATask>();
 
   private async loadTask(taskId: string): Promise<StoredA2ATask | undefined> {
-    const cached = await this.loadTask(taskId);
+    const cached = this.tasks.get(taskId);
     if (cached) return cached;
     if (this.deps.taskStore) {
       const persisted = await this.deps.taskStore.get(taskId);
       if (persisted) {
-        await this.saveTask(taskId, persisted);
+        this.tasks.set(taskId, persisted);
         return persisted;
       }
     }
@@ -211,7 +211,7 @@ export class A2AFormProtocolServer {
   }
 
   private async saveTask(taskId: string, record: StoredA2ATask): Promise<void> {
-    await this.saveTask(taskId, record);
+    this.tasks.set(taskId, record);
     if (this.deps.taskStore) {
       await this.deps.taskStore.set(taskId, record);
     }
@@ -515,7 +515,7 @@ export class A2AFormProtocolServer {
       if (!caseId || !currentCase) throw new AgentError(400, "INVALID_INPUT", "caseId is required.", requestId);
       if (!payload.attachment) throw new AgentError(400, "INVALID_INPUT", "attachment is required.", requestId);
       const ver = payload.version ?? currentCase.version;
-      const bytes = Uint8Array.from(Buffer.from(payload.attachment.contentBase64, "base64"));
+      const bytes = Uint8Array.from(atob(payload.attachment.contentBase64), (c) => c.charCodeAt(0));
       const { key } = this.idempotency.resolveKey(`a2a:att:${taskId}:${ver}:${payload.attachment.key}`, {
         caseId,
         ver,
@@ -549,7 +549,7 @@ export class A2AFormProtocolServer {
         currentCase = await this.deps.cases.patchCase(ctx, currentCase.caseId, currentCase.version, payload.fields, key);
       }
       if (payload.attachment) {
-        const bytes = Uint8Array.from(Buffer.from(payload.attachment.contentBase64, "base64"));
+        const bytes = Uint8Array.from(atob(payload.attachment.contentBase64), (c) => c.charCodeAt(0));
         const { key } = this.idempotency.resolveKey(
           `a2a:prep_att:${taskId}:${currentCase.version}:${payload.attachment.key}`,
           { fileName: payload.attachment.fileName, key: payload.attachment.key },

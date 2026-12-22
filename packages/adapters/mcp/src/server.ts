@@ -400,7 +400,7 @@ export class A2AFormMcpServer {
             requestId,
           );
         }
-        const bytes = Uint8Array.from(Buffer.from(args.contentBase64, "base64"));
+        const bytes = Uint8Array.from(atob(args.contentBase64), (c) => c.charCodeAt(0));
         const intentScope = `mcp:upload_attachment:${ctx.principalId}:${args.caseId}:${args.version}:${args.key}:${String(args.intentId ?? "default")}`;
         const { key: idemKey } = this.idempotency.resolveKey(intentScope, {
           caseId: args.caseId,

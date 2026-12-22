@@ -34,7 +34,7 @@ export class D1IdentityStore implements IdentityStore {
       .bind(tenantId)
       .first<{ tenant_id: string; display_name: string; enabled: number; policy_json: string }>();
     if (!row) return null;
-    let policy: TenantRecord["policy"] = {};
+    let policy: TenantRecord["policy"];
     try {
       policy = JSON.parse(row.policy_json || "{}") as TenantRecord["policy"];
     } catch {
