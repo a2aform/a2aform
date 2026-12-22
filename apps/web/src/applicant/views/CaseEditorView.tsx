@@ -452,6 +452,7 @@ export function CaseEditorView({
                     {field.type === "select" && field.options ? (
                       <select
                         id={`field-${field.key}`}
+                        data-testid={`field-${field.key}`}
                         className="a2a-select"
                         value={val === null || val === undefined ? "" : String(val)}
                         aria-invalid={hasBlocking || undefined}
@@ -471,6 +472,7 @@ export function CaseEditorView({
                     ) : field.type === "boolean" ? (
                       <input
                         id={`field-${field.key}`}
+                        data-testid={`field-${field.key}`}
                         type="checkbox"
                         checked={Boolean(val)}
                         aria-invalid={hasBlocking || undefined}
@@ -481,6 +483,7 @@ export function CaseEditorView({
                     ) : (
                       <input
                         id={`field-${field.key}`}
+                        data-testid={`field-${field.key}`}
                         type={field.type === "date" ? "date" : field.type === "number" ? "number" : "text"}
                         className={
                           field.key === "leaseNo" || field.type === "date"
@@ -625,6 +628,7 @@ export function CaseEditorView({
                             fileInputRefs.current[field.key] = el;
                           }}
                           type="file"
+                          data-testid={`upload-${field.key}`}
                           className="a2a-file-input"
                           accept={acceptAttr}
                           aria-label={`${field.label}: ${t("action.chooseFile")}`}
@@ -635,6 +639,7 @@ export function CaseEditorView({
                               name: f.name,
                               size: f.size,
                               type: f.type || "application/pdf",
+                              rawFile: f,
                             });
                             e.target.value = "";
                           }}
@@ -686,6 +691,15 @@ export function CaseEditorView({
               {t("action.save")}
             </Button>
             <Button
+              variant="secondary"
+              data-testid="save-draft"
+              onClick={() => void handleSave()}
+              disabled={saveState === "saving"}
+            >
+              {t("action.saveDraft") || "Save Draft"}
+            </Button>
+            <Button
+              data-testid="precheck"
               variant={precheckIsCurrent ? "secondary" : "primary"}
               onClick={() => void handlePrecheck()}
               loading={busyAction}
@@ -694,6 +708,7 @@ export function CaseEditorView({
             </Button>
             {precheckIsCurrent && precheck ? (
               <Button
+                data-testid="request-confirmation"
                 variant="primary"
                 loading={busyAction}
                 onClick={async () => {
@@ -904,11 +919,11 @@ export function CaseEditorView({
                 <dl className="a2a-dl">
                   <dt className="a2a-dt">{t("grant.scopeFields")}</dt>
                   <dd className="a2a-dd">
-                    {g.allowedFields.map((k) => fieldLabelMap.get(k) ?? k).join(" · ")}
+                    {(g.allowedFields ?? []).map((k) => fieldLabelMap.get(k) ?? k).join(" · ")}
                   </dd>
                   <dt className="a2a-dt">{t("grant.scopeAttachments")}</dt>
                   <dd className="a2a-dd">
-                    {g.allowedAttachments.map((k) => fieldLabelMap.get(k) ?? k).join(" · ")}
+                    {(g.allowedAttachments ?? []).map((k) => fieldLabelMap.get(k) ?? k).join(" · ")}
                   </dd>
                 </dl>
                 <p className="a2a-small a2a-tabular">

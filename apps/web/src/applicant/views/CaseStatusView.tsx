@@ -132,10 +132,10 @@ export function CaseStatusView({
         {caseData.receipts.length === 0 ? (
           <p className="a2a-small">{t("status.noReceipts")}</p>
         ) : (
-          <div className="a2a-stack">
+          <ul className="a2a-stack" data-testid="receipt-list" style={{ listStyle: "none", padding: 0, margin: 0 }}>
             {caseData.receipts.map((rc, idx) => (
+              <li key={rc.receiptId} data-receipt-id={rc.receiptId}>
               <ReceiptCard
-                key={rc.receiptId}
                 receipt={rc}
                 roundLabel={
                   idx === 0
@@ -143,8 +143,9 @@ export function CaseStatusView({
                     : t("confirm.roundCorrection", { round: idx + 1 })
                 }
               />
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </Card>
 

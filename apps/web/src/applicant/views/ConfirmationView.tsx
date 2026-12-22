@@ -232,8 +232,17 @@ export function ConfirmationView({
         </>
       ) : null}
 
+      <ul data-testid="receipt-list" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        {caseData.receipts.map((r) => (
+          <li key={r.receiptId} data-receipt-id={r.receiptId} className="a2a-small a2a-mono">
+            {r.receiptId}
+          </li>
+        ))}
+      </ul>
+
       <div className="a2a-row">
         <Button
+          data-testid="confirm-submit"
           variant="primary"
           disabled={isExpired || submitting}
           loading={submitting}

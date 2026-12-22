@@ -20,7 +20,7 @@ export function StatusBadge({ status, label }: StatusBadgeProps): React.ReactEle
   const text = label ?? t(`status.${status}`);
 
   return (
-    <span className={`a2a-badge ${meta.toneClass}`} data-status={status}>
+    <span className={`a2a-badge ${meta.toneClass}`} data-testid="case-status" data-status={status}>
       <span aria-hidden="true">{meta.icon}</span>
       <span>{text}</span>
     </span>

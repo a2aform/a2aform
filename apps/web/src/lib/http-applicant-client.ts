@@ -66,7 +66,21 @@ export function createHttpApplicantClient(
     if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
     const isWrite = method !== "GET" && method !== "HEAD";
     if (isWrite) {
-      const csrf = resolveCsrf();
+      let csrf = resolveCsrf();
+      if (!csrf) {
+        try {
+          const sRes = await fetchFn(`${base}/auth/session`, { credentials: "include" });
+          if (sRes.ok) {
+            const sData = (await sRes.json()) as { csrfToken?: string };
+            if (sData.csrfToken) {
+              cachedCsrf = sData.csrfToken;
+              csrf = sData.csrfToken;
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
       if (csrf) headers["X-CSRF-Token"] = csrf;
     }
     let bodyInit: BodyInit | undefined;
@@ -230,9 +244,11 @@ export function createHttpApplicantClient(
       const form = new FormData();
       form.append("version", String(version));
       form.append("key", key);
-      const blob = new Blob([file.previewText ?? ""], {
-        type: file.type || "application/octet-stream",
-      });
+      const blob =
+        file.rawFile ??
+        new Blob([file.previewText ?? ""], {
+          type: file.type || "application/octet-stream",
+        });
       form.append("file", blob, file.name);
       const { data } = await requestJson<Case>(
         "POST",
@@ -243,10 +259,11 @@ export function createHttpApplicantClient(
     },
 
     async precheckCase(caseId: string, locale: string): Promise<Precheck> {
+      const current = await this.getCase(caseId, locale);
       const { data } = await requestJson<Precheck>(
         "POST",
         `/api/v1/cases/${encodeURIComponent(caseId)}/prechecks`,
-        { locale, idempotencyKey: randomIdemKey("precheck"), body: {} },
+        { locale, idempotencyKey: randomIdemKey("precheck"), body: { version: current.version } },
       );
       return data;
     },
@@ -258,12 +275,16 @@ export function createHttpApplicantClient(
       idempotencyKey: string,
       locale: string,
     ): Promise<Confirmation> {
-      const { data } = await requestJson<Confirmation>(
+      const { data } = await requestJson<Confirmation & { confirmationUrl?: string }>(
         "POST",
         `/api/v1/cases/${encodeURIComponent(caseId)}/confirmations`,
         { locale, idempotencyKey, body: { version, precheckId } },
       );
-      return data;
+      const extractedId =
+        data.confirmationId ??
+        /\/confirm\/([^/?#]+)/.exec(data.confirmationUrl ?? "")?.[1] ??
+        "";
+      return { ...data, confirmationId: extractedId };
     },
 
     async getConfirmation(
@@ -272,18 +293,22 @@ export function createHttpApplicantClient(
     ): Promise<{ confirmation: Confirmation; caseData: Case; manifest: Manifest }> {
       const { data } = await requestJson<{
         confirmationId: string;
-        caseId: string;
+        caseId?: string;
+        case?: Case;
+        caseView?: Case;
         version?: number;
         expiresAt: string;
         slug?: string;
       }>("GET", `/confirm/${encodeURIComponent(confirmationId)}`, { locale });
-      const caseData = await this.getCase(data.caseId, locale);
+      const inlineCase = data.caseView ?? data.case;
+      const resolvedCaseId = data.caseId ?? inlineCase?.caseId;
+      const caseData = inlineCase ?? (await this.getCase(resolvedCaseId!, locale));
       const slug = data.slug ?? caseData.manifest?.slug ?? "relocation";
       const manifestRes = await this.getManifest(slug, locale, caseData.formVersion);
       return {
         confirmation: {
           confirmationId: data.confirmationId,
-          caseId: data.caseId,
+          caseId: caseData.caseId,
           version: data.version ?? caseData.version,
           status: "AWAITING_CONFIRMATION",
           confirmationUrl: `/confirm/${data.confirmationId}`,

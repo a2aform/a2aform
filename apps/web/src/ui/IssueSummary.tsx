@@ -12,14 +12,14 @@ export function IssueSummary({
   quickActionLabel,
 }: IssueSummaryProps): React.ReactElement | null {
   const { t } = useI18n();
-  if (issues.length === 0) return null;
+  if (issues.length === 0) return <div data-testid="precheck-issues" />;
 
   const blocking = issues.filter((i) => i.severity === "BLOCKING");
   const warnings = issues.filter((i) => i.severity === "WARNING");
   const firstBlockingKey = blocking.find((i) => i.key)?.key;
 
   return (
-    <div className="a2a-stack">
+    <div className="a2a-stack" data-testid="precheck-issues">
       {blocking.length > 0 ? (
         <AlertBanner
           tone="danger"
@@ -42,7 +42,7 @@ export function IssueSummary({
             {blocking.map((issue, idx) => {
               const actionText = quickActionLabel?.(issue);
               return (
-                <li key={`${issue.code}-${issue.key ?? idx}`} className="a2a-issue-item">
+                <li key={`${issue.code}-${issue.key ?? idx}`} className="a2a-issue-item" data-code={issue.code} data-severity={issue.severity}>
                   <div className="a2a-row-between">
                     <strong>{issue.fieldLabel ?? issue.key ?? issue.code}</strong>
                     {issue.key && onJumpToField ? (
@@ -86,7 +86,7 @@ export function IssueSummary({
         >
           <ul className="a2a-issue-list">
             {warnings.map((issue, idx) => (
-              <li key={`${issue.code}-${issue.key ?? idx}`} className="a2a-issue-item">
+              <li key={`${issue.code}-${issue.key ?? idx}`} className="a2a-issue-item" data-code={issue.code} data-severity={issue.severity}>
                 <strong>{issue.fieldLabel ?? issue.key ?? issue.code}</strong>
                 <p>{issue.message}</p>
                 {issue.suggestion && issue.suggestion !== issue.message ? (

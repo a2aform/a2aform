@@ -110,6 +110,7 @@ export function FormEntryView({
                   </p>
                 </div>
                 <Button
+                  data-testid={`resume-case-${c.caseId}`}
                   variant={c.caseId === primaryActive?.caseId ? "primary" : "secondary"}
                   size="sm"
                   onClick={() => onResumeCase(c)}
@@ -135,6 +136,7 @@ export function FormEntryView({
                 <p className="a2a-small">{t("entry.selfDesc")}</p>
               </div>
               <Button
+                data-testid="start-case"
                 variant={activeCases.length === 0 ? "primary" : "secondary"}
                 onClick={onStartSelf}
                 loading={loading}

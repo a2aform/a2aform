@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { I18nProvider, useI18n, type SupportedLocale } from "../i18n";
 import { AlertBanner, AppShell } from "../ui";
 import { FixtureApplicantClient } from "./client";
@@ -58,7 +58,21 @@ function ApplicantAppInner({
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [session, setSession] = useState<ApplicantSession>({ signedIn: false });
   const [cases, setCases] = useState<CaseSummary[]>([]);
-  const [activeCase, setActiveCase] = useState<Case | null>(null);
+  const [activeCase, setActiveCaseState] = useState<Case | null>(null);
+  const activeCaseRef = useRef<Case | null>(null);
+  const setActiveCase = useCallback((next: Case | null) => {
+    activeCaseRef.current = next;
+    setActiveCaseState(next);
+  }, []);
+  const mutationQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueueMutation = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const next = mutationQueueRef.current.then(fn, fn);
+    mutationQueueRef.current = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }, []);
   const [activeConfirmation, setActiveConfirmation] = useState<Confirmation | null>(null);
   const [precheck, setPrecheck] = useState<Precheck | null>(null);
   const [grants, setGrants] = useState<AgentGrant[]>([]);
@@ -96,6 +110,48 @@ function ApplicantAppInner({
   useEffect(() => {
     void loadBootstrap();
   }, [loadBootstrap]);
+
+  // Hydrate activeConfirmation or activeCase on direct load / reload
+  useEffect(() => {
+    if (route.name === "confirmation" && (!activeConfirmation || activeConfirmation.confirmationId !== route.confirmationId)) {
+      void client.getConfirmation(route.confirmationId, locale).then((res) => {
+        setActiveConfirmation(res.confirmation);
+        setActiveCase(res.caseData);
+      }).catch((err) => {
+        setTopError(err instanceof Error ? err.message : t("error.unknownResult"));
+      });
+    } else if ((route.name === "editor" || route.name === "correction" || route.name === "status") && (!activeCase || activeCase.caseId !== route.caseId)) {
+      void client.getCase(route.caseId, locale).then((full) => {
+        setActiveCase(full);
+        if (full.status === "NEEDS_INFO" && route.name !== "correction") {
+          setRoute({ name: "correction", caseId: full.caseId });
+        } else if ((full.status === "SUBMITTED" || full.status === "ACCEPTED" || full.status === "WITHDRAWN") && route.name !== "status") {
+          setRoute({ name: "status", caseId: full.caseId });
+        }
+      }).catch((err) => {
+        setTopError(err instanceof Error ? err.message : t("error.unknownResult"));
+      });
+    }
+  }, [route, activeConfirmation, activeCase, client, locale]);
+
+  // Keep browser URL in sync with route so reload & caseId inspection work
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const langParam = params.get("lang");
+    const langSuffix = langParam ? `&lang=${encodeURIComponent(langParam)}` : "";
+    let targetPath: string | null = null;
+    if (route.name === "confirmation") {
+      targetPath = `/confirm/${encodeURIComponent(route.confirmationId)}${langParam ? `?lang=${encodeURIComponent(langParam)}` : ""}`;
+    } else if (route.name === "editor" || route.name === "correction" || route.name === "status") {
+      targetPath = `/f/${encodeURIComponent(slug)}?caseId=${encodeURIComponent(route.caseId)}${langSuffix}`;
+    } else if (route.name === "entry" && window.location.pathname.startsWith("/confirm/")) {
+      targetPath = `/f/${encodeURIComponent(slug)}${langParam ? `?lang=${encodeURIComponent(langParam)}` : ""}`;
+    }
+    if (targetPath && window.location.pathname + window.location.search !== targetPath) {
+      window.history.replaceState({}, "", targetPath);
+    }
+  }, [route, slug]);
 
   const refreshCases = useCallback(async () => {
     const list = await client.listMyCases(slug, locale);
@@ -179,17 +235,14 @@ function ApplicantAppInner({
     }
   };
 
-  const handleSaveFields = async (fields: FieldsMap) => {
-    if (!activeCase) return;
-    const updated = await client.patchCase(
-      activeCase.caseId,
-      activeCase.version,
-      { fields },
-      locale
-    );
-    setActiveCase(updated);
-    await refreshCases();
-  };
+  const handleSaveFields = (fields: FieldsMap) =>
+    enqueueMutation(async () => {
+      const cur = activeCaseRef.current;
+      if (!cur) return;
+      const updated = await client.patchCase(cur.caseId, cur.version, { fields }, locale);
+      setActiveCase(updated);
+      await refreshCases();
+    });
 
   const handleResolveConflict = async (serverCase: Case, mergedFields: FieldsMap) => {
     const updated = await client.patchCase(
@@ -202,20 +255,22 @@ function ApplicantAppInner({
     await refreshCases();
   };
 
-  const handleUploadAttachment = async (key: string, file: UploadFileInput) => {
-    if (!activeCase) return;
-    const updated = await client.uploadAttachment(
-      activeCase.caseId,
-      activeCase.version,
-      key,
-      file,
-      makeIdempotencyKey(`upload-${key}`),
-      locale
-    );
-    setActiveCase(updated);
-    setPrecheck(null);
-    await refreshCases();
-  };
+  const handleUploadAttachment = (key: string, file: UploadFileInput) =>
+    enqueueMutation(async () => {
+      const cur = activeCaseRef.current;
+      if (!cur) return;
+      const updated = await client.uploadAttachment(
+        cur.caseId,
+        cur.version,
+        key,
+        file,
+        makeIdempotencyKey(`upload-${key}`),
+        locale
+      );
+      setActiveCase(updated);
+      setPrecheck(null);
+      await refreshCases();
+    });
 
   const handleSetManualReview = async (reason: "alternativeUnavailable" | null) => {
     if (!activeCase) return;
@@ -229,28 +284,32 @@ function ApplicantAppInner({
     setPrecheck(null);
   };
 
-  const handleRunPrecheck = async (): Promise<Precheck> => {
-    if (!activeCase) throw new Error("No active case");
-    const result = await client.precheckCase(activeCase.caseId, locale);
-    setPrecheck(result);
-    return result;
-  };
+  const handleRunPrecheck = (): Promise<Precheck> =>
+    enqueueMutation(async () => {
+      const cur = activeCaseRef.current;
+      if (!cur) throw new Error("No active case");
+      const result = await client.precheckCase(cur.caseId, locale);
+      setPrecheck(result);
+      return result;
+    });
 
-  const handleRequestConfirmation = async (precheckId: string) => {
-    if (!activeCase) return;
-    const conf = await client.requestConfirmation(
-      activeCase.caseId,
-      activeCase.version,
-      precheckId,
-      makeIdempotencyKey("confirm"),
-      locale
-    );
-    const refreshed = await client.getConfirmation(conf.confirmationId, locale);
-    setActiveConfirmation(refreshed.confirmation);
-    setActiveCase(refreshed.caseData);
-    await refreshCases();
-    setRoute({ name: "confirmation", confirmationId: conf.confirmationId });
-  };
+  const handleRequestConfirmation = (precheckId: string) =>
+    enqueueMutation(async () => {
+      const cur = activeCaseRef.current;
+      if (!cur) return;
+      const conf = await client.requestConfirmation(
+        cur.caseId,
+        cur.version,
+        precheckId,
+        makeIdempotencyKey("confirm"),
+        locale
+      );
+      const refreshed = await client.getConfirmation(conf.confirmationId, locale);
+      setActiveConfirmation(refreshed.confirmation);
+      setActiveCase(refreshed.caseData);
+      await refreshCases();
+      setRoute({ name: "confirmation", confirmationId: conf.confirmationId });
+    });
 
   const handleApproveConfirmation = async () => {
     if (!activeConfirmation || !activeCase) return;

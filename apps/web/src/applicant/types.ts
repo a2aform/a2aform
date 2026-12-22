@@ -74,6 +74,7 @@ export interface Attachment {
   evidenceKind?: "signedPage" | "electronicCompletion" | "other";
   allPartiesSigned?: boolean;
   previewText?: string;
+  rawFile?: File | Blob;
 }
 
 export interface Receipt {
@@ -190,6 +191,7 @@ export interface UploadFileInput {
   detectedNumber?: string;
   evidenceKind?: "signedPage" | "electronicCompletion" | "other";
   allPartiesSigned?: boolean;
+  rawFile?: File | Blob;
 }
 
 export interface ApplicantClient {

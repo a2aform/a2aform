@@ -163,7 +163,7 @@ export function CorrectionView({
       <Card title={t("correction.title")}>
         {correction ? (
           <AlertBanner tone="attention" title={t("correction.reasonTitle")}>
-            <p>{correction.reason}</p>
+            <p data-testid="correction-reason">{correction.reason}</p>
             <p className="a2a-small">{t("correction.proof")}</p>
           </AlertBanner>
         ) : null}
@@ -179,6 +179,7 @@ export function CorrectionView({
             title={t("precheck.passed")}
             actions={
               <Button
+                data-testid="request-confirmation"
                 variant="primary"
                 loading={busy}
                 onClick={async () => {
@@ -254,7 +255,7 @@ export function CorrectionView({
                           : t("editor.replaceFile")}
                       </span>
                       <input
-                        type="file"
+                        type="file" data-testid={`upload-${field.key}`}
                         className="a2a-file-input"
                         accept={(field.acceptedMediaTypes ?? []).join(",")}
                         aria-label={`${field.label}: ${t("action.replaceProof")}`}
@@ -262,10 +263,11 @@ export function CorrectionView({
                           const f = e.target.files?.[0];
                           if (!f) return;
                           void handleUpload(field.key, {
-                            name: f.name,
-                            size: f.size,
-                            type: f.type || "application/pdf",
-                          });
+                          name: f.name,
+                          size: f.size,
+                          type: f.type || "application/pdf",
+                          rawFile: f,
+                        });
                           e.target.value = "";
                         }}
                       />
@@ -311,7 +313,7 @@ export function CorrectionView({
         </div>
 
         <div className="a2a-row">
-          <Button variant="primary" onClick={() => void handlePrecheck()} loading={busy}>
+          <Button variant="primary" data-testid="precheck" onClick={() => void handlePrecheck()} loading={busy}>
             {t("action.precheck")}
           </Button>
           {precheckCurrent && precheck ? (
