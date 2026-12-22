@@ -1,0 +1,57 @@
+case,priority,scenario,verificationLayer,plannedMode,plannedEvidenceKinds,ownerLanes,plannedTests,coverage,notes
+AF-001,P0,同一链接供人和助手发现表单,网页 / 发现,automated,local-worker,"G00,G04,G06",tests/e2e/specs/discovery.spec.ts;tests/contract/test_live_contract.py;scripts/smoke/smoke.py,chromium+webkit;四语,GET 前后 listMyCases 数量不变
+AF-002,P0,私有表不泄露结构,网页 / 权限,mixed,local-worker;manual,"G02,G05",tests/e2e/specs/pending-cases.spec.ts,Chromium 登录流+接口,需要私有表测试夹具与甲/乙账号
+AF-003,P0,外站 manifest 不接收资料,客户端 / 发现,mixed,client;manual,G06,tests/e2e/specs/pending-cases.spec.ts,真实助手客户端+外站请求日志,需要外站收集端与客户端请求清单
+AF-004,P0,四种语言使用同一套数据,国际化 / 接口,automated,local-worker,G04,tests/contract/test_live_contract.py;tests/e2e/specs/i18n.spec.ts,"zh-CN,en,ja,es,fr 回退",Content-Language 与数据不变
+AF-005,P0,四语错误提示与变量,国际化 / 网页,automated,local-worker,G04,tests/e2e/specs/i18n.spec.ts,"zh-CN,en,ja,es",按 fixtures/locales 校验 {actual}/{expected}
+AF-006,P0,关闭模型后仍可办结,网页 / 端到端,automated,local-worker,"G04,G07",tests/e2e/specs/web-only-flow.spec.ts,"Chromium,WebKit,移动;四语至少一次",关闭模型/提取/代理入口配置
+AF-007,P0,通用回填只生成可编辑草稿,通用回填 / 网页,automated,local-worker,G04,tests/e2e/specs/pending-cases.spec.ts,Chromium,回填入口
+AF-008,P0,回填错误不会覆盖有效内容,通用回填 / 校验,automated,local-worker,G04,tests/e2e/specs/pending-cases.spec.ts,Chromium,回填错误
+AF-009,P0,MCP 最小办理流程,MCP / 端到端,mixed,client;mock,G06,tests/e2e/specs/pending-cases.spec.ts,真实 MCP 客户端,模拟不计品牌兼容
+AF-010,P0,A2A 同一任务补充输入,A2A / 端到端,mixed,client;mock,G06,tests/e2e/specs/pending-cases.spec.ts,独立 A2A 客户端,TASK_STATE_INPUT_REQUIRED
+AF-011,P0,连接器只能访问获授权的表单,连接器 / 授权,automated,local-worker,"G02,G06",tests/e2e/specs/pending-cases.spec.ts,接口,需要测试 OAuth 令牌签发
+AF-012,P0,仅网页字段不能经助手读写,跨渠道 / 权限,automated,local-worker,"G02,G06",tests/e2e/specs/pending-cases.spec.ts,接口+网页,需要 webOnly 字段表单
+AF-013,P0,申请人与经办人可见范围,权限 / 数据隔离,automated,local-worker,"G02,G03,G05",tests/e2e/specs/pending-cases.spec.ts,接口+经办台,多身份
+AF-014,P0,新建、保存与并发编辑,接口 / 并发,automated,local-worker,"G01,G03",tests/e2e/specs/pending-cases.spec.ts,接口+双标签,409 VERSION_CONFLICT
+AF-015,P0,重复创建和幂等键冲突,接口 / 幂等,automated,local-worker,"G01,G03",tests/e2e/specs/pending-cases.spec.ts,接口,409 IDEMPOTENCY_CONFLICT
+AF-016,P0,附件上传失败可单独重试,附件 / 网页,automated,local-worker,"G04,G07",tests/e2e/specs/pending-cases.spec.ts,Chromium+接口,413 与限额边界文件
+AF-017,P0,缺少签字页时保留其余内容,规则 / 接口,automated,local-worker,"G01,G04",tests/e2e/specs/pending-cases.spec.ts,接口+网页,预检不改 version
+AF-018,P0,不同合同或未完成签署不可通过,规则 / 预检,automated,local-worker,"G01,G07",tests/e2e/specs/trace-api.spec.ts,接口;四语,ZL-1730 与未完成签署
+AF-019,P0,纸质与电子证明任选其一,规则 / 预检,automated,local-worker,"G01,G07",tests/e2e/specs/pending-cases.spec.ts,接口,纸质/电子二选一
+AF-020,P0,签署情况难判断时可转人工,网页 / 经办,mixed,local-worker;manual,"G01,G05,G07",tests/e2e/specs/pending-cases.spec.ts,网页+经办,REVIEW_REQUIRED
+AF-021,P0,发起确认与实际提交分离,确认 / 浏览器,automated,local-worker,"G03,G04",tests/e2e/specs/trace-api.spec.ts;tests/e2e/specs/correction-flow.spec.ts,Chromium,打开/刷新不提交
+AF-022,P0,仅本人网页登录可最终确认,确认 / 权限,automated,local-worker,"G02,G06",tests/e2e/specs/pending-cases.spec.ts,接口+浏览器,匿名/代理/乙
+AF-023,P0,过期确认不得提交,确认 / 时效,automated,local-worker,"G01,G03",tests/e2e/specs/pending-cases.spec.ts,接口,需要可控时钟或测试时钟接口
+AF-024,P0,助手中断后网页接续,跨渠道 / 恢复,automated,local-worker,"G02,G04,G06",tests/e2e/specs/pending-cases.spec.ts,双设备上下文,换设备续办
+AF-025,P0,确认只提交一次,确认 / 幂等,automated,local-worker,"G01,G03",tests/e2e/specs/pending-cases.spec.ts,接口,双击+响应丢失重放
+AF-026,P0,经办人仅要求补一项,经办 / 补件,automated,local-worker,"G01,G04,G05",tests/e2e/specs/correction-flow.spec.ts,Chromium+接口,仅 signedProof
+AF-027,P0,补件不能改动未指定字段,补件 / 接口,automated,local-worker,"G01,G03",tests/e2e/specs/pending-cases.spec.ts,接口,403 FIELD_NOT_ALLOWED
+AF-028,P0,补件再次由本人确认,补件 / 端到端,automated,local-worker,"G01,G03,G04",tests/e2e/specs/correction-flow.spec.ts,接口+网页,两份回执
+AF-029,P0,材料收齐与补贴批准分开,经办 / 国际化,automated,local-worker,"G01,G05",tests/e2e/specs/correction-flow.spec.ts,"zh-CN,en,ja,es",ACCEPTED 文案
+AF-030,P0,撤回后旧操作不生效,状态机 / 并发,automated,local-worker,"G01,G03",tests/e2e/specs/pending-cases.spec.ts,接口,撤回后旧操作
+AF-031,P0,邮件通知失败不回滚收件,邮件 / 异常,mixed,local-worker;staging,G07,tests/e2e/specs/pending-cases.spec.ts,邮件桩+测试邮箱,外发仅限批准收件人
+AF-032,P1,完全离线部署（后续发行）,私有化 / 部署,manual,manual,G00,tests/e2e/specs/pending-cases.spec.ts,内网部署,P1 后续发行
+AF-033,P0,旧单锁定规则版本,规则 / 版本,automated,local-worker,"G01,G05",tests/e2e/specs/pending-cases.spec.ts,接口,需要发布第 4 版
+AF-034,P0,开源版和 SaaS 同码同测,发布 / 回归,mixed,staging;manual,G00,tests/e2e/specs/pending-cases.spec.ts,自托管与 SaaS 同 SHA,私仓运营证据另存
+AF-035,P0,长文本与移动端辅助操作,可访问性 / 网页,mixed,local-worker;manual,G04,tests/e2e/specs/i18n.spec.ts,"移动 320/390;ja,es;键盘",屏幕阅读器人工核验
+AF-036,P0,人工复核纠正提取错误,提取 / 复核,mixed,local-worker;manual,G07,tests/e2e/specs/pending-cases.spec.ts,网页+经办,提取错误纠正
+AF-037,P0,受控 Zone 自定义域名验证后绑定机构,部署 / 域名,mixed,staging;manual,G02,tests/e2e/specs/pending-cases.spec.ts,隔离环境 DNS 模拟,不改生产 DNS
+AF-038,P0,待确认时修改内容使旧确认失效,确认 / 版本,automated,local-worker,"G01,G03",tests/e2e/specs/pending-cases.spec.ts,接口,409 CONFIRMATION_INVALIDATED
+AF-039,P0,A2A 已结束任务后的补件,A2A / 补件,mixed,client;mock,G06,tests/e2e/specs/pending-cases.spec.ts,独立 A2A 客户端,新 taskId 同 contextId
+AF-040,P0,无法取得证明的人工例外,网页 / 规则,automated,local-worker,"G01,G05",tests/e2e/specs/pending-cases.spec.ts,网页+经办,专员跟进
+AF-041,P0,发布前检查及关闭入口,发布 / 授权,automated,local-worker,G06,tests/e2e/specs/pending-cases.spec.ts;scripts/smoke/smoke.py,管理台+巡检,关闭开关
+AF-042,P0,低风险匿名会话隔离,网页 / 会话,automated,local-worker,G02,tests/e2e/specs/pending-cases.spec.ts,双浏览器上下文,匿名问卷
+AF-043,P0,客户自有 Cloudflare 账号独立交付,部署 / 独立性,manual,staging;manual,G00,tests/e2e/specs/pending-cases.spec.ts,客户自有账号,需要另一 Cloudflare 账号
+AF-044,P0,多租户共享存储隔离,D1 / R2 / 租户,automated,local-worker,G02,tests/e2e/specs/pending-cases.spec.ts,接口,两租户同 slug
+AF-045,P0,确认提交原子性,D1 / 一致性,automated,local-worker,G03,tests/e2e/specs/pending-cases.spec.ts,本地 D1,故障注入接口
+AF-046,P0,队列重复投递和死信,Queues / 通知,automated,local-worker,G07,tests/e2e/specs/pending-cases.spec.ts,本地 Queues,重复/DLQ/重放
+AF-047,P0,文件隔离和孤儿清理,R2 / 生命周期,automated,local-worker,G07,tests/e2e/specs/pending-cases.spec.ts,本地 R2,孤儿清理
+AF-048,P0,预发布与生产分离,发布 / 配置,manual,manual,G00,tests/e2e/specs/pending-cases.spec.ts,配置审查,私仓配置
+AF-049,P0,入口路由不被静态资源接管,Worker / 路由,automated,local-worker,G00,scripts/smoke/smoke.py;tests/e2e/specs/discovery.spec.ts,HTTP,未知 API 不返回 HTML
+AF-050,P0,回滚演练与单据恢复,发布 / 恢复,manual,staging;manual,G00,tests/e2e/specs/pending-cases.spec.ts,预发布回滚,恢复演练
+AF-051,P0,真实助手首次安装和续办,真实客户端 / 试点,mixed,client;manual,G06,tests/e2e/specs/pending-cases.spec.ts,真实助手首装与续办,按 clients.md 记录
+AF-052,P0,应用内权限与敏感日志,隐私 / 运维,mixed,local-worker;manual,G02,scripts/smoke/smoke.py;tests/e2e/specs/pending-cases.spec.ts,日志审查,敏感日志键
+AF-053,P1,客户外部域名自助接入,域名 / 客户托管,manual,staging;manual,G02,tests/e2e/specs/pending-cases.spec.ts,客户托管,P1
+AF-054,P0,表单发布预览与暂停,发布 / 表单,automated,local-worker,G05,tests/e2e/specs/pending-cases.spec.ts,管理台,发布预览暂停
+AF-055,P0,证据页和授权清单一致,授权 / 文件,mixed,local-worker;manual,"G04,G07",tests/e2e/specs/pending-cases.spec.ts,网页+代理回包,共享范围一致
+AF-056,P0,持续负载与提醒时延,性能 / 试点,automated,local-worker;staging,"G00,G03",tests/load/load.py,20 并发 15 分钟,查询 P95<500ms;保存与预检 P95<1s
