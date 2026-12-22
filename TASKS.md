@@ -72,3 +72,18 @@
 - NOT_RUN: AF-003 (assistant client cross-origin manifest behavior), AF-032 (P1 offline), AF-034 (OSS vs SaaS same SHA), AF-043 (customer Cloudflare account), AF-048 (staging/production separation), AF-050 (rollback drill), AF-051 (real assistant install/resume), AF-053 (P1 external domain).
 - 87 outbox events are DEAD in local D1 (86 historical `NO_RECIPIENT` plus one later dead event); decide whether to replay them.
 - Staging deployment and staging acceptance not started.
+
+## Round 5 Status (2026-12-23, `integration/round5`, tested `9d6a5f3`)
+| Item | Status |
+| --- | --- |
+| `pnpm verify` | PASS |
+| Full Playwright, 4 projects | 208 passed; 32 pending-placeholder failures; 0 real failures |
+| AF-003 | PASS with repository reference assistant discovery client; branded assistants not tested |
+| AF-048 | PASS for template configuration review and release guard; real resources unchecked |
+| AF-034 | NOT_RUN; local self-hosted vs SaaS-style comparison identical |
+| AF-050 | NOT_RUN; local rollback drill rehearsal passed |
+| Acceptance results | 50 PASS / 6 NOT_RUN / 0 FAIL / 0 BLOCKED (P0 50 PASS / 4 NOT_RUN) |
+
+### Still open
+- NOT_RUN: AF-032 (P1 offline), AF-034 (hosted SaaS tenant vs self-hosted on staging), AF-043 (customer Cloudflare account), AF-050 (staging rollback drill), AF-051 (real assistant install/resume), AF-053 (P1 external domain).
+- Staging deployment and staging acceptance are handled separately.

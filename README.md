@@ -43,7 +43,9 @@ python tools/dispatch.py brief G06
 | 怎样分离应用和部署 | [系统架构](docs/engineering/architecture.md) · [服务接口与集成](docs/engineering/integration.md) |
 | 怎样避免重复提交和数据串单 | [数据模型](docs/engineering/data-model.md) · [候选 SQL](design/d1/001-proposed.sql) |
 | 机器接口如何联调 | [OpenAPI 3.1](contracts/openapi.yaml) · [中文表单](fixtures/manifest.zh-CN.json) · [全流程夹具](fixtures/case-trace.json) |
-| 怎么在自己的账号部署 | [Cloudflare 自建手册](docs/delivery/cloudflare.md) · [配置模板](deploy/wrangler.example.jsonc) |
+| 怎么在自己的账号部署 | [Cloudflare 自建手册](docs/delivery/cloudflare.md) · [配置模板](deploy/wrangler.example.jsonc) · [自托管运维与回滚](docs/delivery/self-host-operations.md) · [SaaS 运维说明](docs/delivery/saas-operations.md) |
+| 接口与助手协议 | [API 文档](docs/delivery/api.md) · [MCP 与 A2A](docs/delivery/mcp-a2a.md) · [助手发现规则](integrations/discovery/README.md) |
+| 发布、恢复、费用与已知问题 | [预发布与生产分离](docs/delivery/environment-separation.md) · [回滚演练](docs/delivery/rollback-drill.md) · [费用估算](docs/delivery/cost-estimate.md) · [已知问题](docs/delivery/known-issues.md) |
 | 何时可发布，如何核验 | [里程碑](docs/delivery/plan.md) · [测试策略](docs/delivery/testing.md) · [验收矩阵](qa/acceptance.csv) |
 | 多个 Bot 怎么协作 | [执行指令](GROK.md) · [协作约束](AGENTS.md) · [任务清单](plan/lanes.json) |
 

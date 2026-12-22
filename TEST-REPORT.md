@@ -1,3 +1,18 @@
+# Test & Verification Report — `integration/round5` Round 5 (2026-12-23)
+
+## Summary
+- `pnpm verify`: PASS on `9d6a5f3` (`evidence/r5/verify-r5.log`).
+- Full Playwright, all four projects, local `wrangler dev` (127.0.0.1:8787), `A2AFORM_WORKER_LOG` set: **208 passed, 32 failed**. The 32 are the 8 pending placeholder tests (AF-032, AF-034, AF-043, AF-048, AF-050, AF-051, AF-053, AF-056) on each of the 4 projects. Real failures: 0. Each project: 52 passed. Log: `evidence/r5/playwright-r5.log`; report: `evidence/r5/af-report-r5-all-projects.json`.
+
+## Round 5 acceptance runs
+- AF-003 `evidence/r5/af003-cross-origin-discovery.json`: PASS. Reference assistant discovery client refused the cross-origin manifest (CROSS_ORIGIN_MANIFEST), the entry redirect to the other origin (ENTRY_REDIRECT_CROSS_ORIGIN) and the manifest redirect to the other origin (CROSS_ORIGIN_REDIRECT); control real form trusted; sends after refusal refused with NO_TRUSTED_ENTRY; other origin received 0 requests during client scenarios; browser returned to the original page. The browser itself followed the entry redirect as a plain navigation GET without cookies, credentials, fields or attachments.
+- AF-048 `evidence/r5/af048-environment-separation.json`: PASS. Template-based review with fictional ids; guard refusals recorded per case.
+- AF-034 `evidence/r5/af034-same-core-two-deployments.json`: local comparison PASS (9/9 scenarios identical), acceptance kept NOT_RUN (no hosted SaaS tenant).
+- AF-050 `evidence/r5/af050-rollback-drill-local.json`: local rehearsal PASS, worker rollback 2206 ms, isolated restore verified in 1831 ms, no data diff; acceptance kept NOT_RUN (staging drill pending).
+
+## Acceptance
+- 50 PASS / 0 FAIL / 0 BLOCKED / 6 NOT_RUN. P0: 50 PASS / 4 NOT_RUN. P1: 2 NOT_RUN. `mvpAccepted=false`.
+
 # Test & Verification Report — `integration/round4` Round 4 (2026-12-23)
 
 ## Summary

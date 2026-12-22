@@ -27,6 +27,12 @@
 - Full Playwright 4 projects: 204 passed, 0 real failures; AF-056 20 x 900 s PASS
 - Acceptance 48 PASS / 8 NOT_RUN; staging deployment not started
 
+## Round 5 — Client discovery, release guards and delivery docs (`integration/round5`)
+- AF-003 reference assistant discovery client and cross-origin acceptance run: PASS
+- AF-048 environment config rendering, separation review and release guard: PASS (templates, fictional resources)
+- AF-034 local same-core comparison and AF-050 local rollback rehearsal prepared; both remain NOT_RUN pending staging
+- Delivery docs added; acceptance 50 PASS / 6 NOT_RUN
+
 ## Phase 3 — Cloudflare Staging & Production Rollout
 - Provision isolated staging D1, R2, Queues + DLQ, Cron, OIDC, and Mail secrets via private `a2aform/saas`
 - Execute live `pnpm smoke`, full 56-case acceptance run (54 P0 + 2 P1), and AF-056 20-VU 15-minute load test

@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased] — `integration/round5` Round 5 (2026-12-23)
+### Added
+- Reference assistant discovery client (`integrations/discovery/assistant-client.ts`) implementing the documented same-origin manifest discovery rules, with AF-003 acceptance run (`scripts/acceptance/af003-cross-origin-discovery.mjs`) and Playwright spec `cross-origin-discovery.spec.ts`.
+- Release tooling: `scripts/release/render-config.mjs` renders staging/production configs from `deploy/wrangler.example.jsonc`; `scripts/release/check-release.mjs` refuses unpinned SHA, version mismatch, environment mismatch, production workers.dev and template placeholders (AF-048). `scripts/acceptance/af048-environment-separation.mjs` runs the configuration review.
+- `scripts/acceptance/af034-same-core-two-deployments.mjs` and `shared-p0-scenarios.mjs`: same build on self-hosted and SaaS-style local configs, shared P0 scenarios compared.
+- `scripts/acceptance/af050-rollback-drill-local.mjs`: local rollback drill rehearsal with restore point, upgrade, worker rollback and isolated restore.
+- Docs: `docs/delivery/api.md`, `mcp-a2a.md`, `self-host-operations.md`, `saas-operations.md`, `environment-separation.md`, `rollback-drill.md`, `cost-estimate.md`, `known-issues.md`, `integrations/discovery/README.md`.
+
+
 ## [Unreleased] — `integration/round4` Round 4 (2026-12-23)
 ### Added
 - Extraction review and human correction of extracted values for applicants (before submission) and assigned reviewers, with extracted vs corrected values and correction history (AF-036).
