@@ -333,7 +333,131 @@ export class D1StaffStore implements StaffStore {
         version: number;
         updated_at: number;
       }>();
-    return Promise.all((res.results ?? []).map((r) => this.hydrateCase(r)));
+    const rows = res.results ?? [];
+    if (!rows.length) return [];
+    // Batch-load related rows for the tenant (5 queries total) instead of 4 queries per case,
+    // which made every inbox page take seconds once a few hundred cases existed.
+    const [subAll, fileAll, assignAll, corrAll] = await Promise.all([
+      this.#db
+        .prepare(
+          "SELECT case_id, version, receipt_id, snapshot_json, submitted_at FROM submissions WHERE tenant_id = ?1 ORDER BY case_id ASC, version ASC",
+        )
+        .bind(tenantId)
+        .all<{ case_id: string; version: number; receipt_id: string; snapshot_json: string; submitted_at: number }>(),
+      this.#db
+        .prepare(
+          `SELECT sf.case_id, sf.version, sf.field_key, sf.attachment_id, u.filename, u.media_type, u.state
+           FROM submission_files sf
+           JOIN uploads u ON u.tenant_id = sf.tenant_id AND u.attachment_id = sf.attachment_id
+           WHERE sf.tenant_id = ?1`,
+        )
+        .bind(tenantId)
+        .all<{ case_id: string; version: number; field_key: string; attachment_id: string; filename: string; media_type: string; state: string }>(),
+      this.#db
+        .prepare("SELECT case_id, reviewer_id, assigned_at FROM case_assignments WHERE tenant_id = ?1")
+        .bind(tenantId)
+        .all<{ case_id: string; reviewer_id: string; assigned_at: number }>(),
+      this.#db
+        .prepare(
+          `SELECT case_id, correction_id, source_version, keys_json, reason, reviewer_id, state, specialist_id, created_at
+           FROM corrections WHERE tenant_id = ?1 ORDER BY case_id ASC, created_at ASC`,
+        )
+        .bind(tenantId)
+        .all<{
+          case_id: string;
+          correction_id: string;
+          source_version: number;
+          keys_json: string;
+          reason: string;
+          reviewer_id: string;
+          state: "OPEN" | "CLOSED" | "ESCALATED";
+          specialist_id: string | null;
+          created_at: number;
+        }>(),
+    ]);
+    const group = <T extends { case_id: string }>(items: T[] | undefined) => {
+      const m = new Map<string, T[]>();
+      for (const it of items ?? []) {
+        const list = m.get(it.case_id) ?? [];
+        list.push(it);
+        m.set(it.case_id, list);
+      }
+      return m;
+    };
+    const subsBy = group(subAll.results);
+    const filesBy = group(fileAll.results);
+    const corrBy = group(corrAll.results);
+    const assignBy = new Map((assignAll.results ?? []).map((a) => [a.case_id, a]));
+    return rows.map((row) => {
+      const filesByVer = new Map<number, SnapshotAttachment[]>();
+      for (const f of filesBy.get(row.case_id) ?? []) {
+        const list = filesByVer.get(f.version) ?? [];
+        list.push({
+          key: f.field_key,
+          attachmentId: f.attachment_id,
+          fileName: f.filename,
+          mediaType: f.media_type,
+          scanStatus: f.state === "READY" ? "READY" : "QUARANTINED",
+        });
+        filesByVer.set(f.version, list);
+      }
+      const submissions: SubmissionSnapshot[] = (subsBy.get(row.case_id) ?? []).map((s) => {
+        const snap = JSON.parse(s.snapshot_json || "{}") as {
+          fields?: Record<string, string | number | boolean>;
+          findings?: Array<{ key: string; code: string; severity: string }>;
+          manualReviewReason?: "alternativeUnavailable" | null;
+        };
+        return {
+          receiptId: s.receipt_id,
+          version: s.version,
+          submittedAt: new Date(s.submitted_at * 1000).toISOString(),
+          formVersion: row.form_version,
+          fields: snap.fields ?? {},
+          attachments: filesByVer.get(s.version) ?? [],
+          findings: Array.isArray(snap.findings)
+            ? snap.findings.map((f) => ({
+                key: f.key,
+                code: f.code,
+                severity: (String(f.severity || "").toLowerCase() === "warning" ? "warning" : "blocking") as "blocking" | "warning",
+              }))
+            : [],
+          manualReviewReason: snap.manualReviewReason ?? undefined,
+        };
+      });
+      const corrections: CorrectionRecord[] = (corrBy.get(row.case_id) ?? []).map((c, idx) => ({
+        correctionId: c.correction_id,
+        sourceVersion: c.source_version,
+        keys: JSON.parse(c.keys_json) as string[],
+        reason: c.reason,
+        reviewerId: c.reviewer_id,
+        state: c.state,
+        specialistId: c.specialist_id ?? undefined,
+        createdAt: new Date(c.created_at * 1000).toISOString(),
+        round: idx + 1,
+      }));
+      const assignRow = assignBy.get(row.case_id);
+      return {
+        tenantId: row.tenant_id,
+        caseId: row.case_id,
+        formId: row.form_id,
+        slug: row.slug,
+        applicantId: row.applicant_id,
+        formVersion: row.form_version,
+        status: row.status,
+        version: row.version,
+        updatedAt: new Date(row.updated_at * 1000).toISOString(),
+        submissions,
+        assignment: assignRow
+          ? {
+              reviewerId: assignRow.reviewer_id,
+              assignedAt: new Date(assignRow.assigned_at * 1000).toISOString(),
+              assignedVersion: row.version,
+            }
+          : undefined,
+        corrections,
+        history: [],
+      };
+    });
   }
 
   async getCase(tenantId: string, caseId: string): Promise<StaffCaseRecord | null> {

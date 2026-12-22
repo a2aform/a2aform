@@ -105,7 +105,8 @@ export function StaffConsoleApp({
 
   const loadQueue = useCallback(async () => {
     setError(null);
-    // Follow nextCursor so every assigned case stays reachable once the queue exceeds one page.
+    // Render the newest page first, then keep following nextCursor so every assigned
+    // case stays reachable once the queue exceeds one page (no silent truncation).
     const all: StaffCaseSummary[] = [];
     let cursor: string | null = null;
     for (let guard = 0; guard < 1000; guard++) {
@@ -119,10 +120,10 @@ export function StaffConsoleApp({
       }
       const data = (await res.json()) as { items?: StaffCaseSummary[]; cases?: StaffCaseSummary[]; nextCursor?: string | null };
       all.push(...(data.items ?? data.cases ?? []));
+      setCases([...all]);
       cursor = data.nextCursor ?? null;
       if (!cursor) break;
     }
-    setCases(all);
   }, []);
 
   const loadCaseDetail = useCallback(async (id: string) => {
