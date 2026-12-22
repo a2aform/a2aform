@@ -1,0 +1,923 @@
+import React, { useMemo, useRef, useState } from "react";
+import { useI18n } from "../../i18n";
+import {
+  AlertBanner,
+  AttachmentPreviewModal,
+  Button,
+  Card,
+  DiffTable,
+  IssueSummary,
+  Modal,
+  StatusBadge,
+  type UiAttachmentPreview,
+  type UiIssue,
+} from "../../ui";
+import {
+  buildPasteRequestTemplate,
+  extractSelectedFields,
+  parsePastePayload,
+  type PasteParseResult,
+} from "../paste";
+import {
+  ApplicantApiError,
+  type AgentGrant,
+  type Attachment,
+  type Case,
+  type Field,
+  type FieldsMap,
+  type Manifest,
+  type Precheck,
+  type UploadFileInput,
+} from "../types";
+
+export interface CaseEditorViewProps {
+  manifest: Manifest;
+  caseData: Case;
+  precheck: Precheck | null;
+  grants: AgentGrant[];
+  modelEnabled: boolean;
+  initialOpenPaste?: boolean;
+  onSaveFields: (fields: FieldsMap) => Promise<void>;
+  onUploadAttachment: (key: string, file: UploadFileInput) => Promise<void>;
+  onSetManualReview: (reason: "alternativeUnavailable" | null) => Promise<void>;
+  onRunPrecheck: () => Promise<Precheck>;
+  onRequestConfirmation: (precheckId: string) => Promise<void>;
+  onResolveConflict: (serverCase: Case, mergedFields: FieldsMap) => Promise<void>;
+  onBack: () => void;
+  onAnnounce: (msg: string) => void;
+}
+
+function isFieldVisible(field: Field, values: FieldsMap): boolean {
+  if (!field.visibleWhen) return true;
+  return values[field.visibleWhen.key] === field.visibleWhen.equals;
+}
+
+export function CaseEditorView({
+  manifest,
+  caseData,
+  precheck,
+  grants,
+  modelEnabled,
+  initialOpenPaste = false,
+  onSaveFields,
+  onUploadAttachment,
+  onSetManualReview,
+  onRunPrecheck,
+  onRequestConfirmation,
+  onResolveConflict,
+  onBack,
+  onAnnounce,
+}: CaseEditorViewProps): React.ReactElement {
+  const { t, formatDateTime, formatBytes } = useI18n();
+
+  const [draftValues, setDraftValues] = useState<FieldsMap>(() => ({ ...caseData.fields }));
+  const [saveState, setSaveState] = useState<"saved" | "unsynced" | "saving">("saved");
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [conflictServerCase, setConflictServerCase] = useState<Case | null>(null);
+
+  // Attachment upload states per field key
+  const [uploadStatus, setUploadStatus] = useState<Record<string, "idle" | "uploading" | "checking">>({});
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
+  const [lastFailedFiles, setLastFailedFiles] = useState<Record<string, UploadFileInput>>({});
+
+  // Modals & focus management
+  const [previewAtt, setPreviewAtt] = useState<UiAttachmentPreview | null>(null);
+  const [previewReturnEl, setPreviewReturnEl] = useState<HTMLElement | null>(null);
+  const [pasteOpen, setPasteOpen] = useState<boolean>(initialOpenPaste && modelEnabled);
+  const [pasteText, setPasteText] = useState<string>("");
+  const [pasteResult, setPasteResult] = useState<PasteParseResult | null>(null);
+  const [copiedPrompt, setCopiedPrompt] = useState<boolean>(false);
+  const [grantModalOpen, setGrantModalOpen] = useState<boolean>(false);
+  const [busyAction, setBusyAction] = useState<boolean>(false);
+
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  // Sync draftValues if caseData changes externally (e.g., after paste apply or conflict resolve)
+  const lastVersionRef = useRef<number>(caseData.version);
+  if (lastVersionRef.current !== caseData.version) {
+    lastVersionRef.current = caseData.version;
+    setDraftValues({ ...caseData.fields });
+    setSaveState("saved");
+  }
+
+  const fieldLabelMap = useMemo(
+    () => new Map(manifest.fields.map((f) => [f.key, f.label])),
+    [manifest.fields]
+  );
+
+  const nonAttachmentFields = useMemo(
+    () => manifest.fields.filter((f) => f.type !== "attachment" && isFieldVisible(f, draftValues)),
+    [manifest.fields, draftValues]
+  );
+  const attachmentFields = useMemo(
+    () => manifest.fields.filter((f) => f.type === "attachment"),
+    [manifest.fields]
+  );
+
+  const attByKey = useMemo(
+    () => new Map<string, Attachment>(caseData.attachments.map((a) => [a.key, a])),
+    [caseData.attachments]
+  );
+
+  const uiIssues: UiIssue[] = useMemo(() => {
+    if (!precheck) return [];
+    return precheck.issues.map((iss) => ({
+      ...iss,
+      fieldLabel: iss.key ? fieldLabelMap.get(iss.key) ?? iss.key : undefined,
+    }));
+  }, [precheck, fieldLabelMap]);
+
+  const issuesByField = useMemo(() => {
+    const map = new Map<string, UiIssue[]>();
+    for (const iss of uiIssues) {
+      if (!iss.key) continue;
+      const list = map.get(iss.key) ?? [];
+      list.push(iss);
+      map.set(iss.key, list);
+    }
+    return map;
+  }, [uiIssues]);
+
+  const precheckIsCurrent = Boolean(precheck && precheck.version === caseData.version && precheck.passed);
+
+  const handleFieldChange = (key: string, value: string | boolean) => {
+    setDraftValues((prev) => ({ ...prev, [key]: value }));
+    setSaveState("unsynced");
+    setErrorBanner(null);
+  };
+
+  const handleSave = async (): Promise<boolean> => {
+    setSaveState("saving");
+    setErrorBanner(null);
+    try {
+      await onSaveFields(draftValues);
+      setSaveState("saved");
+      onAnnounce(t("draft.saved", { time: formatDateTime(new Date().toISOString()) }));
+      return true;
+    } catch (err) {
+      setSaveState("unsynced");
+      if (err instanceof ApplicantApiError && err.code === "VERSION_CONFLICT" && err.serverCase) {
+        setConflictServerCase(err.serverCase);
+      }
+      setErrorBanner(err instanceof Error ? err.message : t("error.unknownResult"));
+      return false;
+    }
+  };
+
+  const handleFileUpload = async (key: string, input: UploadFileInput) => {
+    setUploadErrors((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setUploadStatus((prev) => ({ ...prev, [key]: "uploading" }));
+    onAnnounce(t("file.uploading", { name: input.name }));
+
+    try {
+      // Save unsynced text fields first so version stays aligned
+      if (saveState === "unsynced") {
+        const ok = await handleSave();
+        if (!ok) {
+          setUploadStatus((prev) => ({ ...prev, [key]: "idle" }));
+          return;
+        }
+      }
+      setUploadStatus((prev) => ({ ...prev, [key]: "checking" }));
+      await onUploadAttachment(key, input);
+      setLastFailedFiles((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      onAnnounce(t("a11y.uploaded", { name: input.name }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t("error.unknownResult");
+      setUploadErrors((prev) => ({ ...prev, [key]: msg }));
+      setLastFailedFiles((prev) => ({ ...prev, [key]: input }));
+    } finally {
+      setUploadStatus((prev) => ({ ...prev, [key]: "idle" }));
+    }
+  };
+
+  const handlePrecheck = async () => {
+    setBusyAction(true);
+    setErrorBanner(null);
+    try {
+      if (saveState === "unsynced") {
+        const ok = await handleSave();
+        if (!ok) return;
+      }
+      const result = await onRunPrecheck();
+      if (!result.passed) {
+        setTimeout(() => summaryRef.current?.focus(), 0);
+      } else {
+        onAnnounce(t("precheck.passed"));
+      }
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : t("error.unknownResult"));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleJumpToField = (key: string) => {
+    const el = document.getElementById(`field-${key}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.focus();
+    }
+  };
+
+  const handleQuickAction = (issue: UiIssue) => {
+    if (issue.key === "signedProof") {
+      fileInputRefs.current["signedProof"]?.click();
+    } else if (issue.key) {
+      handleJumpToField(issue.key);
+    }
+  };
+
+  const handleParsePaste = () => {
+    const res = parsePastePayload(pasteText, manifest, {
+      ...caseData,
+      fields: draftValues,
+    });
+    setPasteResult(res);
+  };
+
+  const handleApplyPaste = async () => {
+    if (!pasteResult) return;
+    const selected = extractSelectedFields(pasteResult.candidates);
+    if (Object.keys(selected).length === 0) {
+      setPasteOpen(false);
+      return;
+    }
+    const merged: FieldsMap = { ...draftValues, ...selected };
+    setDraftValues(merged);
+    setBusyAction(true);
+    try {
+      await onSaveFields(merged);
+      setSaveState("saved");
+      setPasteOpen(false);
+      setPasteResult(null);
+      setPasteText("");
+      onAnnounce(t("draft.saved", { time: formatDateTime(new Date().toISOString()) }));
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : t("error.unknownResult"));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const pastePromptTemplate = useMemo(
+    () => buildPasteRequestTemplate(manifest),
+    [manifest]
+  );
+
+  const missingProof = !attByKey.get("signedProof");
+
+  return (
+    <div className="a2a-stack-lg">
+      {/* Top header & save status */}
+      <div className="a2a-row-between">
+        <div className="a2a-stack" style={{ gap: "4px" }}>
+          <div className="a2a-row">
+            <StatusBadge status={caseData.status} />
+            <span className="a2a-mono" style={{ fontWeight: 600 }}>
+              {t("case.identifier", { caseId: caseData.caseId })}
+            </span>
+            <span className="a2a-small">
+              {t("common.formVersion", { formVersion: caseData.formVersion })}
+            </span>
+          </div>
+          <p className="a2a-small a2a-tabular" role="status">
+            {saveState === "saving"
+              ? t("draft.saving")
+              : saveState === "unsynced"
+                ? t("draft.unsynced")
+                : t("draft.saved", { time: formatDateTime(caseData.updatedAt) })}
+          </p>
+        </div>
+
+        <div className="a2a-row">
+          {modelEnabled ? (
+            <>
+              <Button variant="secondary" size="sm" onClick={() => setPasteOpen(true)}>
+                {t("action.paste")}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setGrantModalOpen(true)}>
+                {t("nav.grants")}
+              </Button>
+            </>
+          ) : null}
+          <Button variant="ghost" size="sm" onClick={onBack}>
+            {t("common.back")}
+          </Button>
+        </div>
+      </div>
+
+      {errorBanner ? (
+        <AlertBanner tone="danger" role="alert" title={errorBanner} />
+      ) : null}
+
+      {/* Version conflict side-by-side merge */}
+      {conflictServerCase ? (
+        <AlertBanner tone="attention" role="alert" title={t("editor.conflictTitle")}>
+          <p>{t("error.VERSION_CONFLICT")}</p>
+          <DiffTable
+            fieldHeader={t("paste.colField")}
+            currentHeader={t("editor.conflictLocal")}
+            incomingHeader={t("editor.conflictServer")}
+            rows={nonAttachmentFields
+              .filter(
+                (f) =>
+                  String(draftValues[f.key] ?? "") !==
+                  String(conflictServerCase.fields[f.key] ?? "")
+              )
+              .map((f) => ({
+                key: f.key,
+                label: f.label,
+                currentValue: String(draftValues[f.key] ?? ""),
+                incomingValue: String(conflictServerCase.fields[f.key] ?? ""),
+                selected: false,
+                isOverwrite: true,
+              }))}
+          />
+          <div className="a2a-row">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={async () => {
+                await onResolveConflict(conflictServerCase, draftValues);
+                setConflictServerCase(null);
+              }}
+            >
+              {t("editor.conflictKeepMine")}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={async () => {
+                setDraftValues({ ...conflictServerCase.fields });
+                await onResolveConflict(conflictServerCase, conflictServerCase.fields);
+                setConflictServerCase(null);
+              }}
+            >
+              {t("editor.conflictUseServer")}
+            </Button>
+          </div>
+        </AlertBanner>
+      ) : null}
+
+      {/* Precheck feedback */}
+      <IssueSummary
+        issues={uiIssues}
+        summaryRef={summaryRef}
+        onJumpToField={handleJumpToField}
+        onQuickAction={handleQuickAction}
+        quickActionLabel={(iss) =>
+          iss.key === "signedProof" ? t("action.replaceProof") : null
+        }
+      />
+
+      {precheckIsCurrent ? (
+        <AlertBanner
+          tone="success"
+          role="status"
+          title={t("precheck.passed")}
+          actions={
+            <Button
+              variant="primary"
+              loading={busyAction}
+              onClick={async () => {
+                if (!precheck) return;
+                setBusyAction(true);
+                try {
+                  await onRequestConfirmation(precheck.precheckId);
+                } catch (err) {
+                  setErrorBanner(err instanceof Error ? err.message : t("error.unknownResult"));
+                } finally {
+                  setBusyAction(false);
+                }
+              }}
+            >
+              {t("action.requestConfirmation")}
+            </Button>
+          }
+        />
+      ) : null}
+
+      <div className="a2a-workspace-grid">
+        {/* Main form column */}
+        <div className="a2a-stack-lg">
+          <Card title={t("editor.fieldsTitle")}>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSave();
+              }}
+              noValidate
+            >
+              {nonAttachmentFields.map((field) => {
+                const val = draftValues[field.key];
+                const fieldIssues = issuesByField.get(field.key) ?? [];
+                const hasBlocking = fieldIssues.some((i) => i.severity === "BLOCKING");
+                const helpId = `help-${field.key}`;
+                const errId = `err-${field.key}`;
+                const describedBy = [
+                  field.help ? helpId : null,
+                  fieldIssues.length > 0 ? errId : null,
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+
+                return (
+                  <div key={field.key} className="a2a-field">
+                    <label className="a2a-label" htmlFor={`field-${field.key}`}>
+                      <span>{field.label}</span>
+                      <span className="a2a-small">
+                        ({field.required ? t("common.required") : t("common.optional")})
+                      </span>
+                      {field.webOnly ? (
+                        <span className="a2a-badge a2a-badge-info">{t("field.webOnly")}</span>
+                      ) : null}
+                    </label>
+
+                    {field.help ? (
+                      <p id={helpId} className="a2a-help">
+                        {field.help}
+                      </p>
+                    ) : null}
+
+                    {field.type === "select" && field.options ? (
+                      <select
+                        id={`field-${field.key}`}
+                        className="a2a-select"
+                        value={val === null || val === undefined ? "" : String(val)}
+                        aria-invalid={hasBlocking || undefined}
+                        aria-describedby={describedBy || undefined}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") e.preventDefault();
+                        }}
+                        onChange={(e) => handleFieldChange(field.key, e.target.value)}
+                      >
+                        <option value="">{t("common.none")}</option>
+                        {field.options.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : field.type === "boolean" ? (
+                      <input
+                        id={`field-${field.key}`}
+                        type="checkbox"
+                        checked={Boolean(val)}
+                        aria-invalid={hasBlocking || undefined}
+                        aria-describedby={describedBy || undefined}
+                        onChange={(e) => handleFieldChange(field.key, e.target.checked)}
+                        style={{ width: "22px", height: "22px" }}
+                      />
+                    ) : (
+                      <input
+                        id={`field-${field.key}`}
+                        type={field.type === "date" ? "date" : field.type === "number" ? "number" : "text"}
+                        className={
+                          field.key === "leaseNo" || field.type === "date"
+                            ? "a2a-input a2a-mono"
+                            : "a2a-input"
+                        }
+                        value={val === null || val === undefined ? "" : String(val)}
+                        aria-invalid={hasBlocking || undefined}
+                        aria-describedby={describedBy || undefined}
+                        onChange={(e) => handleFieldChange(field.key, e.target.value)}
+                      />
+                    )}
+
+                    {fieldIssues.length > 0 ? (
+                      <div
+                        id={errId}
+                        className={hasBlocking ? "a2a-field-error" : "a2a-field-warning"}
+                      >
+                        {fieldIssues.map((iss, idx) => (
+                          <span key={idx}>{iss.message}</span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </form>
+          </Card>
+
+          <Card title={t("editor.attachmentsTitle")}>
+            <div className="a2a-stack">
+              {attachmentFields.map((field) => {
+                const current = attByKey.get(field.key);
+                const state = uploadStatus[field.key] ?? "idle";
+                const errMsg = uploadErrors[field.key];
+                const failedFile = lastFailedFiles[field.key];
+                const fieldIssues = issuesByField.get(field.key) ?? [];
+                const hasBlocking = fieldIssues.some((i) => i.severity === "BLOCKING");
+                const formats = (field.acceptedMediaTypes ?? [])
+                  .map((m) => m.split("/")[1]?.toUpperCase() ?? m)
+                  .join(" / ");
+                const acceptAttr = (field.acceptedMediaTypes ?? []).join(",");
+
+                return (
+                  <div
+                    key={field.key}
+                    id={`field-${field.key}`}
+                    tabIndex={-1}
+                    className="a2a-attachment-box"
+                    data-invalid={hasBlocking || Boolean(errMsg) || undefined}
+                  >
+                    <div className="a2a-row-between">
+                      <div className="a2a-stack" style={{ gap: "4px" }}>
+                        <div className="a2a-row">
+                          <strong>{field.label}</strong>
+                          <span className="a2a-small">
+                            ({field.required ? t("common.required") : t("common.optional")})
+                          </span>
+                          {field.webOnly ? (
+                            <span className="a2a-badge a2a-badge-info">{t("field.webOnly")}</span>
+                          ) : null}
+                        </div>
+                        {field.help ? <p className="a2a-help">{field.help}</p> : null}
+                        {field.maxBytes ? (
+                          <p className="a2a-small">
+                            {t("editor.acceptedFormats", {
+                              formats,
+                              limit: formatBytes(field.maxBytes),
+                            })}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {current ? (
+                      <div className="a2a-row-between">
+                        <div className="a2a-stack" style={{ gap: "2px" }}>
+                          <span className="a2a-mono" style={{ fontWeight: 600 }}>
+                            {t("editor.currentFile", { name: current.fileName })}
+                          </span>
+                          {current.detectedNumber ? (
+                            <span className="a2a-small a2a-mono">
+                              {t("editor.detectedNumber", { number: current.detectedNumber })}
+                            </span>
+                          ) : null}
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            setPreviewReturnEl(e.currentTarget);
+                            setPreviewAtt(current);
+                          }}
+                        >
+                          {t("action.openFile")}
+                        </Button>
+                      </div>
+                    ) : (
+                      <p className="a2a-small">{t("editor.noAttachment")}</p>
+                    )}
+
+                    {state === "uploading" ? (
+                      <p className="a2a-small" role="status">
+                        {t("file.uploading", { name: field.label })}
+                      </p>
+                    ) : state === "checking" ? (
+                      <p className="a2a-small" role="status">
+                        {t("file.checking")}
+                      </p>
+                    ) : null}
+
+                    {errMsg ? (
+                      <div className="a2a-field-error" role="alert">
+                        <span>{errMsg}</span>
+                        {current ? (
+                          <span className="a2a-small">
+                            {t("editor.previousKept", { name: current.fileName })}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    {fieldIssues.length > 0 ? (
+                      <div className={hasBlocking ? "a2a-field-error" : "a2a-field-warning"}>
+                        {fieldIssues.map((iss, idx) => (
+                          <span key={idx}>{iss.message}</span>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    <div className="a2a-row">
+                      <label className="a2a-btn a2a-btn-secondary a2a-btn-sm a2a-file-input-wrap">
+                        <span>
+                          {current
+                            ? field.key === "signedProof"
+                              ? t("action.replaceProof")
+                              : t("editor.replaceFile")
+                            : t("action.chooseFile")}
+                        </span>
+                        <input
+                          ref={(el) => {
+                            fileInputRefs.current[field.key] = el;
+                          }}
+                          type="file"
+                          className="a2a-file-input"
+                          accept={acceptAttr}
+                          aria-label={`${field.label}: ${t("action.chooseFile")}`}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            void handleFileUpload(field.key, {
+                              name: f.name,
+                              size: f.size,
+                              type: f.type || "application/pdf",
+                            });
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+
+                      {errMsg && failedFile ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void handleFileUpload(field.key, failedFile)}
+                        >
+                          {t("action.retry")}
+                        </Button>
+                      ) : null}
+
+                      {field.key === "signedProof" && missingProof && manifest.allowManualReview ? (
+                        caseData.manualReviewReason === "alternativeUnavailable" ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void onSetManualReview(null)}
+                          >
+                            {t("editor.cancelManualReview")}
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void onSetManualReview("alternativeUnavailable")}
+                          >
+                            {t("action.manualReview")}
+                          </Button>
+                        )
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+
+          <div className="a2a-row">
+            <Button
+              variant="secondary"
+              onClick={() => void handleSave()}
+              loading={saveState === "saving"}
+            >
+              {t("action.save")}
+            </Button>
+            <Button
+              variant={precheckIsCurrent ? "secondary" : "primary"}
+              onClick={() => void handlePrecheck()}
+              loading={busyAction}
+            >
+              {t("action.precheck")}
+            </Button>
+            {precheckIsCurrent && precheck ? (
+              <Button
+                variant="primary"
+                loading={busyAction}
+                onClick={async () => {
+                  setBusyAction(true);
+                  try {
+                    await onRequestConfirmation(precheck.precheckId);
+                  } catch (err) {
+                    setErrorBanner(err instanceof Error ? err.message : t("error.unknownResult"));
+                  } finally {
+                    setBusyAction(false);
+                  }
+                }}
+              >
+                {t("action.requestConfirmation")}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Right evidence & verification sidebar (>=320px on desktop, below form on mobile) */}
+        <aside className="a2a-stack" aria-label={t("editor.evidenceTitle")}>
+          <Card title={t("editor.evidenceTitle")} muted>
+            <p className="a2a-small">
+              {t("entry.recipient", { name: manifest.recipient })}
+            </p>
+            <p className="a2a-small">{t("entry.storage")}</p>
+            <hr className="a2a-divider" />
+            {caseData.attachments.length === 0 ? (
+              <p className="a2a-small">{t("editor.noAttachment")}</p>
+            ) : (
+              <div className="a2a-stack">
+                {caseData.attachments.map((att) => (
+                  <div key={att.attachmentId} className="a2a-stack" style={{ gap: "4px" }}>
+                    <strong>{fieldLabelMap.get(att.key) ?? att.key}</strong>
+                    <span className="a2a-mono a2a-small">{att.fileName}</span>
+                    {att.detectedNumber ? (
+                      <span className="a2a-small a2a-mono">
+                        {t("editor.detectedNumber", { number: att.detectedNumber })}
+                      </span>
+                    ) : null}
+                    <div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                          setPreviewReturnEl(e.currentTarget);
+                          setPreviewAtt(att);
+                        }}
+                      >
+                        {t("action.openFile")}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </aside>
+      </div>
+
+      {/* Attachment full preview modal */}
+      <AttachmentPreviewModal
+        attachment={previewAtt}
+        onClose={() => setPreviewAtt(null)}
+        returnFocusTo={previewReturnEl}
+      />
+
+      {/* Universal AI Paste Import Modal (AF-007 & AF-008) */}
+      <Modal
+        open={pasteOpen}
+        title={t("paste.title")}
+        onClose={() => setPasteOpen(false)}
+        footer={
+          <>
+            {pasteResult && pasteResult.valid && pasteResult.candidates.length > 0 ? (
+              <Button variant="primary" onClick={() => void handleApplyPaste()} loading={busyAction}>
+                {t("action.apply")}
+              </Button>
+            ) : null}
+            <Button variant="secondary" onClick={() => setPasteOpen(false)}>
+              {t("action.cancel")}
+            </Button>
+          </>
+        }
+      >
+        <p className="a2a-small">{t("paste.copyHint")}</p>
+        <div className="a2a-row-between">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              if (typeof navigator !== "undefined" && navigator.clipboard) {
+                void navigator.clipboard.writeText(pastePromptTemplate).catch(() => {});
+              }
+              setCopiedPrompt(true);
+              setTimeout(() => setCopiedPrompt(false), 1800);
+            }}
+          >
+            {copiedPrompt ? t("common.copied") : t("action.copyRequest")}
+          </Button>
+        </div>
+        <pre
+          className="a2a-mono a2a-small"
+          style={{
+            background: "var(--canvas)",
+            padding: "12px",
+            borderRadius: "var(--radius)",
+            margin: 0,
+            overflowX: "auto",
+          }}
+        >
+          {pastePromptTemplate}
+        </pre>
+
+        <div className="a2a-field">
+          <label className="a2a-label" htmlFor="paste-json-input">
+            {t("paste.inputLabel")}
+          </label>
+          <textarea
+            id="paste-json-input"
+            className="a2a-textarea a2a-mono"
+            rows={5}
+            value={pasteText}
+            onChange={(e) => setPasteText(e.target.value)}
+          />
+        </div>
+
+        <div>
+          <Button variant="secondary" size="sm" onClick={handleParsePaste}>
+            {t("paste.parseAction")}
+          </Button>
+        </div>
+
+        {pasteResult ? (
+          !pasteResult.valid ? (
+            <AlertBanner
+              tone="danger"
+              role="alert"
+              title={t(pasteResult.errorKey ?? "paste.invalid")}
+            />
+          ) : (
+            <div className="a2a-stack">
+              {pasteResult.candidates.length > 0 ? (
+                <>
+                  <p className="a2a-small">{t("paste.preview")}</p>
+                  <DiffTable
+                    selectable
+                    fieldHeader={t("paste.colField")}
+                    currentHeader={t("paste.colCurrent")}
+                    incomingHeader={t("paste.colIncoming")}
+                    selectHeader={t("paste.colSelect")}
+                    rows={pasteResult.candidates}
+                    onToggleRow={(key, selected) => {
+                      setPasteResult((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              candidates: prev.candidates.map((c) =>
+                                c.key === key ? { ...c, selected } : c
+                              ),
+                            }
+                          : prev
+                      );
+                    }}
+                  />
+                </>
+              ) : (
+                <p className="a2a-small">{t("paste.noChanges")}</p>
+              )}
+
+              {pasteResult.rejected.length > 0 ? (
+                <AlertBanner tone="attention" title={t("paste.rejectedTitle")}>
+                  <ul className="a2a-issue-list">
+                    {pasteResult.rejected.map((rej, idx) => (
+                      <li key={`${rej.key}-${idx}`} className="a2a-small">
+                        <strong className="a2a-mono">{rej.key}</strong>:{" "}
+                        <span className="a2a-mono">{rej.rawValue}</span> — {t(rej.reasonKey)}
+                      </li>
+                    ))}
+                  </ul>
+                </AlertBanner>
+              ) : null}
+            </div>
+          )
+        ) : null}
+      </Modal>
+
+      {/* AI Assistant Authorization Scope Modal (AF-055) */}
+      <Modal
+        open={grantModalOpen}
+        title={t("grant.title")}
+        onClose={() => setGrantModalOpen(false)}
+        footer={
+          <Button variant="primary" onClick={() => setGrantModalOpen(false)}>
+            {t("common.close")}
+          </Button>
+        }
+      >
+        <p className="a2a-small">{t("grant.webOnlyExcluded")}</p>
+        {grants.filter((g) => !g.revoked).length === 0 ? (
+          <p className="a2a-small">{t("grant.empty")}</p>
+        ) : (
+          grants
+            .filter((g) => !g.revoked)
+            .map((g) => (
+              <Card key={g.grantId} title={g.agentName} muted>
+                <p className="a2a-small">{t("grant.summary", { name: g.agentName })}</p>
+                <dl className="a2a-dl">
+                  <dt className="a2a-dt">{t("grant.scopeFields")}</dt>
+                  <dd className="a2a-dd">
+                    {g.allowedFields.map((k) => fieldLabelMap.get(k) ?? k).join(" · ")}
+                  </dd>
+                  <dt className="a2a-dt">{t("grant.scopeAttachments")}</dt>
+                  <dd className="a2a-dd">
+                    {g.allowedAttachments.map((k) => fieldLabelMap.get(k) ?? k).join(" · ")}
+                  </dd>
+                </dl>
+                <p className="a2a-small a2a-tabular">
+                  {t("grant.expiresAt", { time: formatDateTime(g.expiresAt) })}
+                </p>
+              </Card>
+            ))
+        )}
+      </Modal>
+    </div>
+  );
+}
