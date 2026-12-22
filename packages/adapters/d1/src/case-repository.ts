@@ -1634,7 +1634,7 @@ export class D1CaseRepository {
     }
 
     // Load routing policy and existing assignment/correction before atomic batch
-    const [existingAssignment, activeCorrection, routingPolicy] = await Promise.all([
+    const [existingAssignment, activeCorrection, routingPolicy, precheckRow] = await Promise.all([
       this.#db
         .prepare(
           `SELECT reviewer_id FROM case_assignments WHERE tenant_id = ?1 AND case_id = ?2`,
@@ -1650,7 +1650,17 @@ export class D1CaseRepository {
         )
         .bind(initialRow.tenant_id, initialRow.form_id)
         .first<{ default_reviewer_id: string; default_specialist_id: string }>(),
+      this.#db
+        .prepare(
+          `SELECT issues_json FROM prechecks WHERE tenant_id = ?1 AND precheck_id = ?2`,
+        )
+        .bind(initialRow.tenant_id, conf.precheck_id)
+        .first<{ issues_json: string }>(),
     ]);
+    const precheckFindings = precheckRow?.issues_json
+      ? (JSON.parse(precheckRow.issues_json) as Array<{ key: string; code: string; severity: string }>)
+          .map((iss) => ({ key: iss.key, code: iss.code, severity: iss.severity }))
+      : [];
 
     const correctionKeys = activeCorrection
       ? (JSON.parse(activeCorrection.keys_json) as string[])
@@ -1692,6 +1702,7 @@ export class D1CaseRepository {
         attachmentId: a.attachmentId,
         fileName: a.filename,
       })),
+      findings: precheckFindings,
       manualReviewReason: initialRow.manual_review_reason ?? null,
       snapshotRef: currentSnapshotRef,
     };

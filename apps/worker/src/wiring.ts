@@ -461,12 +461,18 @@ export function createG07AttachmentIngress(objects: ObjectStore): AttachmentIngr
         if (parsed.evidenceKind) {
           extracted.evidenceKind = parsed.evidenceKind;
         } else if (fieldKey === "signedProof") {
-          extracted.evidenceKind = /receipt|screenshot|draft|收据|截图/i.test(combined) ? "other" : "signedPage";
+          extracted.evidenceKind = /receipt|screenshot|draft|收据|截图/i.test(combined)
+            ? "other"
+            : /electronic|esign|e-sign|电子签/i.test(combined)
+              ? "electronicCompletion"
+              : "signedPage";
         }
         if (parsed.allPartiesSigned !== null) {
           extracted.allPartiesSigned = parsed.allPartiesSigned;
         } else if (fieldKey === "signedProof") {
-          extracted.allPartiesSigned = !/unsigned|single[-_ ]?party|未签|单方/i.test(combined);
+          extracted.allPartiesSigned = /unclear|illegible|unreadable|blurred|模糊|难以辨认|无法辨认/i.test(combined)
+            ? null
+            : !/unsigned|single[-_ ]?party|未签|单方/i.test(combined);
         }
       }
 

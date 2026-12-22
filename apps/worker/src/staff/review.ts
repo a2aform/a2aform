@@ -348,7 +348,7 @@ export class ReviewService {
     next.version = c.version + 1;
     next.updatedAt = now;
     // 例外解决后回到默认经办人继续常规审核。
-    const fallback = form.draft.reviewGroup.defaultReviewerId;
+    const fallback = form.draft?.reviewGroup?.defaultReviewerId ?? form.roles.find((r) => r.role === "REVIEWER")?.principalId;
     if (fallback) next.assignment = { reviewerId: fallback, assignedVersion: c.submissions[c.submissions.length - 1]!.version, assignedAt: now };
     next.history.push({ at: now, actorId: p.principalId, action: "exception.resolved", reason: note, version: next.version });
     if (!(await this.deps.store.replaceCase(next, c.version, c.assignment?.reviewerId))) fail(409, "VERSION_CONFLICT");

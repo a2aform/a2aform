@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { TestInfo } from "@playwright/test";
 import { notRun } from "./fixtures";
@@ -23,4 +23,18 @@ export function storageStateFor(testInfo: TestInfo, role: Role): string {
 export function csrfHeaders(): Record<string, string> {
   const token = process.env.E2E_CSRF_TOKEN;
   return token ? { "X-CSRF-Token": token } : {};
+}
+
+export function csrfHeadersFor(role: Role, origin?: string): Record<string, string> {
+  const dir = process.env.E2E_AUTH_DIR;
+  const out: Record<string, string> = {};
+  if (origin) out["Origin"] = origin;
+  if (dir) {
+    const file = path.join(dir, "csrf-tokens.json");
+    if (existsSync(file)) {
+      const map = JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
+      if (map[role]) out["X-CSRF-Token"] = map[role]!;
+    }
+  }
+  return out;
 }

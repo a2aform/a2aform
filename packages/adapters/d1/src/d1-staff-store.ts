@@ -261,6 +261,7 @@ export class D1StaffStore implements StaffStore {
     const submissions: SubmissionSnapshot[] = (subRows.results ?? []).map((s) => {
       const snap = JSON.parse(s.snapshot_json || "{}") as {
         fields?: Record<string, string | number | boolean>;
+        findings?: Array<{ key: string; code: string; severity: string }>;
         manualReviewReason?: "alternativeUnavailable" | null;
       };
       return {
@@ -270,7 +271,7 @@ export class D1StaffStore implements StaffStore {
         formVersion: row.form_version,
         fields: snap.fields ?? {},
         attachments: filesByVer.get(s.version) ?? [],
-        findings: [],
+        findings: Array.isArray(snap.findings) ? snap.findings.map((f) => ({ key: f.key, code: f.code, severity: (String(f.severity || "").toLowerCase() === "warning" ? "warning" : "blocking") as "blocking" | "warning" })) : [],
         manualReviewReason: snap.manualReviewReason ?? undefined,
       };
     });
@@ -378,14 +379,31 @@ export class D1StaffStore implements StaffStore {
     if (Number(upd.meta?.changes ?? 0) !== 1) return false;
 
     if (record.assignment) {
+      const assignedVer =
+        record.assignment.assignedVersion ??
+        record.submissions[record.submissions.length - 1]?.version ??
+        record.version;
       await this.#db
         .prepare(
-          `INSERT INTO case_assignments (tenant_id, case_id, form_id, reviewer_id, reviewer_role, assigned_at)
-           VALUES (?1, ?2, ?3, ?4, 'REVIEWER', ?5)
-           ON CONFLICT(tenant_id, case_id) DO UPDATE SET reviewer_id = excluded.reviewer_id, assigned_at = excluded.assigned_at`,
+          `INSERT INTO case_assignments (tenant_id, case_id, form_id, reviewer_id, role, assigned_version, assigned_at)
+           VALUES (?1, ?2, ?3, ?4, 'REVIEWER', ?5, ?6)
+           ON CONFLICT(tenant_id, case_id) DO UPDATE SET reviewer_id = excluded.reviewer_id, assigned_version = excluded.assigned_version, assigned_at = excluded.assigned_at`,
         )
-        .bind(record.tenantId, record.caseId, record.formId, record.assignment.reviewerId, now)
+        .bind(record.tenantId, record.caseId, record.formId, record.assignment.reviewerId, assignedVer, now)
         .run();
+    }
+    for (const corr of record.corrections) {
+      if (corr.state === "CLOSED") {
+        const closedSec = corr.closedAt ? Math.floor(Date.parse(corr.closedAt) / 1000) : now;
+        await this.#db
+          .prepare(
+            `UPDATE corrections
+             SET state = 'CLOSED', closed_at = COALESCE(closed_at, ?4), closure_kind = COALESCE(?5, closure_kind), resolution_note = COALESCE(?6, resolution_note)
+             WHERE tenant_id = ?1 AND case_id = ?2 AND correction_id = ?3`,
+          )
+          .bind(record.tenantId, record.caseId, corr.correctionId, closedSec, corr.closureKind ?? null, corr.resolutionNote ?? null)
+          .run();
+      }
     }
     return true;
   }
