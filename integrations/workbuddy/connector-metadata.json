@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "0.1",
+  "name": "a2aform-connector",
+  "displayName": "A2A Form Connector",
+  "description": "Assist authorized applicants with discovering A2A Form requirements, drafting non-webOnly fields, uploading user-selected files, running server precheck, and handing off to browser confirmation.",
+  "protocol": "mcp-streamable-http",
+  "endpointTemplate": "https://{verified-tenant-host}/mcp",
+  "protectedResourceMetadata": "https://{verified-tenant-host}/.well-known/oauth-protected-resource",
+  "auth": {
+    "type": "oauth2",
+    "grantType": "authorization_code_pkce",
+    "scopes": [
+      "form.read",
+      "case.read",
+      "case.write",
+      "attachment.write",
+      "case.check",
+      "confirmation.request"
+    ]
+  },
+  "urlPatterns": [
+    "https://{verified-tenant-host}/f/*"
+  ],
+  "tools": [
+    "get_form",
+    "list_my_cases",
+    "get_case",
+    "create_case",
+    "patch_case",
+    "upload_attachment",
+    "precheck_case",
+    "request_confirmation"
+  ],
+  "safetyBoundaries": {
+    "finalConfirmationInBrowserOnly": true,
+    "webOnlyFieldsExcluded": true,
+    "remoteFileUrlsForbidden": true,
+    "tokenInChatForbidden": true
+  },
+  "verificationStatus": "NOT_RUN"
+}
