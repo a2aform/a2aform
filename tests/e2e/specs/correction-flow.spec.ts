@@ -49,7 +49,10 @@ test.describe("AF-026 AF-028 AF-029 补件闭环（浏览器）", () => {
     await rpage.getByTestId(`staff-case-${caseId}`).click();
     await rpage.getByTestId("staff-correction-key-signedProof").check();
     await rpage.getByTestId("staff-correction-reason").fill("签署末页模糊。请仅替换为清晰的签署证明，其他材料已保留。");
+    // Wait for the correction request to complete before the applicant resumes the case.
+    const corrected = rpage.waitForResponse((r) => /\/api\/v1\/cases\/[^/]+\/corrections$/.test(new URL(r.url()).pathname) && r.request().method() === "POST");
     await rpage.getByTestId("staff-request-correction").click();
+    expect((await corrected).status()).toBe(201);
 
     // Applicant closes the session and reopens the original form link.
     await ctx.close();
@@ -67,7 +70,10 @@ test.describe("AF-026 AF-028 AF-029 补件闭环（浏览器）", () => {
     await expect(p2.getByTestId("receipt-list").locator(`li[data-receipt-id="${firstReceipt}"]`)).toHaveCount(1);
 
     await rpage.reload();
+    // Wait for the reviewer's accept request to complete before checking the applicant view.
+    const accepted = rpage.waitForResponse((r) => /\/api\/v1\/cases\/[^/]+\/review$/.test(new URL(r.url()).pathname) && r.request().method() === "POST");
     await rpage.getByTestId("staff-accept").click();
+    expect((await accepted).status()).toBe(200);
     for (const locale of LOCALES) {
       await p2.goto(`${origin}/f/${SLUG}?lang=${locale}`);
       await p2.getByTestId(`resume-case-${caseId}`).click();

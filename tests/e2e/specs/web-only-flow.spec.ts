@@ -60,7 +60,10 @@ test.describe("AF-006 关闭模型后仍可办结", () => {
     const rpage = await rctx.newPage();
     await rpage.goto("/staff");
     await rpage.getByTestId(`staff-case-${caseId}`).click();
+    // Wait for the reviewer's accept request to complete before reloading the applicant view.
+    const accepted = rpage.waitForResponse((r) => /\/api\/v1\/cases\/[^/]+\/review$/.test(new URL(r.url()).pathname) && r.request().method() === "POST");
     await rpage.getByTestId("staff-accept").click();
+    expect((await accepted).status()).toBe(200);
 
     await page.reload();
     await expect(page.getByTestId("case-status")).toHaveAttribute("data-status", "ACCEPTED");

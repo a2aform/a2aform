@@ -96,16 +96,30 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
       // Verify draft is saved with corrected value, status DRAFT, 0 receipts, not in reviewer inbox
       const appReq = await playwright.request.newContext({ storageState: appState });
       const appApi = new Api(appReq, origin);
+      // Identify this browser's own draft by the caseId in its URL; the shared applicant's
+      // list can have newer cases created concurrently by other projects.
+      const ownCaseId = new URL(page.url()).searchParams.get("caseId") ?? page.url().split("/cases/")[1]?.split(/[/?#]/)[0];
+      expect(ownCaseId).toBeTruthy();
       const list = await appApi.listMyCases("relocation");
-      const latest = list.body.items[0];
+      const latest = (list.body.items as any[]).find((x) => x.caseId === ownCaseId);
+      expect(latest, "own draft is listed in applicant cases").toBeTruthy();
       expect(latest.status).toBe("DRAFT");
       const detail = await appApi.getCase(latest.caseId);
       expect(detail.body.fields.leaseStart).toBe("2026-06-01");
       expect(detail.body.fields.leaseEnd).toBe("2027-05-31");
       expect(detail.body.receipts).toHaveLength(0);
 
-      const inbox = await rev.call("GET", "/api/v1/staff/inbox");
-      expect((inbox.body.items ?? []).some((x: any) => x.caseId === latest.caseId)).toBe(false);
+      // Walk every inbox page so the check is not limited to the first page.
+      const inboxIds: string[] = [];
+      let cursor: string | null = null;
+      for (let guard = 0; guard < 1000; guard++) {
+        const inbox = await rev.call("GET", "/api/v1/staff/inbox?limit=100" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
+        expect(inbox.status).toBe(200);
+        inboxIds.push(...(inbox.body.items ?? []).map((x: any) => x.caseId));
+        cursor = inbox.body.nextCursor ?? null;
+        if (!cursor) break;
+      }
+      expect(inboxIds.includes(latest.caseId)).toBe(false);
       await appReq.dispose();
     } finally {
       await ctx.close();
