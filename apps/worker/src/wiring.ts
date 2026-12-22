@@ -1086,7 +1086,7 @@ export function createIntegratedWorkerHandler(
         principalId = sp?.default_specialist_id ?? null;
       }
       if (!principalId) return null;
-      let policy: { notificationEmails?: Record<string, string>; defaultLocale?: string; publicOrigin?: string } = {};
+      let policy: { notificationEmails?: Record<string, string>; defaultLocale?: string; publicOrigin?: string };
       try { policy = JSON.parse(c.policy_json || "{}"); } catch { policy = {}; }
       let email = policy.notificationEmails?.[principalId];
       if (!email && env.APP_ENV === "local") email = `${principalId}@${row.tenantId}.example.invalid`.toLowerCase();
