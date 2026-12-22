@@ -15,6 +15,8 @@ export interface ScheduledDeps {
   objects: ObjectStore;
   metadata: UploadMetadataStore;
   now: Clock;
+  /** Object key prefix scanned for orphan objects; defaults to "t/". */
+  objectPrefix?: string;
 }
 
 export async function runScheduledJobs(deps: ScheduledDeps, opts: { cleanupPolicy?: CleanupPolicy; dispatchLimit?: number } = {}) {
@@ -30,7 +32,7 @@ export async function runScheduledJobs(deps: ScheduledDeps, opts: { cleanupPolic
   const reclaimed = await step("reclaim", () => deps.outbox.reclaimExpiredProducerLeases(deps.now()));
   const reconciled = await step("reconcile", () => reconcileExpiredSending(deps));
   const dispatched = await step("dispatch", () => dispatchDueOutbox(deps, { batchLimit: opts.dispatchLimit ?? 50, leaseSeconds: 300 }));
-  const cleanup = await step("cleanup", () => cleanupFiles({ objects: deps.objects, metadata: deps.metadata, now: deps.now }, opts.cleanupPolicy ?? DEFAULT_CLEANUP_POLICY));
+  const cleanup = await step("cleanup", () => cleanupFiles({ objects: deps.objects, metadata: deps.metadata, now: deps.now, objectPrefix: deps.objectPrefix }, opts.cleanupPolicy ?? DEFAULT_CLEANUP_POLICY));
   const counts = await step("counts", () => deps.outbox.counts());
   return { reclaimed, reconciled, dispatched, cleanup, counts, errors };
 }

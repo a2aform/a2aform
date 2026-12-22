@@ -1157,6 +1157,8 @@ export function createIntegratedWorkerHandler(
         objects,
         metadata,
         now,
+        // Attachment objects are stored under tenants/<tenant>/...; the default "t/" prefix never matched them.
+        objectPrefix: "tenants/",
       });
     },
   };
