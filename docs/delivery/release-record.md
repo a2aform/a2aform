@@ -7,7 +7,7 @@
 | 分支 / PR | 提交 | 说明 |
 |---|---|---|
 | `main` | `6829d49` | 当前 `main`，合并自 PR #2（`integration/round1`） |
-| `integration/round9`，[PR #11](https://github.com/a2aform/a2aform/pull/11) | `db4c459` | 第九轮集成分支当前头部，合并 PR #17 之后。PR #11 未合并 |
+| `integration/round9`，[PR #11](https://github.com/a2aform/a2aform/pull/11) | `31974ed` | 第九轮集成分支当前头部，合并 PR #22 之后。PR #11 未合并 |
 | PR #7 `feature/generic-forms` | `17f7b5b` | 通用多表单支持 |
 | PR #8 `test/p1-offline-domain` | `b0920fa` | P1 离线部署与客户域名本地演练 |
 | PR #10 `test/formurl-origin` | `796dc7f` | MCP/A2A 拒绝外站 `formUrl` |
@@ -16,14 +16,19 @@
 | PR #15 `feature/form-link-mcp-discovery` | `777291d` | 普通表单链接引导通用 MCP 客户端到 MCP；合并提交 `ba0e56c` |
 | PR #16 `fix/upload-without-storage` | `68a9abd` | 托管环境没有持久文件存储时拒绝上传；合并提交 `26128e1` |
 | PR #17 `fix/ci-flake-upload-status` | `c3efecf` | 修复并行测试读到写了一半的本地种子文件引起的 CI 偶发失败；合并提交 `db4c459` |
+| PR #18 `docs/delivery-r12` | `44b6c2a` | 第十二轮交付清单核对、发布记录、证据索引；经办退补项按案件快照列出字段；合并提交 `d3f1512` |
+| PR #19 `feature/admin-form-editor` | `d45260a` | 管理端表单管理界面：新建、编辑、预览、发布、暂停和入口开关；合并提交 `74a8128` |
+| PR #20 `feature/admin-editor-layout` | `8cb8fb8` | 表单编辑界面中已保存的字段和规则卡片默认折叠为一行摘要；合并提交 `8eacb77` |
+| PR #21 `docs/cost-acceptance-r13` | `13eb639` | 费用估算补上金额和来源；第十三轮验收缺口复查（状态不变）；合并提交 `6a02e84` |
+| PR #22 `fix/applicant-form-not-found` | `39b3765` | 申请人打开不存在或未发布的表单链接时显示“找不到表单或表单不可用”，不再一直停在加载中；合并提交 `31974ed` |
 
-PR #13 至 #17 的目标分支都是 `integration/round9`。它们在 GitHub 上显示为已合并，是因为提交进入了 `integration/round9`，不是进入了 `main`。
+PR #13 至 #22 的目标分支都是 `integration/round9`。它们在 GitHub 上显示为已合并，是因为提交进入了 `integration/round9`，不是进入了 `main`。
 
 ## 预发布环境
 
 - 地址：https://a2aform.com
-- 当前版本：`6aedf2c`（2026-12-23 10:21 部署，`/healthz` 返回的 `coreSha` 为 `6aedf2c863e5d8df6d58dda612a1ebee42188919`）。`db4c459` 只改测试和种子生成脚本，尚未部署。
-- 回滚目标：上一版 `e5ec41e`。
+- 当前版本：`31974ed`（2026-12-23 11:59 部署，Worker 版本 `cc953b51`，`/healthz` 返回的 `coreSha` 为 `31974ed9746e3c6af9c1eb958bd84f625f519d4a`）。包含 PR #18 至 #22。
+- 回滚目标：上一版 `74a8128`（Worker 版本 `c5db7a4b`，第十二轮 11:36 部署）。
 - `/readyz` 返回 503：没有可用的 R2 文件存储，`files` 检查为缺失。
 
 ### 入口
@@ -35,7 +40,7 @@ PR #13 至 #17 的目标分支都是 `integration/round9`。它们在 GitHub 上
 | 我的申请、已授权的助手 | `/me/cases`、`/me/grants` |
 | 登录 | `/auth/login` |
 | 经办工作台 | `/staff`、`/staff/inbox`、`/staff/cases/:caseId` |
-| 表单管理（目前只能列出表单，见[交付清单](delivery-checklist.md)） | `/admin/forms` |
+| 表单管理（列表、新建、编辑草案、预览、发布、暂停和入口开关，见[交付清单](delivery-checklist.md)） | `/admin/forms`、`/admin/forms/:slug` |
 | MCP | `POST /mcp`，或对 `POST /f/{slug}` 发送 MCP 请求 |
 | A2A 名片与端点 | `GET /.well-known/agent-card.json`、`POST /a2a` |
 | 授权发现 | `/.well-known/oauth-protected-resource`、`/.well-known/oauth-authorization-server`、`POST /oauth/register`、`GET /oauth/authorize` |
@@ -60,6 +65,10 @@ PR #13 至 #17 的目标分支都是 `integration/round9`。它们在 GitHub 上
 | 09:04 | `cc36933` | 托管环境 MCP 租户解析和来源请求头修复 | `733ba64` |
 | 09:42 | `e5ec41e` | 第十轮，MCP 标准授权；部署前备份数据库并执行迁移 0004、0005 | `cc36933` |
 | 10:21 | `6aedf2c` | 第十一轮，普通表单链接的 MCP 接入、无存储时拒绝上传、验收记录 | `e5ec41e` |
+| 11:36 | `74a8128` | 第十二轮，交付文档、经办退补项修复、管理端表单编辑界面（含尚未部署的 `db4c459`）；Worker 版本 `c5db7a4b` | `6aedf2c` |
+| 11:59 | `31974ed` | 第十三轮，表单编辑界面折叠布局、费用估算金额、申请人表单不存在时的提示；Worker 版本 `cc953b51` | `74a8128` |
+
+第十二轮和第十三轮部署都没有新的数据库迁移，也没有接入 R2。
 
 迁移 0004 和 0005 只新增表和列。所有版本的迁移都向后兼容，回滚 Worker 不需要回退数据库。
 
@@ -72,4 +81,4 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-构建产物为 `dist/worker/index.js`、`dist/public/` 和 `migrations/d1/`。`db4c459` 在本机用 Node.js 22 和 pnpm 10.33.0 构建的 `dist/worker/index.js` sha256 为 `c3cd76d84431d7d0e4134e4c8c08df736a761a7a6b43346a23ff1945879ce7f9`。构建产物可能随工具链版本变化，核对时使用同一工具链。
+构建产物为 `dist/worker/index.js`、`dist/public/` 和 `migrations/d1/`。`31974ed` 在本机用 Node.js 24 和 pnpm 10.33.0 构建的 `dist/worker/index.js` sha256 为 `27ad41e94fb556ccec9c45e75375c0ff836590fdbec3934a40cec2e3b97e7ed3`，与第十三轮部署的制品一致（PR #20 至 #22 只改了网页资源和文档，Worker 包与 `74a8128` 相同）。构建产物可能随工具链版本变化，核对时使用同一工具链。

@@ -1,5 +1,15 @@
 # Test & Verification Report — `integration/round9` after rounds 9b–12 (2026-12-23)
 
+# Test & Verification Report — Round 13 delivery refresh and AF-034 recheck (2026-12-23)
+
+## Summary
+- Branch `docs/delivery-refresh-r13`, based on `integration/round9` 31974ed (after #20, #21, #22). Documentation only; no product code changed in this branch.
+- Results recorded by the integration workstream on `integration/round9` 31974ed: `pnpm verify` PASS; full Playwright, four projects: 300 passed, 32 failed, all 32 the pending NOT_RUN placeholders (repository-external `evidence/r13-integration/`). On `74a8128`: `pnpm verify` PASS, Playwright 296 passed, 32 placeholder failures (`evidence/r12-integration/`).
+- CI on `31974ed`: `verify` and `specs` passed.
+- Staging round 13 (`31974ed`, Worker `cc953b51`, 11:59 CST): `/healthz` coreSha `31974ed`; `/readyz` 503 files missing; missing and unpublished applicant form links show the not-found message in zh-CN, en, ja, es; admin editor cards collapsed by default (`evidence/staging-r13/`).
+- AF-034: self-host configuration in production mode on local `wrangler dev` over HTTPS (`https://selfhost.example.test:8961`, OIDC browser sign-in through a local HTTPS demo IdP, no R2) compared with staging `https://a2aform.com`, both coreSha `31974ed`, same `dist/worker/index.js` sha256 `27ad41e9…`. All 9 shared scenarios identical after normalization; uploads return 503 `FILE_STORAGE_UNAVAILABLE` on both sides, so attachment storage is not compared. Staging coreSha unchanged before and after the run. AF-034 stays NOT_RUN because the self-hosted side is not a deployed self-hosted instance (`evidence/af034-r13/SUMMARY.md`).
+- Acceptance unchanged: 49 PASS, 7 NOT_RUN.
+
 # Test & Verification Report — Round 13 cost estimate and acceptance gap recheck (2026-12-23)
 
 ## Summary
