@@ -191,6 +191,17 @@ export interface VerifiedTenantOrigin {
  */
 export interface VerifiedDomainRegistry {
   resolveOrigin(origin: string): VerifiedTenantOrigin | null;
+  /**
+   * Optional: true when formOrigin is a verified ACTIVE domain of the tenant that serves
+   * requestOrigin (the origin the MCP/A2A request actually arrived on). Used to accept
+   * formUrl values on another verified domain of the same tenant. When absent, only the
+   * request's own origin is accepted for formUrl.
+   */
+  isFormOriginBoundToRequestTenant?(
+    formOrigin: string,
+    requestOrigin: string,
+    requestTenantId: string,
+  ): boolean | Promise<boolean>;
 }
 
 export interface AgentPrincipalContext {

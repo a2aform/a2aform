@@ -13,7 +13,7 @@ import {
   type VerifiedDomainRegistry,
   type VerifiedTenantOrigin,
 } from "../../../../apps/worker/src/agents/contracts.ts";
-import { resolveFormUrl } from "../../../../apps/worker/src/agents/domain-resolver.ts";
+import { assertFormUrlOriginAllowed, resolveFormUrl } from "../../../../apps/worker/src/agents/domain-resolver.ts";
 import { AdapterIdempotencyStore } from "../../../../apps/worker/src/agents/idempotency.ts";
 import {
   assertFormChannelEnabled,
@@ -339,6 +339,7 @@ export class A2AFormProtocolServer {
       if (resolved.tenant.tenantId !== tenant.tenantId) {
         throw new AgentError(403, "CROSS_TENANT_FORM_URL", "formUrl belongs to another tenant.", requestId);
       }
+      await assertFormUrlOriginAllowed(payload.formUrl, request, tenant, this.deps.domains, requestId);
       resolvedSlug = resolved.slug;
       resolvedFormUrl = resolved.canonicalFormUrl;
     }
@@ -438,6 +439,7 @@ export class A2AFormProtocolServer {
 
     // Mutating / form.prepare actions
     return this.executePrepareAction(
+      request,
       ctx,
       tenant,
       storedTask,
@@ -476,6 +478,7 @@ export class A2AFormProtocolServer {
   }
 
   private async executePrepareAction(
+    request: Request,
     ctx: AgentPrincipalContext,
     tenant: VerifiedTenantOrigin,
     existingTask: StoredA2ATask | undefined,
@@ -489,7 +492,17 @@ export class A2AFormProtocolServer {
   ): Promise<A2ATask> {
     const nowIso = this.now().toISOString();
     let caseId = payload.caseId ?? existingTask?.caseId;
-    const formUrl = resolvedFormUrl ?? existingTask?.formUrl;
+    let formUrl = resolvedFormUrl ?? existingTask?.formUrl;
+    if (!resolvedFormUrl && formUrl) {
+      // A task stored before origin checks may carry a foreign formUrl; never echo it back.
+      try {
+        const stored = resolveFormUrl(formUrl, this.deps.domains, requestId);
+        if (stored.tenant.tenantId !== tenant.tenantId) throw new Error("cross-tenant");
+        await assertFormUrlOriginAllowed(formUrl, request, tenant, this.deps.domains, requestId);
+      } catch {
+        formUrl = undefined;
+      }
+    }
     let currentCase = caseId ? (await this.deps.cases.getCase(ctx, caseId, locale)).record : undefined;
     const receiptCountAtStart = existingTask?.receiptCountAtStart ?? (currentCase?.receipts.length ?? 0);
 

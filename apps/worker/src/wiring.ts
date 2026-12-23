@@ -1085,6 +1085,26 @@ export function createIntegratedWorkerHandler(
           return null;
         }
       },
+      async isFormOriginBoundToRequestTenant(formOrigin: string, requestOrigin: string): Promise<boolean> {
+        const db = resolveDb(env);
+        if (!db) return false;
+        try {
+          const reqHost = new URL(requestOrigin).hostname.toLowerCase();
+          const form = new URL(formOrigin);
+          const formHost = form.hostname.toLowerCase();
+          const lookup = (host: string) =>
+            db
+              .prepare(
+                "SELECT tenant_id FROM tenant_hosts WHERE hostname = ?1 AND state = 'ACTIVE' AND verified_at IS NOT NULL AND https_enabled = 1",
+              )
+              .bind(host)
+              .first<{ tenant_id: string }>();
+          const [reqRow, formRow] = await Promise.all([lookup(reqHost), lookup(formHost)]);
+          return !!reqRow && !!formRow && reqRow.tenant_id === formRow.tenant_id;
+        } catch {
+          return false;
+        }
+      },
     };
   };
 
