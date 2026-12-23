@@ -28,6 +28,7 @@ import {
   type A2AMessage,
   type A2ATask,
 } from "./types.ts";
+import { fileStorageMessage } from "../../../adapters/files/unavailable.ts";
 
 export interface A2ATaskStore {
   get(taskId: string): Promise<StoredA2ATask | null>;
@@ -315,6 +316,22 @@ export class A2AFormProtocolServer {
             401,
             { "WWW-Authenticate": buildWwwAuthenticateHeader(tenant) },
           );
+        }
+        if (err.code === "FILE_STORAGE_UNAVAILABLE") {
+          let loc: string = negotiateLocale(request.headers.get("accept-language"), "zh-CN");
+          try {
+            const p = (rpc.params ?? {}) as Record<string, unknown>;
+            const msg = (p.message ?? {}) as Record<string, unknown>;
+            const parts = Array.isArray(msg.parts) ? (msg.parts as Array<Record<string, unknown>>) : [];
+            for (const part of parts) {
+              const data = part?.data as Record<string, unknown> | undefined;
+              if (data && typeof data.locale === "string" && ["zh-CN", "en", "ja", "es"].includes(data.locale)) loc = data.locale;
+            }
+          } catch {
+            // keep header/default locale
+          }
+          const localized = new AgentError(err.status, err.code, fileStorageMessage(loc, "upload"), err.requestId, err.key);
+          return jsonRpcError(rpc.id, -32000, localized.message, localized.toBody(), localized.status);
         }
         return jsonRpcError(rpc.id, -32000, err.message, err.toBody(), err.status);
       }

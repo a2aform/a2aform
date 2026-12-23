@@ -11,7 +11,7 @@ import {
   type UiAttachmentPreview,
   type UiIssue,
 } from "../../ui";
-import type { Case, FieldsMap, Manifest, Precheck, UploadFileInput } from "../types";
+import { ApplicantApiError, type Case, type FieldsMap, type Manifest, type Precheck, type UploadFileInput } from "../types";
 
 export interface CorrectionViewProps {
   manifest: Manifest;
@@ -116,7 +116,12 @@ export function CorrectionView({
     } catch (err) {
       setUploadErrors((prev) => ({
         ...prev,
-        [key]: err instanceof Error ? err.message : t("error.unknownResult"),
+        [key]:
+          err instanceof ApplicantApiError && err.code === "FILE_STORAGE_UNAVAILABLE"
+            ? t("file.storageUnavailable")
+            : err instanceof Error
+              ? err.message
+              : t("error.unknownResult"),
       }));
     }
   };

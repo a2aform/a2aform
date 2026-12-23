@@ -1,5 +1,6 @@
 import type {
   D1CaseRepository} from "../../../../packages/adapters/d1/src/index.ts";
+import { fileStorageMessage } from "../../../../packages/adapters/files/unavailable.ts";
 import {
   RepositoryError,
   type TenantContext,
@@ -38,6 +39,8 @@ export interface AttachmentIngress {
     fieldKey: string;
     file: File;
   }): Promise<UploadMetadata>;
+  /** False when no durable file storage is configured on a hosted deployment; uploads then fail closed. */
+  storageAvailable?: boolean;
 }
 
 export interface CasesRouterDeps {
@@ -342,6 +345,16 @@ export function createCasesRouter(deps: CasesRouterDeps) {
         const idemKey = requireIdempotencyHeader(request);
 
         if (sub === "attachments") {
+          if (attachments && attachments.storageAvailable === false) {
+            // Fail closed before any attachment record (including the JSON binding fallback) is written.
+            return errorResponse(
+              503,
+              "FILE_STORAGE_UNAVAILABLE",
+              fileStorageMessage(reqLang, "upload"),
+              requestId,
+              reqLang,
+            );
+          }
           const contentType = request.headers.get("Content-Type") ?? "";
           if (contentType.includes("multipart/form-data")) {
             if (!attachments) {
@@ -532,7 +545,9 @@ export function createCasesRouter(deps: CasesRouterDeps) {
       return null;
     } catch (err) {
       if (err instanceof RepositoryError) {
-        return errorResponse(err.status, err.code, err.message, requestId, reqLang, err.key);
+        const message =
+          err.code === "FILE_STORAGE_UNAVAILABLE" ? fileStorageMessage(reqLang, "upload") : err.message;
+        return errorResponse(err.status, err.code, message, requestId, reqLang, err.key);
       }
       return errorResponse(500, "INTERNAL_ERROR", "An unexpected error occurred.", requestId, reqLang);
     }

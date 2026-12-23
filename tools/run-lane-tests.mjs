@@ -48,6 +48,7 @@ const suites = [
     "apps/worker/src/formurl-origin.test.ts",
     "apps/worker/src/hosted-tenant-mcp.test.ts",
     "apps/worker/src/form-link-mcp-discovery.test.ts",
+    "apps/worker/src/upload-without-storage.test.ts",
   ]],
 ];
 
