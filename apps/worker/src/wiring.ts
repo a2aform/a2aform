@@ -20,6 +20,7 @@ import {
   InMemoryIdentityStore,
   OAuthGrantService,
   OidcAuthService,
+  RemoteOidcTokenVerifier,
   PrincipalResolver,
   SessionManager,
   formatClearSessionCookie,
@@ -27,6 +28,7 @@ import {
   parseSessionCookie,
   type Action,
   type IdentityStore,
+  type OidcTokenVerifier,
 } from "../../../packages/adapters/identity/src/index.ts";
 import {
   D1A2ATaskStore,
@@ -754,6 +756,8 @@ export interface IntegratedWorkerOptions {
   d1Override?: D1Database;
   /** Optional custom AuthResolver override for tests. */
   authOverride?: AuthResolver;
+  /** Optional OIDC token verifier override for tests. Defaults to the real remote verifier. */
+  oidcVerifier?: OidcTokenVerifier;
 }
 
 /**
@@ -781,6 +785,9 @@ export function createIntegratedWorkerHandler(
   const resolveObjects = (env: WorkerEnv): ObjectStore =>
     env.FILES ? new R2ObjectStore(env.FILES as unknown as R2BucketLike) : fallbackObjects;
 
+  // One verifier per handler so the discovery/JWKS cache survives across requests in the same isolate.
+  const oidcVerifierCache = new Map<boolean, OidcTokenVerifier>();
+
   const buildIdentityStack = (env: WorkerEnv, url: URL) => {
     const db = resolveDb(env);
     const store: IdentityStore = opts.identityStore ?? (db ? new D1IdentityStore(db) : fallbackIdStore);
@@ -793,7 +800,14 @@ export function createIntegratedWorkerHandler(
       // (Keyed on APP_ENV only: a request arriving on a custom Host is not a loopback host.)
       ...(env.APP_ENV === "local" ? { dnsVerifier: new LocalFakeDnsVerifier(), allowInsecureHttpForVerifiedHosts: true } : {}),
     });
-    const oidcService = new OidcAuthService({ store });
+    // Real OIDC verifier (discovery + JWKS + RS256/ES256 signature check). The mock verifier is test-only
+    // and is never wired here. Plain http is accepted only for loopback issuers when APP_ENV=local.
+    const oidcVerifier =
+      opts.oidcVerifier ??
+      oidcVerifierCache.get(env.APP_ENV === "local") ??
+      new RemoteOidcTokenVerifier({ allowInsecureLoopback: env.APP_ENV === "local" });
+    if (!opts.oidcVerifier) oidcVerifierCache.set(env.APP_ENV === "local", oidcVerifier);
+    const oidcService = new OidcAuthService({ store, verifier: oidcVerifier });
     const sessionManager = new SessionManager({ store });
     const oauthEnabled = env.ENABLE_MCP !== "false" || env.ENABLE_A2A !== "false";
     const oauthService = new OAuthGrantService({ store, enabled: oauthEnabled });

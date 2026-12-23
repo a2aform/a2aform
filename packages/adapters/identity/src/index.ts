@@ -1,6 +1,7 @@
 export * from "./types.ts";
 export * from "./host-tenant.ts";
 export * from "./pkce-oidc.ts";
+export * from "./remote-oidc-verifier.ts";
 export * from "./sessions.ts";
 export * from "./oauth-grants.ts";
 export * from "./field-filter.ts";

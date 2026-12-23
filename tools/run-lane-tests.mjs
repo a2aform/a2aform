@@ -13,6 +13,7 @@ const suites = [
   ["G02 identity", [
     "packages/adapters/identity/test/identity.test.ts",
     "packages/adapters/identity/test/security-edges.test.ts",
+    "packages/adapters/identity/test/remote-oidc-verifier.test.ts",
     "apps/worker/src/identity/routes.test.ts",
     "apps/web/src/identity/identity.test.ts",
   ]],
