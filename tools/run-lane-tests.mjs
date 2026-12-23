@@ -42,6 +42,7 @@ const suites = [
   ["G00 integration wiring", [
     "apps/worker/src/wiring.test.ts",
     "apps/worker/src/local-worker-acceptance.test.ts",
+    "apps/worker/src/p1-domain-host.test.ts",
   ]],
 ];
 

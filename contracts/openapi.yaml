@@ -803,6 +803,11 @@ paths:
               properties:
                 hostname: {type: string}
       responses:
+        '200':
+          description: 同一机构再次申请已经生效（ACTIVE）的绑定时幂等返回，状态保持 ACTIVE，验证令牌不变
+          content:
+            application/json:
+              schema: {type: object}
         '201':
           description: 绑定已创建，状态 PENDING
           content:
@@ -820,6 +825,22 @@ paths:
       responses:
         '200':
           description: 域名绑定
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+    delete:
+      operationId: unbindAdminDomain
+      tags: [管理]
+      summary: 机构管理员解绑本机构的自定义域名，状态变为 DISABLED，该主机停止提供申请数据
+      description: 解绑后清除验证令牌和 HTTPS 就绪标记，不能再用旧 TXT 记录重新验证；重新接入须再次申请并使用新的 TXT 令牌。对已 DISABLED 的绑定重复解绑为幂等操作。解绑写入配置审计日志。
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {in: path, name: hostname, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/Idempotency'}
+      responses:
+        '200':
+          description: 绑定已解绑，状态 DISABLED
           content:
             application/json:
               schema: {type: object}

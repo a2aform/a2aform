@@ -47,8 +47,15 @@ export function normalizeHostname(rawHost: string | null | undefined, allowLocal
     return trimmed.split(":")[0] ?? null;
   }
 
-  // Strip explicit :443 only; reject arbitrary ports in production host matching
-  const withoutDefaultPort = trimmed.endsWith(":443") ? trimmed.slice(0, -4) : trimmed;
+  // Strip any explicit numeric port. Intranet deployments are often reached on a non-default
+  // port (e.g. forms.intranet.test:8796 or 10.77.0.1:8796); the port does not select a tenant.
+  // Anything else containing ":" (non-numeric port, IPv6 literal) stays invalid.
+  const portSuffix = /^(.*):(\d{1,5})$/.exec(trimmed);
+  if (portSuffix) {
+    const port = Number(portSuffix[2]);
+    if (port < 1 || port > 65535) return null;
+  }
+  const withoutDefaultPort = portSuffix ? (portSuffix[1] ?? "") : trimmed;
   if (withoutDefaultPort.includes(":")) {
     return null;
   }
@@ -132,6 +139,12 @@ export class CustomDomainService {
         requestId,
       });
     }
+    // AF-053: re-requesting a hostname that is already ACTIVE for the same organization is
+    // idempotent. It must not reset the binding to PENDING or rotate the verification token,
+    // which would take the live custom domain out of service.
+    if (existing && existing.tenantId === tenantId && existing.state === "ACTIVE") {
+      return existing;
+    }
 
     const token = `a2aform-verify=${this.idGenerator("tok")}`;
     const record: TenantHostRecord = {
@@ -209,6 +222,50 @@ export class CustomDomainService {
     };
     await this.store.putHost(active);
     return { verified: true, record: active };
+  }
+
+  /**
+   * AF-053: unbinds a hostname owned by the organization. The binding becomes DISABLED, stops
+   * serving on that host, and loses its verification token and HTTPS flag, so it cannot be
+   * re-activated by verifying again; rejoining requires a new request with a new TXT token.
+   * Unbinding an already DISABLED binding is idempotent.
+   */
+  async unbindDomainBinding(
+    tenantId: string,
+    rawHostname: string,
+    requestId?: string,
+  ): Promise<{ record: TenantHostRecord; previousState: TenantHostRecord["state"]; changed: boolean }> {
+    const hostname = normalizeHostname(rawHostname, false);
+    if (!hostname) {
+      throw new IdentityError({
+        code: "INVALID_HOSTNAME",
+        status: 400,
+        message: "Hostname is invalid.",
+        requestId,
+      });
+    }
+    const existing = await this.store.getHost(hostname);
+    if (!existing || existing.tenantId !== tenantId) {
+      throw new IdentityError({
+        code: "HOST_NOT_FOUND",
+        status: 404,
+        message: "Hostname binding not found.",
+        requestId,
+      });
+    }
+    if (existing.state === "DISABLED") {
+      return { record: existing, previousState: existing.state, changed: false };
+    }
+    const disabled: TenantHostRecord = {
+      hostname,
+      tenantId,
+      state: "DISABLED",
+      verificationToken: undefined,
+      verifiedAt: null,
+      httpsEnabled: false,
+    };
+    await this.store.putHost(disabled);
+    return { record: disabled, previousState: existing.state, changed: true };
   }
 
   async resolveTenantByHost(
