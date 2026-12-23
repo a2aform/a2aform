@@ -1,5 +1,14 @@
 # A2A Form Progress Log
 
+## 2026-12-23 — Integration Round 9 (`integration/round9`, based on `integration/round8` bd9002c)
+- Combined `feature/generic-forms` (PR #7, 17f7b5b), `test/p1-offline-domain` (PR #8, b0920fa) and `test/formurl-origin` (PR #10, 796dc7f) into `integration/round8` (PR #9, includes round 7 OIDC verifier) with normal merge commits 30cfa17, d3db3f6, cf4df1c.
+- One conflict, in `tools/run-lane-tests.mjs`: both #8 and #10 added a test file to the G00 suite; both files kept. `wiring.ts` auto-merged; the round 7 OIDC verifier wiring, the generic-forms changes and the formUrl origin check are all present.
+- OpenAPI operations: 38 on round 8 + 1 (admin domain unbind DELETE from #8) = 39; `qa/check_contract.py` expects 39.
+- `pnpm verify` PASS. Full Playwright, 4 projects, local worker on 127.0.0.1:8803 with `--log-level warn`: 264 passed, 32 failed; the 32 are the 8 pending placeholders x 4 projects; 0 real failures.
+- AF-052 failures on the #10 branch run (4, one per project): test setup, not a regression. That worker was started without `--log-level warn`, so wrangler's own `[wrangler:info] GET /confirm/<id>` request lines went into the captured log. The application `http.request` log lines still use the route template `/confirm/:confirmationId`. Reproduced on round 9 by starting the same build without `--log-level warn` (4 failures) and passing with it. Test unchanged.
+- Local relocation web demo reached ACCEPTED with two distinct receipts. Generic sample form flows (web, MCP, A2A) and the OIDC browser login regression passed on all 4 projects.
+- Acceptance unchanged. Not merged, not deployed.
+
 ## 2026-12-23 — Integration Round 7 (`integration/round7`, based on `integration/round6` 86a0a10)
 - Added `RemoteOidcTokenVerifier`: authorization code exchange with PKCE at the configured token endpoint (public client, no secret), OIDC discovery and JWKS with caching, RS256/ES256 signature verification, rejection of `none` and unexpected algorithms, fail-closed on network errors, timeouts, unknown kid, bad signature and discovery issuer mismatch. HTTPS required except loopback when `APP_ENV=local`.
 - `apps/worker/src/wiring.ts` now wires the real verifier for every runtime; the mock verifier is never wired outside tests. Optional `oidcVerifier` override exists for tests.

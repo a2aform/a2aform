@@ -1,3 +1,13 @@
+# Test & Verification Report — `integration/round9` Round 9 (2026-12-23)
+
+## Summary
+- Scope: integration of PR #7 (generic forms), PR #8 (P1 domain fixes) and PR #10 (formUrl origin check) onto `integration/round8` (PR #9).
+- `pnpm verify`: PASS (`evidence/r9/verify-r9.log`). Lane suite G00 runs both `p1-domain-host.test.ts` and `formurl-origin.test.ts` (20 tests, 0 fail).
+- Full Playwright, all four projects, isolated local `wrangler dev --local` (127.0.0.1:8803, separate `--persist-to` state, `--log-level warn`), `A2AFORM_WORKER_LOG`, `E2E_AUTH_DIR` and `E2E_BASE_URL` set, tested `cf4df1c`: **264 passed, 32 failed**. The 32 are the 8 pending placeholder tests (AF-032, AF-034, AF-043, AF-048, AF-050, AF-051, AF-053, AF-056) on each of the 4 projects. Real failures: 0. Each project: 66 passed. Log: `evidence/r9/playwright-r9.log`; report: `evidence/r9/af-report-r9-all-projects.json`.
+- AF-052 (recorded PASS): the 4 failures seen on the `test/formurl-origin` run came from the worker being started without `--log-level warn`. Wrangler's own `[wrangler:info] GET /confirm/<id>` lines then entered the captured log; the application `http.request` lines still logged `/confirm/:confirmationId` and contained no confirmation id. On round 9, the same build started on 127.0.0.1:8804 without `--log-level warn` failed AF-052 on all 4 projects (`evidence/r9/af052-default-loglevel.log`); with `--log-level warn` AF-052 passed on all 4 projects. Test setup issue, not a product regression. The test was not changed.
+- Demos: local relocation web demo `scripts/local/run-demo-evidence.mjs` reached ACCEPTED, receipts `rcpt_cbf91f865fe44b02` and `rcpt_2e64cafd66d04921` (`evidence/r9/demo/`). Generic sample forms (supplier-onboarding web, gov-service MCP, expense-claim A2A) and the admin rule editor test passed on all 4 projects. OIDC browser login regression (`oidc-browser-login.spec.ts`) passed on all 4 projects. The known local `/me/cases` blank page is handled separately and is not part of this branch.
+- Acceptance unchanged. Not merged, not deployed.
+
 # Test & Verification Report — `integration/round7` Round 7 (2026-12-23)
 
 ## Summary
