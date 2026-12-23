@@ -146,7 +146,7 @@ export function evaluatePrecheck(
       }
     } else if (field.type === "select" && field.options && !field.options.includes(value)) {
       issues[field.key] = "INVALID_VALUE";
-    } else if (field.type === "text") {
+    } else if (field.type === "text" || field.type === "textarea") {
       if (field.minLength !== undefined && value.length < field.minLength) {
         issues[field.key] = "INVALID_VALUE";
       } else if (field.maxLength !== undefined && value.length > field.maxLength) {

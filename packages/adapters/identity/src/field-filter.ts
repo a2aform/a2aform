@@ -7,7 +7,7 @@ import {
 export interface ManifestFieldDef {
   key: string;
   label: string;
-  type: "text" | "date" | "number" | "boolean" | "select" | "attachment";
+  type: "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment";
   required: boolean;
   webOnly: boolean;
   help?: string;

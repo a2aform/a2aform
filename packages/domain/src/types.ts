@@ -161,7 +161,7 @@ export function requireDomain(
 // Declarative Form Definition & Rules
 // ---------------------------------------------------------------------------
 
-export type FieldType = "text" | "date" | "select" | "boolean" | "number" | "attachment";
+export type FieldType = "text" | "date" | "select" | "boolean" | "number" | "textarea" | "attachment";
 
 export interface FieldCondition {
   readonly key: string;

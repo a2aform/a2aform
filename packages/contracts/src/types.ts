@@ -23,6 +23,7 @@ export const FIELD_TYPES = [
   "number",
   "boolean",
   "select",
+  "textarea",
   "attachment",
 ] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];

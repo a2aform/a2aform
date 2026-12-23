@@ -39,6 +39,11 @@ function issue(code: string, path: string, extra: Partial<DefinitionIssue> = {})
   return { code, severity: "error", path, ...extra };
 }
 
+/** 单行文本与多行文本（textarea）的值都是字符串，长度、格式、正则规则同样适用。 */
+function isTextLike(type: string): boolean {
+  return type === "text" || type === "textarea";
+}
+
 function constantMatchesType(field: FieldDefinition, value: unknown): boolean {
   switch (field.type) {
     case "boolean":
@@ -48,6 +53,7 @@ function constantMatchesType(field: FieldDefinition, value: unknown): boolean {
     case "select":
       return typeof value === "string" && (field.options ?? []).some((o) => o.value === value);
     case "text":
+    case "textarea":
     case "date":
       return typeof value === "string";
     default:
@@ -211,16 +217,16 @@ function validateGenericRule(r: RuleDefinition, i: number, byKey: Map<string, Fi
     if (r[prop] !== undefined && !(allowed[r.op] ?? []).includes(prop)) issues.push(issue("RULE_PARAM_UNEXPECTED", path + "." + prop));
   }
   const t0 = targets[0];
-  const valueTypes = ["text", "number", "date", "select", "boolean"];
+  const valueTypes = ["text", "textarea", "number", "date", "select", "boolean"];
   switch (r.op) {
     case "required":
       break;
     case "format":
-      if (t0 && t0.type !== "text") issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
+      if (t0 && !isTextLike(t0.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
       if (!(VALUE_FORMATS as readonly unknown[]).includes(r.format)) issues.push(issue("RULE_FORMAT_INVALID", path + ".format"));
       break;
     case "length": {
-      if (t0 && t0.type !== "text") issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
+      if (t0 && !isTextLike(t0.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
       const okLen = (v: unknown) => v === undefined || (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10000);
       if (!okLen(r.minLength) || !okLen(r.maxLength) || (r.minLength === undefined && r.maxLength === undefined))
         issues.push(issue("RULE_LENGTH_INVALID", path));
@@ -229,14 +235,14 @@ function validateGenericRule(r: RuleDefinition, i: number, byKey: Map<string, Fi
       break;
     }
     case "numericRange": {
-      if (t0 && t0.type !== "number" && t0.type !== "text") issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
+      if (t0 && t0.type !== "number" && !isTextLike(t0.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
       const okNum = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v));
       if (!okNum(r.min) || !okNum(r.max) || (r.min === undefined && r.max === undefined)) issues.push(issue("RULE_RANGE_INVALID", path));
       else if (r.min !== undefined && r.max !== undefined && r.min > r.max) issues.push(issue("RULE_RANGE_INVALID", path));
       break;
     }
     case "pattern": {
-      if (t0 && t0.type !== "text") issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
+      if (t0 && !isTextLike(t0.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
       const c = checkSafePattern(r.pattern);
       if (!c.ok) issues.push(issue("RULE_PATTERN_UNSAFE", path + ".pattern", { detail: c.reason }));
       break;
@@ -247,7 +253,7 @@ function validateGenericRule(r: RuleDefinition, i: number, byKey: Map<string, Fi
         if (t && !valueTypes.includes(t.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[" + j + "]", { key: t.key }));
       });
       const [a, b] = targets;
-      if (a && b && a.type !== b.type && !(["text", "select"].includes(a.type) && ["text", "select"].includes(b.type)))
+      if (a && b && a.type !== b.type && !(["text", "textarea", "select"].includes(a.type) && ["text", "textarea", "select"].includes(b.type)))
         issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[1]", { key: b.key }));
       if (a && (a.type === "boolean" || a.type === "select") && r.compare && !["eq", "neq"].includes(r.compare))
         issues.push(issue("RULE_COMPARE_INVALID", path + ".compare"));
@@ -266,7 +272,7 @@ function validateGenericRule(r: RuleDefinition, i: number, byKey: Map<string, Fi
       break;
     }
     case "attachmentMatchesField": {
-      if (t0 && !["text", "number", "select"].includes(t0.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
+      if (t0 && !["text", "textarea", "number", "select"].includes(t0.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
       targets.slice(1).forEach((t, j) => {
         if (t && t.type !== "attachment") issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[" + (j + 1) + "]", { key: t.key }));
       });

@@ -4,8 +4,8 @@ export const LOCALES = ["zh-CN", "en", "ja", "es"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "zh-CN";
 
-export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "attachment";
-export const FIELD_TYPES: readonly FieldType[] = ["text", "date", "number", "boolean", "select", "attachment"];
+export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment";
+export const FIELD_TYPES: readonly FieldType[] = ["text", "date", "number", "boolean", "select", "textarea", "attachment"];
 export const MEDIA_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const EVIDENCE_KINDS = ["signedPage", "electronicCompletion"] as const;

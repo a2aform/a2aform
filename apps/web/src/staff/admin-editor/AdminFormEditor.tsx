@@ -58,7 +58,7 @@ interface Scenario {
   sample: { fields: Record<string, string>; attachments: Record<string, string>; issues: { key: string; code: string }[] };
 }
 
-const FIELD_TYPES: FieldType[] = ["text", "date", "number", "boolean", "select", "attachment"];
+const FIELD_TYPES: FieldType[] = ["text", "textarea", "date", "number", "boolean", "select", "attachment"];
 const GENERIC_OPS: RuleDefinition["op"][] = ["required", "format", "length", "numericRange", "pattern", "compare", "requiredWhen", "attachmentMatchesField"];
 const LEGACY_OPS: RuleDefinition["op"][] = ["dateOrder", "allowedEvidence", "matchingDocumentNumber", "allPartiesSigned"];
 const KNOWN_ISSUES = new Set([
