@@ -16,9 +16,7 @@ function navigate(to: string) {
 }
 
 function readInitialLang(fallback: Locale): SupportedLocale {
-  if (typeof window === "undefined") return fallback as SupportedLocale;
-  const q = new URLSearchParams(window.location.search).get("lang");
-  if (q === "zh-CN" || q === "en" || q === "ja" || q === "es") return q;
+  // The app-level provider already applies ?lang=, the saved preference and the browser language.
   return fallback as SupportedLocale;
 }
 
