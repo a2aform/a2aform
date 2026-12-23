@@ -81,6 +81,14 @@ export const FORM_RULE_OPS = [
   "allowedEvidence",
   "matchingDocumentNumber",
   "allPartiesSigned",
+  "required",
+  "format",
+  "length",
+  "numericRange",
+  "pattern",
+  "compare",
+  "requiredWhen",
+  "attachmentMatchesField",
 ] as const;
 export type FormRuleOp = (typeof FORM_RULE_OPS)[number];
 
@@ -92,6 +100,14 @@ export interface FormRule {
   keys: FieldKey[];
   code: string;
   accepts?: EvidenceKind[];
+  format?: "email" | "phone" | "idNumber";
+  minLength?: number;
+  maxLength?: number;
+  min?: number;
+  max?: number;
+  pattern?: string;
+  compare?: "eq" | "neq" | "lt" | "lte" | "gt" | "gte";
+  when?: { key: FieldKey; equals: string | number | boolean };
 }
 
 export interface FormCapabilities {
