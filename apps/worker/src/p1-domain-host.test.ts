@@ -1,6 +1,6 @@
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
@@ -15,8 +15,9 @@ const AGENT = "a2a_at_local_linxia_relocation";
 function seeded(): SqliteD1Database {
   const db = new SqliteD1Database(":memory:");
   applyMigrations(db, resolve(ROOT, "migrations/d1"));
-  execFileSync(process.execPath, ["scripts/local/seed-local.mjs", "--sql-only"], { cwd: ROOT, stdio: "pipe" });
-  db.raw.exec(execFileSync("cat", [resolve(ROOT, "scripts/local/seed-local.sql")], { encoding: "utf8" }));
+  // Read the committed seed only. Regenerating it here rewrote the shared file while other
+  // test files in the same parallel suite were reading it.
+  db.raw.exec(readFileSync(resolve(ROOT, "scripts/local/seed-local.sql"), "utf8"));
   return db;
 }
 
