@@ -48,10 +48,30 @@ export interface FormFieldDef {
 }
 
 export interface FormRuleDef {
-  op: "dateOrder" | "allowedEvidence" | "matchingDocumentNumber" | "allPartiesSigned";
+  op:
+    | "dateOrder"
+    | "allowedEvidence"
+    | "matchingDocumentNumber"
+    | "allPartiesSigned"
+    | "required"
+    | "format"
+    | "length"
+    | "numericRange"
+    | "pattern"
+    | "compare"
+    | "requiredWhen"
+    | "attachmentMatchesField";
   keys: string[];
   code: string;
   accepts?: Array<"signedPage" | "electronicCompletion">;
+  format?: "email" | "phone" | "idNumber";
+  minLength?: number;
+  maxLength?: number;
+  min?: number;
+  max?: number;
+  pattern?: string;
+  compare?: "eq" | "neq" | "lt" | "lte" | "gt" | "gte";
+  when?: { key: string; equals: string | number | boolean };
 }
 
 export interface FormManifest {
@@ -64,6 +84,7 @@ export interface FormManifest {
   defaultLanguage: string;
   auth: string;
   allowManualReview?: boolean;
+  manualReviewFieldKey?: string;
   capabilities: { web: boolean; mcp: boolean; a2a: boolean };
   rules?: FormRuleDef[];
   fields: FormFieldDef[];

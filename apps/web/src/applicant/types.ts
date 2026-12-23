@@ -45,6 +45,7 @@ export interface Manifest {
   auth: string;
   rules?: FormRule[];
   allowManualReview?: boolean;
+  manualReviewFieldKey?: string;
   paused?: boolean;
   verifiedDomain?: string;
   capabilities: {

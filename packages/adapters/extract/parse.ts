@@ -16,6 +16,9 @@ export interface ParsedDocument {
 
 const NO_LABEL = /(?:合同编号|合同号|契約番号|契約書番号|Contract\s*(?:No\.?|Number|#)|Lease\s*(?:No\.?|Number)|N[úu]mero\s+de\s+contrato|N\.º\s+de\s+contrato)\s*[:：#]?\s*([A-Za-z0-9][A-Za-z0-9-]{1,39})/i;
 
+// 通用表单附件上的编号标签（供应商执照、政务登记、发票等）。只在合同编号标签缺失时使用，安家补贴表的提取结果不变。
+const GENERIC_NO_LABEL = /(?:营业执照编号|执照编号|登记编号|注册号|发票号码|发票号|单据编号|申请编号|编[号碼]|番[号號]|登録番号|許可番号|Invoice\s*(?:No\.?|Number|#)|Licen[cs]e\s*(?:No\.?|Number)|Registration\s*(?:No\.?|Number)|Document\s*(?:No\.?|Number)|Reference\s*(?:No\.?|Number)|N[úu]mero\s+de\s+(?:factura|licencia|registro|documento))\s*[:：#]?\s*([A-Za-z0-9][A-Za-z0-9-]{1,39})/i;
+
 const normalizeNo = (v: string) =>
   v
     .normalize("NFKC") // 全角字母、数字与连字符（ＺＬ－２８４６）转为半角
@@ -31,7 +34,7 @@ function line(text: string, labels: RegExp): string | null {
 
 export function parseDocumentText(text: string, fieldKey: string): ParsedDocument {
   const t = text.replace(/\u00a0/g, " ").normalize("NFKC");
-  const noMatch = NO_LABEL.exec(t);
+  const noMatch = NO_LABEL.exec(t) ?? GENERIC_NO_LABEL.exec(t);
   const documentNo = noMatch?.[1] ? normalizeNo(noMatch[1]) : null;
 
   let evidenceKind: EvidenceKind | null = null;

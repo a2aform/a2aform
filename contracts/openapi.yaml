@@ -989,7 +989,10 @@ components:
       required: [op, keys, code]
       description: 供助手规划用的公开条件，按版本固定。预检以服务端重算为准。
       properties:
-        op: {type: string, enum: [dateOrder, allowedEvidence, matchingDocumentNumber, allPartiesSigned]}
+        op:
+          type: string
+          enum: [dateOrder, allowedEvidence, matchingDocumentNumber, allPartiesSigned, required, format, length, numericRange, pattern, compare, requiredWhen, attachmentMatchesField]
+          description: 前四种为安家补贴试点规则；其余为按表单定义配置的通用规则。
         keys: {$ref: '#/components/schemas/Keys'}
         code: {type: string}
         accepts:
@@ -997,6 +1000,21 @@ components:
           minItems: 1
           uniqueItems: true
           items: {type: string, enum: [signedPage, electronicCompletion]}
+        format: {type: string, enum: [email, phone, idNumber], description: format 规则的格式}
+        minLength: {type: integer, minimum: 0, description: length 规则的最少字符数}
+        maxLength: {type: integer, minimum: 0, description: length 规则的最多字符数}
+        min: {type: number, description: numericRange 规则的下限（含）}
+        max: {type: number, description: numericRange 规则的上限（含）}
+        pattern: {type: string, maxLength: 120, description: pattern 规则的受限正则，整体匹配；拒绝反向引用、前后查找与嵌套量词}
+        compare: {type: string, enum: [eq, neq, lt, lte, gt, gte], description: "compare 规则中 keys[0] 相对 keys[1] 的关系"}
+        when:
+          type: object
+          required: [key, equals]
+          additionalProperties: false
+          description: requiredWhen 规则的条件；条件成立且 keys[0] 为空时报错
+          properties:
+            key: {$ref: '#/components/schemas/FieldKey'}
+            equals: {type: [string, number, boolean]}
     Manifest:
       type: object
       required: [slug, formVersion, title, recipient, purpose, languages, defaultLanguage, auth, capabilities, fields]

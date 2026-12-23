@@ -1,4 +1,5 @@
 import type { PrecheckContext, PrecheckIssue } from "./types.ts";
+import { resolveManualReviewFieldKey } from "../../../forms/src/runtime.ts";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -24,6 +25,7 @@ function isFieldVisible(
 export function defaultPrecheckEvaluator(ctx: PrecheckContext): PrecheckIssue[] {
   const { manifest, fields, attachments, manualReviewReason, correctionOriginals } = ctx;
   const issues: PrecheckIssue[] = [];
+  const manualKey = resolveManualReviewFieldKey(manifest);
   const issueByKey = new Map<string, PrecheckIssue>();
 
   const pushIssue = (issue: PrecheckIssue) => {
@@ -41,7 +43,7 @@ export function defaultPrecheckEvaluator(ctx: PrecheckContext): PrecheckIssue[] 
       const currentVal =
         fieldDef.type === "attachment" ? (attachments[key]?.attachmentId ?? null) : (fields[key] ?? null);
       const manualOverride =
-        key === "signedProof" &&
+        key === manualKey &&
         currentVal === null &&
         manualReviewReason === "alternativeUnavailable" &&
         Boolean(manifest.allowManualReview);
@@ -63,7 +65,7 @@ export function defaultPrecheckEvaluator(ctx: PrecheckContext): PrecheckIssue[] 
     if (field.type === "attachment") {
       const att = attachments[field.key];
       if (!att) {
-        if (field.key === "signedProof" && manualReviewReason === "alternativeUnavailable" && manifest.allowManualReview) {
+        if (field.key === manualKey && manualReviewReason === "alternativeUnavailable" && manifest.allowManualReview) {
           pushIssue({
             key: field.key,
             code: "MANUAL_REVIEW_REQUESTED",

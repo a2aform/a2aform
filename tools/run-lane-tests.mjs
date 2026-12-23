@@ -9,6 +9,7 @@ const suites = [
     "packages/domain/src/__tests__/flow.test.ts",
     "packages/domain/src/__tests__/replay.test.ts",
     "packages/domain/src/__tests__/acceptance.test.ts",
+    "packages/domain/src/__tests__/generic-rules.test.ts",
   ]],
   ["G02 identity", [
     "packages/adapters/identity/test/identity.test.ts",
@@ -23,6 +24,7 @@ const suites = [
   ]],
   ["G05 forms & staff", [
     "packages/forms/src/forms.test.ts",
+    "packages/forms/src/generic-rules.test.ts",
     "apps/worker/src/staff/review.test.ts",
     "apps/web/src/staff/staff-web.test.ts",
   ]],

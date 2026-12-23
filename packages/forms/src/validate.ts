@@ -5,12 +5,16 @@ import {
   LOCALES,
   MAX_ATTACHMENT_BYTES,
   MEDIA_TYPES,
+  COMPARE_OPS,
+  LEGACY_RULE_OPS,
   RULE_OPS,
+  VALUE_FORMATS,
   isLocale,
   type FieldDefinition,
   type FormDraft,
   type RuleDefinition,
 } from "./model.ts";
+import { checkSafePattern } from "./safe-pattern.ts";
 
 export interface DefinitionIssue {
   code: string;
@@ -135,9 +139,18 @@ export function validateDefinition(draft: FormDraft): DefinitionIssue[] {
     }
   }
 
+  if (draft.manualReviewFieldKey !== undefined) {
+    const mf = byKey.get(draft.manualReviewFieldKey);
+    if (!mf || mf.type !== "attachment") issues.push(issue("MANUAL_REVIEW_FIELD_INVALID", "manualReviewFieldKey", { detail: String(draft.manualReviewFieldKey) }));
+  }
+
   const rules = Array.isArray(draft.rules) ? draft.rules : [];
   rules.forEach((r: RuleDefinition, i) => {
     const path = "rules[" + i + "]";
+    if (r && RULE_OPS.includes(r.op) && !(LEGACY_RULE_OPS as readonly string[]).includes(r.op)) {
+      validateGenericRule(r, i, byKey, issues);
+      return;
+    }
     if (!r || !RULE_OPS.includes(r.op)) {
       issues.push(issue("RULE_OP_INVALID", path + ".op"));
       return;
@@ -153,6 +166,7 @@ export function validateDefinition(draft: FormDraft): DefinitionIssue[] {
       else if (!spec.types[j]!.includes(target.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[" + j + "]", { key: k }));
     });
     if (typeof r.code !== "string" || !/^[A-Z][A-Z0-9_]{1,63}$/.test(r.code)) issues.push(issue("RULE_CODE_INVALID", path + ".code"));
+    for (const prop of GENERIC_ONLY_PROPS) if (r[prop] !== undefined) issues.push(issue("RULE_PARAM_UNEXPECTED", path + "." + prop));
     if (r.op === "allowedEvidence") {
       const acc = r.accepts ?? [];
       if (acc.length === 0 || new Set(acc).size !== acc.length || acc.some((a) => !(EVIDENCE_KINDS as readonly string[]).includes(a)))
@@ -163,6 +177,102 @@ export function validateDefinition(draft: FormDraft): DefinitionIssue[] {
   });
   void LOCALES;
   return dedupe(issues);
+}
+
+const GENERIC_ONLY_PROPS = ["format", "minLength", "maxLength", "min", "max", "pattern", "compare", "when"] as const;
+
+function validateGenericRule(r: RuleDefinition, i: number, byKey: Map<string, FieldDefinition>, issues: DefinitionIssue[]): void {
+  const path = "rules[" + i + "]";
+  if (typeof r.code !== "string" || !/^[A-Z][A-Z0-9_]{1,63}$/.test(r.code)) issues.push(issue("RULE_CODE_INVALID", path + ".code"));
+  if (r.accepts !== undefined) issues.push(issue("RULE_ACCEPTS_UNEXPECTED", path + ".accepts"));
+  const keys = Array.isArray(r.keys) ? r.keys : [];
+  const expected = r.op === "compare" ? 2 : r.op === "attachmentMatchesField" ? -1 : 1;
+  if (expected === -1 ? keys.length < 2 : keys.length !== expected) {
+    issues.push(issue("RULE_KEYS_INVALID", path + ".keys"));
+    return;
+  }
+  if (r.op !== "attachmentMatchesField" && new Set(keys).size !== keys.length) issues.push(issue("RULE_KEYS_INVALID", path + ".keys"));
+  const targets = keys.map((k, j) => {
+    const t = byKey.get(k);
+    if (!t) issues.push(issue("RULE_UNKNOWN_KEY", path + ".keys[" + j + "]", { detail: k }));
+    return t;
+  });
+  const allowed: Partial<Record<RuleDefinition["op"], readonly string[]>> = {
+    required: [],
+    format: ["format"],
+    length: ["minLength", "maxLength"],
+    numericRange: ["min", "max"],
+    pattern: ["pattern"],
+    compare: ["compare"],
+    requiredWhen: ["when"],
+    attachmentMatchesField: [],
+  };
+  for (const prop of GENERIC_ONLY_PROPS) {
+    if (r[prop] !== undefined && !(allowed[r.op] ?? []).includes(prop)) issues.push(issue("RULE_PARAM_UNEXPECTED", path + "." + prop));
+  }
+  const t0 = targets[0];
+  const valueTypes = ["text", "number", "date", "select", "boolean"];
+  switch (r.op) {
+    case "required":
+      break;
+    case "format":
+      if (t0 && t0.type !== "text") issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
+      if (!(VALUE_FORMATS as readonly unknown[]).includes(r.format)) issues.push(issue("RULE_FORMAT_INVALID", path + ".format"));
+      break;
+    case "length": {
+      if (t0 && t0.type !== "text") issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
+      const okLen = (v: unknown) => v === undefined || (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10000);
+      if (!okLen(r.minLength) || !okLen(r.maxLength) || (r.minLength === undefined && r.maxLength === undefined))
+        issues.push(issue("RULE_LENGTH_INVALID", path));
+      else if (r.minLength !== undefined && r.maxLength !== undefined && r.minLength > r.maxLength)
+        issues.push(issue("RULE_LENGTH_INVALID", path));
+      break;
+    }
+    case "numericRange": {
+      if (t0 && t0.type !== "number" && t0.type !== "text") issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
+      const okNum = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v));
+      if (!okNum(r.min) || !okNum(r.max) || (r.min === undefined && r.max === undefined)) issues.push(issue("RULE_RANGE_INVALID", path));
+      else if (r.min !== undefined && r.max !== undefined && r.min > r.max) issues.push(issue("RULE_RANGE_INVALID", path));
+      break;
+    }
+    case "pattern": {
+      if (t0 && t0.type !== "text") issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
+      const c = checkSafePattern(r.pattern);
+      if (!c.ok) issues.push(issue("RULE_PATTERN_UNSAFE", path + ".pattern", { detail: c.reason }));
+      break;
+    }
+    case "compare": {
+      if (!(COMPARE_OPS as readonly unknown[]).includes(r.compare)) issues.push(issue("RULE_COMPARE_INVALID", path + ".compare"));
+      targets.forEach((t, j) => {
+        if (t && !valueTypes.includes(t.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[" + j + "]", { key: t.key }));
+      });
+      const [a, b] = targets;
+      if (a && b && a.type !== b.type && !(["text", "select"].includes(a.type) && ["text", "select"].includes(b.type)))
+        issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[1]", { key: b.key }));
+      if (a && (a.type === "boolean" || a.type === "select") && r.compare && !["eq", "neq"].includes(r.compare))
+        issues.push(issue("RULE_COMPARE_INVALID", path + ".compare"));
+      break;
+    }
+    case "requiredWhen": {
+      const w = r.when;
+      if (!w || typeof w.key !== "string" || !["string", "number", "boolean"].includes(typeof w.equals)) {
+        issues.push(issue("RULE_WHEN_INVALID", path + ".when"));
+        break;
+      }
+      const target = byKey.get(w.key);
+      if (!target) issues.push(issue("RULE_UNKNOWN_KEY", path + ".when.key", { detail: w.key }));
+      else if (target.type === "attachment") issues.push(issue("RULE_WHEN_INVALID", path + ".when.key", { detail: w.key }));
+      else if (!constantMatchesType(target, w.equals)) issues.push(issue("RULE_WHEN_TYPE_MISMATCH", path + ".when", { detail: w.key }));
+      break;
+    }
+    case "attachmentMatchesField": {
+      if (t0 && !["text", "number", "select"].includes(t0.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
+      targets.slice(1).forEach((t, j) => {
+        if (t && t.type !== "attachment") issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[" + (j + 1) + "]", { key: t.key }));
+      });
+      break;
+    }
+  }
 }
 
 function dedupe(list: DefinitionIssue[]): DefinitionIssue[] {

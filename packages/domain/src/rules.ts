@@ -9,6 +9,9 @@ import {
   type PrecheckIssueCode,
   type PrecheckResult,
 } from "./types.ts";
+import { checkSafePattern } from "../../forms/src/safe-pattern.ts";
+
+type RuleDefinition = FormDefinition["rules"][number];
 
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -156,7 +159,18 @@ export function evaluatePrecheck(
 
   // 6. Declarative form rules
   for (const rule of form.rules) {
-    if (!evaluateCondition(rule.when, data)) continue;
+    if (isGenericOp(rule.op)) {
+      evaluateGenericRule(rule as GenericRule, {
+        data,
+        issues,
+        activeKeys: new Set(activeFields.map((f) => f.key)),
+        fieldByKey: new Map(form.fields.map((f) => [f.key, f])),
+        visible: (k) => activeFields.some((f) => f.key === k),
+        lookupAttachment,
+      });
+      continue;
+    }
+    if (!evaluateCondition(("when" in rule ? rule.when : undefined), data)) continue;
 
     if (rule.op === "requiredIf") {
       const targetKey = rule.keys[0];
@@ -260,4 +274,200 @@ export function evaluatePrecheck(
     issues: issueList,
     issueMap: issues,
   };
+}
+
+
+// ---------------------------------------------------------------------------
+// Generic, definition-driven rules
+// ---------------------------------------------------------------------------
+
+type GenericRule = Extract<RuleDefinition, { op: "required" | "format" | "length" | "numericRange" | "pattern" | "compare" | "requiredWhen" | "attachmentMatchesField" }>;
+
+const GENERIC_OPS: ReadonlySet<string> = new Set(["required", "format", "length", "numericRange", "pattern", "compare", "requiredWhen", "attachmentMatchesField"]);
+
+export function isGenericOp(op: string): boolean {
+  return GENERIC_OPS.has(op);
+}
+
+const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_\x60{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const PHONE_RE = /^\+?[0-9][0-9 ().-]{4,24}[0-9]$/;
+const ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
+const ID_CHECK = "10X98765432";
+
+export function isValidEmail(value: string): boolean {
+  return value.length <= 254 && EMAIL_RE.test(value);
+}
+
+export function isValidPhone(value: string): boolean {
+  if (!PHONE_RE.test(value)) return false;
+  const digits = value.replace(/\D/g, "").length;
+  return digits >= 6 && digits <= 15;
+}
+
+/** 18 位居民身份证号（含校验码）或 15 位旧号；也接受 6–20 位字母数字证件号（护照等）。 */
+export function isValidIdNumber(value: string): boolean {
+  const v = value.normalize("NFKC").trim().toUpperCase();
+  if (/^\d{17}[\dX]$/.test(v)) {
+    if (!isStrictIsoDate(v.slice(6, 10) + "-" + v.slice(10, 12) + "-" + v.slice(12, 14))) return false;
+    let sum = 0;
+    for (let i = 0; i < 17; i++) sum += Number(v[i]) * ID_WEIGHTS[i]!;
+    return ID_CHECK[sum % 11] === v[17];
+  }
+  if (/^\d{15}$/.test(v)) return isStrictIsoDate("19" + v.slice(6, 8) + "-" + v.slice(8, 10) + "-" + v.slice(10, 12));
+  return /^[A-Z0-9]{6,20}$/.test(v) && /\d/.test(v);
+}
+
+export function checkFormat(format: string | undefined, value: string): boolean {
+  if (format === "email") return isValidEmail(value);
+  if (format === "phone") return isValidPhone(value);
+  if (format === "idNumber") return isValidIdNumber(value);
+  return true;
+}
+
+const NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+
+function toNumber(value: string): number | null {
+  const v = value.normalize("NFKC").trim();
+  if (!NUMBER_RE.test(v)) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function isEmpty(value: string | undefined): boolean {
+  return value === undefined || value.trim() === "";
+}
+
+const BLOCKING_ATTACHMENT_CODES: ReadonlySet<string> = new Set(["INVALID_ATTACHMENT", "UNSAFE_ATTACHMENT", "EVIDENCE_NOT_ACCEPTED"]);
+
+interface GenericCtx {
+  data: Readonly<Record<string, string>>;
+  issues: Record<string, PrecheckIssueCode>;
+  activeKeys: Set<string>;
+  fieldByKey: Map<string, FieldDefinition>;
+  visible: (key: string) => boolean;
+  lookupAttachment: AttachmentLookup;
+}
+
+function compareValues(a: string, b: string, typeA: string | undefined, typeB: string | undefined): number | null {
+  if (typeA === "date" || typeB === "date" || (isStrictIsoDate(a) && isStrictIsoDate(b))) {
+    if (!isStrictIsoDate(a) || !isStrictIsoDate(b)) return null;
+    return a === b ? 0 : a < b ? -1 : 1;
+  }
+  const na = toNumber(a);
+  const nb = toNumber(b);
+  if (na !== null && nb !== null) return na === nb ? 0 : na < nb ? -1 : 1;
+  if (typeA === "number" || typeB === "number") return null;
+  const x = a.normalize("NFKC").trim();
+  const y = b.normalize("NFKC").trim();
+  return x === y ? 0 : x < y ? -1 : 1;
+}
+
+function evaluateGenericRule(rule: GenericRule, ctx: GenericCtx): void {
+  const { data, issues } = ctx;
+  const key = rule.keys[0];
+  if (!key) return;
+  const setIssue = (k: string, code: PrecheckIssueCode) => {
+    if (!(k in issues)) issues[k] = code;
+  };
+
+  if (rule.op === "required") {
+    if (!ctx.visible(key)) return;
+    if (isEmpty(data[key])) setIssue(key, rule.code || "MISSING");
+    return;
+  }
+
+  if (rule.op === "requiredWhen") {
+    if (!ctx.visible(key) || !rule.requiredWhen) return;
+    const cond = rule.requiredWhen;
+    if (!ctx.visible(cond.key)) return;
+    const actual = data[cond.key];
+    if (actual === undefined || actual !== String(cond.equals)) return;
+    if (isEmpty(data[key])) setIssue(key, rule.code || "MISSING");
+    return;
+  }
+
+  if (rule.op === "attachmentMatchesField") {
+    const expected = data[key];
+    if (isEmpty(expected)) return;
+    for (const attKey of rule.keys.slice(1)) {
+      const id = data[attKey];
+      if (id === undefined || !ctx.visible(attKey)) continue;
+      if (BLOCKING_ATTACHMENT_CODES.has(issues[attKey] ?? "")) continue;
+      const meta = ctx.lookupAttachment(attKey, id);
+      const docNo = meta?.documentNumber;
+      if (meta && typeof docNo === "string" && docNo.trim() !== "" && normalizeDocNo(docNo) !== normalizeDocNo(expected!)) {
+        setIssue(attKey, rule.code);
+      }
+    }
+    return;
+  }
+
+  if (!ctx.visible(key)) return;
+  const value = data[key];
+  if (isEmpty(value)) return;
+  const v = value!;
+
+  switch (rule.op) {
+    case "format":
+      if (!checkFormat(rule.format, v.trim())) setIssue(key, rule.code);
+      return;
+    case "length": {
+      const len = [...v].length;
+      if (rule.minLength !== undefined && len < rule.minLength) setIssue(key, rule.code);
+      else if (rule.maxLength !== undefined && len > rule.maxLength) setIssue(key, rule.code);
+      return;
+    }
+    case "numericRange": {
+      const n = toNumber(v);
+      if (n === null) {
+        setIssue(key, rule.code);
+        return;
+      }
+      if (rule.min !== undefined && n < rule.min) setIssue(key, rule.code);
+      else if (rule.max !== undefined && n > rule.max) setIssue(key, rule.code);
+      return;
+    }
+    case "pattern": {
+      if (!rule.pattern || !checkSafePattern(rule.pattern).ok) return;
+      if (!safeTest(rule.pattern, v)) setIssue(key, rule.code);
+      return;
+    }
+    case "compare": {
+      const other = rule.keys[1];
+      if (!other || !ctx.visible(other)) return;
+      const b = data[other];
+      if (isEmpty(b)) return;
+      const ta = ctx.fieldByKey.get(key)?.type;
+      const tb = ctx.fieldByKey.get(other)?.type;
+      const c = compareValues(v, b!, ta, tb);
+      const op = rule.compare ?? "eq";
+      let ok: boolean;
+      if (c === null) ok = false;
+      else if (op === "eq") ok = c === 0;
+      else if (op === "neq") ok = c !== 0;
+      else if (op === "lt") ok = c < 0;
+      else if (op === "lte") ok = c <= 0;
+      else if (op === "gt") ok = c > 0;
+      else ok = c >= 0;
+      if (!ok) setIssue(key, rule.code);
+      return;
+    }
+  }
+}
+
+export function normalizeDocNo(v: string): string {
+  return v
+    .normalize("NFKC")
+    .replace(/[‐‑‒–—―]/g, "-")
+    .replace(/\s+/g, "")
+    .toUpperCase();
+}
+
+function safeTest(pattern: string, value: string): boolean {
+  if (value.length > 256) return false;
+  try {
+    return new RegExp("^(?:" + pattern + ")$", "u").test(value);
+  } catch {
+    return false;
+  }
 }
