@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] — `docs/delivery-refresh-r15` Round 15 (2026-12-23)
+### Changed
+- Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`) refreshed: round 14 (`016ffb5`, PR #23 and PR #24) deployed 12:24 CST; round 15 (`e989ce4`, PR #25 server HTML language and PR #26 sign-in language) deployed 13:02 CST with a localized demo sign-in page; R2 still unavailable. Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.
+
+## [Unreleased] — `integration/round9` rounds 14–15 (2026-12-23)
+### Fixed
+- `<html lang>` follows `?lang=` on every SPA page after load; `?lang=` also applies to the home, staff and admin pages (#24).
+- The HTML served by the Worker for SPA pages carries `<html lang>` from a supported `?lang=` (#25).
+### Added
+- `/auth/login` forwards the active UI language to the identity provider as `ui_locales` (#26).
+
 ## [Unreleased] — `docs/delivery-refresh-r13` Round 13 (2026-12-23)
 ### Changed
 - Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`) refreshed: admin form editor UI (PR #19) deployed in staging round 12; editor layout PR #20, cost amounts PR #21 and applicant not-found fix PR #22 merged and deployed in staging round 13 (`31974ed`); the missing-form endless-loading issue is fixed; R2 still unavailable.

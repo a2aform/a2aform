@@ -1,5 +1,15 @@
 # Test & Verification Report — `integration/round9` after rounds 9b–12 (2026-12-23)
 
+# Test & Verification Report — Round 15 delivery refresh (2026-12-23)
+
+## Summary
+- Branch `docs/delivery-refresh-r15`, based on `integration/round9` e989ce4 (after #25, #26). Documentation only; no product code changed in this branch.
+- Round 14: `integration/round9` 016ffb5 (merge of #23 `docs/delivery-refresh-r13` 9881dec -> d85068a, and #24 `fix/html-lang` 4bc6727 -> 016ffb5). `pnpm verify` PASS; full Playwright, four projects: 308 passed, 32 failed, all 32 the pending NOT_RUN placeholders (repository-external `evidence/r14-integration/`).
+- Round 15: `integration/round9` e989ce4 (merge of #25 `fix/server-html-lang` 6041d11 -> 2139805, and #26 `feature/signin-lang` 405f409 -> e989ce4). `pnpm verify` PASS; full Playwright: 312 passed, 32 failed, all 32 the pending NOT_RUN placeholders (repository-external `evidence/r15-integration/`).
+- Staging round 14 (`016ffb5`, Worker `0fe4a673`, 12:24 CST, rollback `cc953b51`): `/healthz` coreSha `016ffb5`; `/readyz` 503 files missing. Rendered `<html lang>` matched `?lang=` (zh-CN, en, ja, es) on home, applicant form, not-found page, my cases, staff inbox, admin list and admin editor, and after switcher changes: 71 passed, 0 failed. The raw HTML served by the Worker still had `<html lang="zh-CN">` (`evidence/staging-r14/`).
+- Staging round 15 (`e989ce4`, Worker `c928d0c2`, 13:02 CST, rollback `0fe4a673`; separate demo IdP `719f004d`, rollback `38b9733b`): `/healthz` coreSha `e989ce4`; `/readyz` 503 files missing. Raw served HTML now carries `<html lang>` from a supported `?lang=`; `/auth/login` forwards the language as `ui_locales`; the demo sign-in page shows zh-CN, en, ja, es and keeps the language after a wrong access code: server-language and sign-in checks 73 passed, 0 failed. Rendered `<html lang>` recheck: 71 passed, 0 failed. Earlier staging checks (sign-in, not-found page, admin editor, upload 503) passed as before. Cases 25 before and after (`evidence/staging-r15/`).
+- Acceptance unchanged: 49 PASS, 7 NOT_RUN.
+
 # Test & Verification Report — Round 13 delivery refresh and AF-034 recheck (2026-12-23)
 
 ## Summary
