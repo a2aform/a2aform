@@ -391,5 +391,10 @@
   "admin.issue.SELECT_OPTIONS_INVALID": "単一選択の項目には少なくとも 1 つの選択肢が必要で、値は重複できません。",
   "admin.issue.other": "定義に問題があります。",
   "admin.cards.expandAll": "すべて展開",
-  "admin.cards.collapseAll": "すべて折りたたむ"
+  "admin.cards.collapseAll": "すべて折りたたむ",
+  "form.unavailable.title": "フォームが見つからないか、利用できません",
+  "form.unavailable.body": "このリンクに対応する利用可能なフォームが見つかりませんでした。リンクが正しいか確認するか、リンクを案内した組織にお問い合わせください。",
+  "form.loadFailed.title": "フォームを読み込めませんでした",
+  "form.loadFailed.body": "フォームの読み込み中に問題が発生しました。しばらくしてからもう一度お試しください。",
+  "form.unavailable.home": "ホームに戻る"
 }

@@ -391,5 +391,10 @@
   "admin.issue.SELECT_OPTIONS_INVALID": "单选字段需要至少一个选项，且选项值不能重复。",
   "admin.issue.other": "定义存在问题。",
   "admin.cards.expandAll": "全部展开",
-  "admin.cards.collapseAll": "全部收起"
+  "admin.cards.collapseAll": "全部收起",
+  "form.unavailable.title": "找不到表单或表单不可用",
+  "form.unavailable.body": "没有找到这个链接对应的可用表单。请检查链接是否正确，或联系提供该链接的机构。",
+  "form.loadFailed.title": "表单暂时无法加载",
+  "form.loadFailed.body": "加载表单时出现问题，请稍后重试。",
+  "form.unavailable.home": "返回首页"
 }

@@ -391,5 +391,10 @@
   "admin.issue.SELECT_OPTIONS_INVALID": "A single-choice field needs at least one option, and option values must be unique.",
   "admin.issue.other": "There is a problem with the definition.",
   "admin.cards.expandAll": "Expand all",
-  "admin.cards.collapseAll": "Collapse all"
+  "admin.cards.collapseAll": "Collapse all",
+  "form.unavailable.title": "Form not found or unavailable",
+  "form.unavailable.body": "No available form was found for this link. Check that the link is correct, or contact the organization that gave it to you.",
+  "form.loadFailed.title": "The form could not be loaded",
+  "form.loadFailed.body": "Something went wrong while loading the form. Please try again later.",
+  "form.unavailable.home": "Back to home"
 }

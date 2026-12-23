@@ -391,5 +391,10 @@
   "admin.issue.SELECT_OPTIONS_INVALID": "Un campo de opción única necesita al menos una opción, y los valores deben ser únicos.",
   "admin.issue.other": "Hay un problema con la definición.",
   "admin.cards.expandAll": "Expandir todo",
-  "admin.cards.collapseAll": "Contraer todo"
+  "admin.cards.collapseAll": "Contraer todo",
+  "form.unavailable.title": "Formulario no encontrado o no disponible",
+  "form.unavailable.body": "No se encontró ningún formulario disponible para este enlace. Compruebe que el enlace es correcto o contacte con la organización que se lo proporcionó.",
+  "form.loadFailed.title": "No se pudo cargar el formulario",
+  "form.loadFailed.body": "Se produjo un problema al cargar el formulario. Inténtelo de nuevo más tarde.",
+  "form.unavailable.home": "Volver al inicio"
 }
