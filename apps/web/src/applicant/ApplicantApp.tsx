@@ -14,6 +14,7 @@ import type {
   Precheck,
   UploadFileInput,
 } from "./types";
+import { ApplicantApiError } from "./types";
 import { CaseEditorView } from "./views/CaseEditorView";
 import { CaseStatusView } from "./views/CaseStatusView";
 import { ConfirmationView } from "./views/ConfirmationView";
@@ -81,16 +82,23 @@ function ApplicantAppInner({
   const [loading, setLoading] = useState(false);
   const [liveMsg, setLiveMsg] = useState("");
   const [topError, setTopError] = useState<string | null>(null);
+  // Set when the form manifest cannot be loaded, so the page does not stay on "Loading…".
+  const [manifestError, setManifestError] = useState<{ notFound: boolean; message: string } | null>(null);
 
   const loadBootstrap = useCallback(async () => {
     setTopError(null);
+    let manifestFailure: unknown = null;
     try {
       const [mRes, sess, grantList] = await Promise.all([
-        client.getManifest(slug, locale, activeCase?.formVersion),
+        client.getManifest(slug, locale, activeCase?.formVersion).catch((err: unknown) => {
+          manifestFailure = err ?? new Error("manifest");
+          throw err;
+        }),
         client.getSession(),
         client.listGrants(),
       ]);
       setManifest(mRes.manifest);
+      setManifestError(null);
       setSession(sess);
       setGrants(grantList);
       if (sess.signedIn) {
@@ -103,9 +111,15 @@ function ApplicantAppInner({
         setPrecheck(refreshed);
       }
     } catch (err) {
+      if (manifestFailure) {
+        // 404 covers unknown slugs and forms that are not published; the API answers both the same way.
+        const notFound = manifestFailure instanceof ApplicantApiError && manifestFailure.status === 404;
+        setManifestError({ notFound, message: manifestFailure instanceof Error ? manifestFailure.message : "" });
+        return;
+      }
       setTopError(err instanceof Error ? err.message : t("error.unknownResult"));
     }
-  }, [client, slug, locale, activeCase?.caseId, activeCase?.formVersion]);
+  }, [client, slug, locale, activeCase?.caseId, activeCase?.formVersion, t]);
 
   useEffect(() => {
     void loadBootstrap();
@@ -359,9 +373,20 @@ function ApplicantAppInner({
   }, [session.signedIn, route.name, t]);
 
   if (!manifest) {
+    if (manifestError) {
+      return (
+        <div style={{ padding: "24px" }} data-testid="form-unavailable">
+          <h1>{manifestError.notFound ? t("form.unavailable.title") : t("form.loadFailed.title")}</h1>
+          <p role="alert">{manifestError.notFound ? t("form.unavailable.body") : t("form.loadFailed.body")}</p>
+          <p>
+            <a href={"/".concat(locale ? "?lang=" + encodeURIComponent(locale) : "")}>{t("form.unavailable.home")}</a>
+          </p>
+        </div>
+      );
+    }
     return (
       <div style={{ padding: "24px" }}>
-        <p>{t("common.loading")}</p>
+        <p>{topError ?? t("common.loading")}</p>
       </div>
     );
   }
