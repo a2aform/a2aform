@@ -51,6 +51,7 @@ const suites = [
     "apps/worker/src/upload-without-storage.test.ts",
     "apps/worker/src/seed-file-concurrency.test.ts",
     "apps/worker/src/spa-html-lang.test.ts",
+    "apps/worker/src/offline-local-accounts.test.ts",
   ]],
 ];
 
