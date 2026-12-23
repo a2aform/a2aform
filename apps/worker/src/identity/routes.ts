@@ -20,6 +20,23 @@ import { errorToResponse, jsonNoStore, withResolvedPrincipal } from "./middlewar
 import { handleStandardOAuthRoutes, type OAuthEndpointDeps } from "./oauth-endpoints.ts";
 import type { OAuthBrowserDeps } from "./oauth-browser.ts";
 
+const LOGIN_UI_LOCALES = new Set(["zh-CN", "en", "ja", "es"]);
+
+/** UI language for the identity provider: ?lang= on /auth/login, else ?lang= inside a same-site returnTo. */
+export function loginUiLocale(url: URL, returnTo: string | null): string | null {
+  const direct = url.searchParams.get("lang");
+  if (direct && LOGIN_UI_LOCALES.has(direct)) return direct;
+  if (returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")) {
+    try {
+      const inner = new URL(returnTo, "https://return.invalid").searchParams.get("lang");
+      if (inner && LOGIN_UI_LOCALES.has(inner)) return inner;
+    } catch {
+      // ignore malformed returnTo
+    }
+  }
+  return null;
+}
+
 const OIDC_STATE_COOKIE = "__Host-a2aform-oidc";
 
 export interface IdentityWorkerDeps {
@@ -92,8 +109,17 @@ export async function handleIdentityRoutes(
         tenantId: tenant.tenantId,
         returnTo,
       });
+      // Pass a supported UI language on to the identity provider as the standard
+      // ui_locales parameter: explicit ?lang= on /auth/login, else ?lang= inside returnTo.
+      const uiLocale = loginUiLocale(url, returnTo);
+      let loginLocation = authorizationUrl;
+      if (uiLocale) {
+        const target = new URL(authorizationUrl);
+        target.searchParams.set("ui_locales", uiLocale);
+        loginLocation = target.toString();
+      }
       const headers = new Headers({
-        location: authorizationUrl,
+        location: loginLocation,
         "cache-control": "no-store",
         "set-cookie": `${OIDC_STATE_COOKIE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
       });
