@@ -322,14 +322,14 @@ export function StaffConsoleApp({
 
   return (
     <div style={{ maxWidth: 960, margin: "0 auto", padding: "24px 16px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 16 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 22 }}>{t("staffConsole.title")}</h1>
           <p style={{ margin: "4px 0 0", fontSize: 13, color: "#666" }}>
             {t("nav.signedInAs", { name: principalId || t("staffConsole.anonymous") })}
           </p>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
           <button type="button" onClick={() => go("/staff")}>{t("staffConsole.reviewQueue")}</button>
           <button type="button" onClick={() => go("/admin/forms")}>{t("staffConsole.adminForms")}</button>
           <button type="button" onClick={() => go("/f/relocation")}>{t("staffConsole.applicantForm")}</button>
@@ -354,16 +354,16 @@ export function StaffConsoleApp({
           {cases.length === 0 ? (
             <p data-testid="staff-queue-empty">{t("staffConsole.emptyQueue")}</p>
           ) : (
-            <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <div style={{ overflowX: "auto", maxWidth: "100%", WebkitOverflowScrolling: "touch" }}>
             <table style={{ width: "100%", minWidth: 640, borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid #e5e7eb" }}>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.caseId")}</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.form")}</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.applicant")}</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.status")}</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.version")}</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.action")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.caseId")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.form")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.applicant")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.status")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.version")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.action")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -375,7 +375,7 @@ export function StaffConsoleApp({
                     <td style={{ padding: 8 }} data-testid={`staff-queue-status-${c.caseId}`} data-status={c.status || c.reviewStatus || ""}>
                       <strong>{staffStatusLabel(c.status || c.reviewStatus || "", c.form, t, hasKey)}</strong>
                     </td>
-                    <td style={{ padding: 8 }}>{t("common.version", { version: c.version })}</td>
+                    <td style={{ padding: 8, whiteSpace: "nowrap" }}>{t("common.version", { version: c.version })}</td>
                     <td style={{ padding: 8 }}>
                       <button
                         type="button"
@@ -523,11 +523,11 @@ export function StaffConsoleApp({
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid #e5e7eb" }}>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.slug")}</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.enabled")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.slug")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.enabled")}</th>
                   <th style={{ padding: 8 }}>MCP</th>
                   <th style={{ padding: 8 }}>A2A</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.version")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.version")}</th>
                 </tr>
               </thead>
               <tbody>

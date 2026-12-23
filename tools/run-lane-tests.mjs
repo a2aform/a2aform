@@ -56,6 +56,7 @@ const suites = [
     "apps/worker/src/offline-local-accounts.test.ts",
     "apps/worker/src/generic-forms-r17.test.ts",
     "apps/worker/src/staff-console-i18n.test.ts",
+    "apps/worker/src/low-gaps-r18.test.ts",
   ]],
 ];
 

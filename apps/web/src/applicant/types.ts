@@ -98,6 +98,10 @@ export interface Confirmation {
   confirmationUrl: string;
   expiresAt: string;
   isCorrection?: boolean;
+  /** Server state of the confirmation link (OPEN while it can still be confirmed). */
+  state?: "OPEN" | "CONSUMED" | "EXPIRED" | "INVALIDATED";
+  /** Submission round this confirmation belongs to: 1 = initial, 2+ = correction. */
+  round?: number;
   changedAttachments?: Array<{
     key: string;
     oldFileName?: string;

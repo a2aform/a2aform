@@ -1484,6 +1484,8 @@ export class D1CaseRepository {
     title: string;
     /** 案件所属表单的 slug；确认页据此加载正确的表单定义。 */
     slug: string;
+    /** 本次确认对应的提交轮次：1 为首次提交，2 起为补件提交。 */
+    round: number;
     caseView: CaseView;
   }> {
     if (ctx.channel !== "WEB") {
@@ -1516,9 +1518,24 @@ export class D1CaseRepository {
     }
 
     const caseView = await this.#buildCaseView(ctx, row);
+    // Round of this confirmation = 1 + submissions of this case made through confirmations
+    // created before it. Counting receipts + 1 is wrong once this confirmation is consumed.
+    const earlier = await this.#db
+      .prepare(
+        `SELECT COUNT(*) AS n
+         FROM submissions s
+         JOIN confirmations c
+           ON c.tenant_id = s.tenant_id AND c.confirmation_id = s.confirmation_id
+         WHERE s.tenant_id = ?1 AND s.case_id = ?2
+           AND (c.created_at < ?3 OR (c.created_at = ?3 AND c.confirmation_id < ?4))
+           AND c.confirmation_id <> ?4`,
+      )
+      .bind(ctx.tenantId, conf.case_id, conf.created_at, conf.confirmation_id)
+      .first<{ n: number }>();
     return {
       confirmationId: conf.confirmation_id,
       state: conf.state,
+      round: (earlier?.n ?? 0) + 1,
       expiresAt: toIso(conf.expires_at),
       recipient: manifest.recipient,
       purpose: manifest.purpose,

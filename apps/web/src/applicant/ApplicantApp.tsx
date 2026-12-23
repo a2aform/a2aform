@@ -61,6 +61,18 @@ function ApplicantAppInner({
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const bootstrapSlugRef = useRef<string>(initialSlug);
   bootstrapSlugRef.current = slug;
+  // Updated synchronously when the confirmation preview resolves the case's form, so a bootstrap
+  // response for the default slug that lands before the re-render cannot overwrite the case's form.
+  const updateSlug = useCallback((next: string) => {
+    bootstrapSlugRef.current = next;
+    setSlug(next);
+  }, []);
+  // /confirm/:id starts from the default slug ("relocation"). Until the confirmation preview
+  // has told us which form the case belongs to, the bootstrap manifest is the default form's and
+  // must not be shown.
+  const confirmSlugResolvedRef = useRef<boolean>(!(initialRoute.name === "confirmation" && initialSlug === "relocation"));
+  const routeNameRef = useRef<ApplicantRoute["name"]>(initialRoute.name);
+  routeNameRef.current = route.name;
   const [session, setSession] = useState<ApplicantSession>({ signedIn: false });
   const [cases, setCases] = useState<CaseSummary[]>([]);
   const [activeCase, setActiveCaseState] = useState<Case | null>(null);
@@ -103,6 +115,7 @@ function ApplicantAppInner({
         client.listGrants(),
       ]);
       if (bootstrapSlugRef.current !== requestedSlug) return;
+      if (!confirmSlugResolvedRef.current && routeNameRef.current === "confirmation") return;
       setManifest(mRes.manifest);
       setManifestError(null);
       setSession(sess);
@@ -137,8 +150,9 @@ function ApplicantAppInner({
       void client.getConfirmation(route.confirmationId, locale).then((res) => {
         setActiveConfirmation(res.confirmation);
         setActiveCase(res.caseData);
-        if (res.manifest?.slug) setSlug(res.manifest.slug);
+        if (res.manifest?.slug) updateSlug(res.manifest.slug);
         if (res.manifest) setManifest(res.manifest);
+        confirmSlugResolvedRef.current = true;
       }).catch((err) => {
         setTopError(err instanceof Error ? err.message : t("error.unknownResult"));
       });
@@ -498,6 +512,7 @@ function ApplicantAppInner({
               setRoute({ name: "editor", caseId: activeCase.caseId });
             }
           }}
+          onViewStatus={() => setRoute({ name: "status", caseId: activeCase.caseId })}
         />
       ) : null}
 

@@ -665,6 +665,8 @@ export class FixtureApplicantClient implements ApplicantClient {
       confirmationUrl: `https://forms.example.org/confirm/${confirmationId}`,
       expiresAt,
       isCorrection: c.receipts.length > 0,
+      state: "OPEN",
+      round: c.receipts.length + 1,
       changedAttachments,
     };
 

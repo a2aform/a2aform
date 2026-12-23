@@ -9,7 +9,7 @@ import {
   type UiAttachmentPreview,
 } from "../../ui";
 import type { Case, Confirmation, Manifest } from "../types";
-import { displayFieldValue } from "../form-kind";
+import { displayFieldValue, isRelocationForm } from "../form-kind";
 
 export interface ConfirmationViewProps {
   manifest: Manifest;
@@ -17,6 +17,8 @@ export interface ConfirmationViewProps {
   confirmation: Confirmation;
   onApprove: () => Promise<void>;
   onEdit: () => void;
+  /** Opens the case status page; used when the confirmation link is already closed. */
+  onViewStatus?: () => void;
 }
 
 /**
@@ -30,9 +32,17 @@ export function ConfirmationView({
   confirmation,
   onApprove,
   onEdit,
+  onViewStatus,
 }: ConfirmationViewProps): React.ReactElement {
   const { t, formatDateTime } = useI18n();
-  const isCorrection = Boolean(confirmation.isCorrection || caseData.receipts.length > 0);
+  // Round of THIS confirmation. The server reports it; without it, count only the receipts
+  // that existed before this confirmation (a consumed link already produced one receipt).
+  const consumed = confirmation.state === "CONSUMED";
+  const roundNumber =
+    confirmation.round ?? Math.max(1, caseData.receipts.length + (consumed ? 0 : 1));
+  const isCorrection = confirmation.round !== undefined
+    ? confirmation.round > 1
+    : Boolean(confirmation.isCorrection || roundNumber > 1 || (caseData.receipts.length > 0 && !consumed));
   const [showAll, setShowAll] = useState<boolean>(!isCorrection);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -49,8 +59,23 @@ export function ConfirmationView({
     [manifest.fields]
   );
 
-  const isExpired = new Date(confirmation.expiresAt).getTime() < Date.now();
-  const roundNumber = caseData.receipts.length + 1;
+  const pastExpiry = new Date(confirmation.expiresAt).getTime() < Date.now();
+  // A consumed link was used before its deadline; its deadline passing later does not expire it.
+  const closed: "consumed" | "invalidated" | "expired" | null = consumed
+    ? "consumed"
+    : confirmation.state === "INVALIDATED"
+      ? "invalidated"
+      : confirmation.state === "EXPIRED" || pastExpiry
+        ? "expired"
+        : null;
+  const isExpired = closed !== null;
+  const closedTitle =
+    closed === "consumed"
+      ? t("confirm.closed.consumed")
+      : closed === "invalidated"
+        ? t("confirm.closed.invalidated")
+        : t("error.CONFIRMATION_EXPIRED");
+  const caseClosed = caseData.status === "SUBMITTED" || caseData.status === "ACCEPTED" || caseData.status === "WITHDRAWN";
 
   const handleConfirm = async () => {
     if (submitting) return;
@@ -70,7 +95,10 @@ export function ConfirmationView({
       <Card>
         <div className="a2a-stack">
           <div className="a2a-row">
-            <StatusBadge status={caseData.status} />
+            <StatusBadge
+              status={caseData.status}
+              label={caseData.status === "ACCEPTED" && !isRelocationForm(manifest) ? t("status.ACCEPTED.generic") : undefined}
+            />
             <span className="a2a-small">
               {isCorrection
                 ? t("confirm.roundCorrection", { round: roundNumber })
@@ -93,21 +121,29 @@ export function ConfirmationView({
           </dl>
 
           <p className="a2a-small">{t("confirm.scope")}</p>
-          <p className="a2a-small a2a-tabular">
-            {t("confirm.expires", { time: formatDateTime(confirmation.expiresAt) })}
-          </p>
-          <p className="a2a-small">{t("confirm.readOnlyNote")}</p>
+          {closed === null ? (
+            <p className="a2a-small a2a-tabular">
+              {t("confirm.expires", { time: formatDateTime(confirmation.expiresAt) })}
+            </p>
+          ) : null}
+          {closed === null ? <p className="a2a-small">{t("confirm.readOnlyNote")}</p> : null}
         </div>
 
-        {isExpired ? (
+        {closed !== null ? (
           <AlertBanner
-            tone="danger"
-            role="alert"
-            title={t("error.CONFIRMATION_EXPIRED")}
+            tone={closed === "consumed" ? "info" : "danger"}
+            role={closed === "consumed" ? "status" : "alert"}
+            title={closedTitle}
             actions={
-              <Button variant="secondary" size="sm" onClick={onEdit}>
-                {t("action.edit")}
-              </Button>
+              closed === "consumed" || caseClosed ? (
+                <Button variant="secondary" size="sm" onClick={onViewStatus ?? onEdit}>
+                  {t("action.viewStatus")}
+                </Button>
+              ) : (
+                <Button variant="secondary" size="sm" onClick={onEdit}>
+                  {t("action.edit")}
+                </Button>
+              )
             }
           />
         ) : null}
@@ -238,6 +274,13 @@ export function ConfirmationView({
         ))}
       </ul>
 
+      {closed === "consumed" || (closed !== null && caseClosed) ? (
+        <div className="a2a-row">
+          <Button variant="secondary" onClick={onViewStatus ?? onEdit}>
+            {t("action.viewStatus")}
+          </Button>
+        </div>
+      ) : (
       <div className="a2a-row">
         <Button
           data-testid="confirm-submit"
@@ -256,6 +299,7 @@ export function ConfirmationView({
           {t("action.edit")}
         </Button>
       </div>
+      )}
 
       <AttachmentPreviewModal
         attachment={previewAtt}
