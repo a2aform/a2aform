@@ -67,6 +67,9 @@ import { parseDocumentText } from "../../../packages/adapters/extract/parse.ts";
 import { DisabledMailProvider, StubMailProvider, type MailProvider } from "../../../packages/adapters/notify/mail.ts";
 import { localControls, localNow, LocalFakeDnsVerifier, configuredDomainVerifier } from "./round4.ts";
 import { handleIdentityRoutes, type IdentityWorkerDeps } from "./identity/routes.ts";
+import { localAccountsEnabled, offlineHttpAllowed } from "./offline-mode.ts";
+import { handleLocalAccountRoutes } from "./local-accounts.ts";
+import type { D1DatabaseLike } from "@a2aform/contracts";
 import { createCasesRouter, type AttachmentIngress, type AuthResolver } from "./cases/router.ts";
 import { createStaffRouter } from "./staff/router.ts";
 import { MemoryStaffStore } from "./staff/memory-store.ts";
@@ -917,6 +920,9 @@ export function createIntegratedWorkerHandler(
         ? { dnsVerifier: new LocalFakeDnsVerifier(), allowInsecureHttpForVerifiedHosts: true }
         : // AF-053: real DNS-over-HTTPS TXT lookup and certificate readiness when configured; otherwise fail closed.
           configuredDomainVerifier(env)),
+      // Offline intranet (APP_ENV=selfhosted + DEPLOYMENT_MODE=offline): plain HTTP on verified hosts,
+      // without simulated DNS.
+      ...(offlineHttpAllowed(env) ? { allowInsecureHttpForVerifiedHosts: true, allowPlainHttpForActiveHosts: true } : {}),
     });
     // Real OIDC verifier (discovery + JWKS + RS256/ES256 signature check). The mock verifier is test-only
     // and is never wired here. Plain http is accepted only for loopback issuers when APP_ENV=local.
@@ -1062,6 +1068,17 @@ export function createIntegratedWorkerHandler(
         headers.append("set-cookie", formatClearSessionCookie());
         headers.append("set-cookie", "a2aform_local_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
         return new Response(JSON.stringify({ authenticated: false }), { status: 200, headers });
+      }
+
+      // Local password accounts (AF-032): only when APP_ENV=selfhosted and LOCAL_ACCOUNTS=true.
+      if (localAccountsEnabled(rc.env) && (pathname === "/auth/login" || pathname === "/auth/local-account/login")) {
+        const localRes = await handleLocalAccountRoutes(rc.request, rc.env, {
+          db: (resolveDb(rc.env) as unknown as D1DatabaseLike | null),
+          store,
+          domainService,
+          sessionManager,
+        });
+        if (localRes) return localRes;
       }
 
       return handleIdentityRoutes(rc.request, deps);
