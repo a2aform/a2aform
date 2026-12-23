@@ -1,5 +1,11 @@
 # A2A Form Progress Log
 
+## 2026-12-23 — Round 19 integration (`integration/round19`, from `integration/round18` 8888af4)
+- Merged `origin/feature/textarea-field-r18` 1119c1e (PR #39) with merge commit c83ae64. No conflicts. The round 18 confirmation round ordering fix d77fe0a is kept.
+- Follow-ups (c0514e1, 4d8220e): the demo-only staff review page (`apps/web/src/staff/review-views.ts`) keeps the line breaks of multi-line field values and change values (`white-space:pre-wrap`), with escaping unchanged; the 409 `CONFIRMATION_INVALIDATED` "This confirmation is no longer valid." returned when confirming an already-used or invalidated link is now returned in zh-CN, en, ja or es according to `Accept-Language` (zh-CN when absent). Status, code and response shape are unchanged.
+- `pnpm verify` passed 4 of 4 runs after a lint fix in the new test (4 earlier runs failed lint because of a control character in a test regex). Full Playwright, four projects, fresh seeded local worker, no other full Playwright running: 352 passed, 32 failed, all 32 the explicit NOT_RUN placeholders, 0 real failures.
+- Acceptance unchanged: 49 PASS / 7 NOT_RUN. Not merged.
+
 ## 2026-12-23 — Round 18 integration (`integration/round18`, from `integration/round17` 61008da)
 - Merged with merge commits: `origin/fix/low-gaps-r18` 77d351e (PR #38, contains PR #36 `audit/remaining-gaps-r18` a0b4bec), then `origin/docs/delivery-refresh-r17` 72909c1 (PR #37). No conflicts.
 - Round 18 fixes: `/confirm/:id` keeps the case's own form; generic accepted wording for non-relocation forms; staff/admin pages use the workspace width and inbox headers stay on one line; reopened confirmation links show their own submission round and used/closed links show a localized notice; staff console header buttons wrap so Spanish pages fit 390 px; admin editor shows localized built-in rule names and rule codes; MCP/A2A channel-disabled messages localized in four languages.

@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] — `integration/round19` (2026-12-23)
+### Added
+- `textarea` multi-line text field type: definitions, OpenAPI, validation, multi-line input in the applicant editor and correction view, line breaks kept in read-only views (#39).
+### Fixed
+- Demo staff review page keeps line breaks of multi-line values.
+- The 409 error for confirming an already-used or invalidated confirmation link is localized in zh-CN, en, ja and es.
+
 ## [Unreleased] — `integration/round18` (2026-12-23)
 ### Fixed
 - Confirmation page keeps the case's own form when the default-form load finishes first; non-relocation forms use generic accepted wording on a reopened confirmation (#36).

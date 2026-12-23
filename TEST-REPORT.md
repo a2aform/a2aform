@@ -1,3 +1,12 @@
+# Test & Verification Report — Round 19 integration (2026-12-23)
+
+## Summary
+- Branch `integration/round19`, from `integration/round18` 8888af4. Merged `origin/feature/textarea-field-r18` 1119c1e (PR #39) with merge commit c83ae64; no conflicts.
+- Follow-ups: demo staff review page keeps line breaks (new staff-web test); localized 409 for an already-used confirmation link (new worker test, four languages plus fallback).
+- `pnpm verify`: 4 of 4 runs passed on 4d8220e. Four earlier runs on c0514e1 failed lint (`no-control-regex` in the new test), fixed in 4d8220e.
+- Full Playwright, four projects, fresh seeded local worker: 352 passed, 32 failed, all 32 the explicit NOT_RUN placeholders, 0 real failures (352 = round 18 integration 348 + 4 textarea spec runs).
+- Acceptance unchanged: 49 PASS, 7 NOT_RUN.
+
 # Test & Verification Report — Round 18 integration (2026-12-23)
 
 ## Summary
