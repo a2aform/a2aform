@@ -39,6 +39,8 @@ function toAgentGrant(g: GrantSummary, manifest: Manifest | null): AgentGrant {
     allowedFields: shared.filter((f) => f.type !== "attachment").map((f) => f.key),
     allowedAttachments: shared.filter((f) => f.type === "attachment").map((f) => f.key),
     excludedWebOnly: fields.filter((f) => f.webOnly).map((f) => f.key),
+    // Keep the granted scopes so the UI does not show read-only grants as able to edit or upload.
+    scopes: Array.isArray(g.scopes) ? [...g.scopes] : [],
     expiresAt: g.expiresAt,
     revoked: Boolean(g.revokedAt),
   };

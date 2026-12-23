@@ -155,6 +155,11 @@ export interface AgentGrant {
   allowedFields: string[];
   allowedAttachments: string[];
   excludedWebOnly: string[];
+  /**
+   * OAuth scopes of the grant. Absent when the source does not report scopes (mock client);
+   * the UI then keeps the full-grant labels.
+   */
+  scopes?: string[];
   expiresAt: string;
   revoked: boolean;
 }

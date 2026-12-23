@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { resolveManualReviewFieldKey } from "../../../../../packages/forms/src/runtime.ts";
 import { useI18n } from "../../i18n";
+import { grantPermissions } from "../grant-permissions";
 import {
   AlertBanner,
   AttachmentPreviewModal,
@@ -935,24 +936,34 @@ export function CaseEditorView({
         ) : (
           grants
             .filter((g) => !g.revoked)
-            .map((g) => (
+            .map((g) => {
+              const perms = grantPermissions(g);
+              return (
               <Card key={g.grantId} title={g.agentName} muted>
                 <p className="a2a-small">{t("grant.summary", { name: g.agentName })}</p>
-                <dl className="a2a-dl">
-                  <dt className="a2a-dt">{t("grant.scopeFields")}</dt>
+                <dl className="a2a-dl" data-can-edit={String(perms.canEditFields)} data-can-upload={String(perms.canUploadAttachments)}>
+                  <dt className="a2a-dt">
+                    {t(perms.canEditFields ? "grant.scopeFields" : "grant.scopeFieldsRead")}
+                  </dt>
                   <dd className="a2a-dd">
                     {(g.allowedFields ?? []).map((k) => fieldLabelMap.get(k) ?? k).join(" · ")}
                   </dd>
-                  <dt className="a2a-dt">{t("grant.scopeAttachments")}</dt>
+                  <dt className="a2a-dt">
+                    {t(perms.canUploadAttachments ? "grant.scopeAttachments" : "grant.scopeAttachmentsRead")}
+                  </dt>
                   <dd className="a2a-dd">
                     {(g.allowedAttachments ?? []).map((k) => fieldLabelMap.get(k) ?? k).join(" · ")}
+                    {!perms.canUploadAttachments ? (
+                      <span className="a2a-small"> ({t("grant.uploadNotAllowed")})</span>
+                    ) : null}
                   </dd>
                 </dl>
                 <p className="a2a-small a2a-tabular">
                   {t("grant.expiresAt", { time: formatDateTime(g.expiresAt) })}
                 </p>
               </Card>
-            ))
+              );
+            })
         )}
       </Modal>
     </div>
