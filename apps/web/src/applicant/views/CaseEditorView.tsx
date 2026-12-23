@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
+import { resolveManualReviewFieldKey } from "../../../../../packages/forms/src/runtime.ts";
 import { useI18n } from "../../i18n";
 import {
   AlertBanner,
@@ -293,7 +294,8 @@ export function CaseEditorView({
     [manifest]
   );
 
-  const missingProof = !attByKey.get("signedProof");
+  const manualReviewKey = resolveManualReviewFieldKey(manifest as unknown as Parameters<typeof resolveManualReviewFieldKey>[0]);
+  const missingProof = !attByKey.get(manualReviewKey);
 
   return (
     <div className="a2a-stack-lg">
@@ -675,7 +677,7 @@ export function CaseEditorView({
                         </Button>
                       ) : null}
 
-                      {field.key === "signedProof" && missingProof && manifest.allowManualReview ? (
+                      {field.key === manualReviewKey && missingProof && manifest.allowManualReview ? (
                         caseData.manualReviewReason === "alternativeUnavailable" ? (
                           <Button
                             variant="ghost"

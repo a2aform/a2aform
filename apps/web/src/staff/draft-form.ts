@@ -95,8 +95,29 @@ export function draftFromForm(fd: URLSearchParams, current: FormDraft): FormDraf
     const r: RuleDefinition = { op: op as RuleOp, keys: (fd.get("newRule.keys") ?? "").split(",").map((s) => s.trim()).filter(Boolean), code: (fd.get("newRule.code") ?? "").trim() };
     const acc = (fd.get("newRule.accepts") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     if (acc.length) r.accepts = acc as RuleDefinition["accepts"];
+    const fmt = (fd.get("newRule.format") ?? "").trim();
+    if (fmt) r.format = fmt as RuleDefinition["format"];
+    for (const k of ["minLength", "maxLength", "min", "max"] as const) {
+      const raw = (fd.get("newRule." + k) ?? "").trim();
+      if (raw !== "" && Number.isFinite(Number(raw))) r[k] = Number(raw);
+    }
+    const pattern = fd.get("newRule.pattern") ?? "";
+    if (pattern.trim() !== "") r.pattern = pattern.trim();
+    const cmp = (fd.get("newRule.compare") ?? "").trim();
+    if (cmp) r.compare = cmp as RuleDefinition["compare"];
+    const whenKey = (fd.get("newRule.whenKey") ?? "").trim();
+    if (whenKey) {
+      const raw = (fd.get("newRule.whenEquals") ?? "").trim();
+      const target = fields.find((x) => x.key === whenKey);
+      r.when = { key: whenKey, equals: parseEquals(raw, target) };
+    }
     rules.push(r);
   }
   d.rules = rules;
+  if (fd.has("manualReviewFieldKey")) {
+    const mk = (fd.get("manualReviewFieldKey") ?? "").trim();
+    if (mk) d.manualReviewFieldKey = mk;
+    else delete d.manualReviewFieldKey;
+  }
   return d;
 }
