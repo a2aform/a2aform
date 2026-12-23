@@ -1,5 +1,11 @@
 # A2A Form Progress Log
 
+## 2026-12-23 — Round 15 delivery refresh (`docs/delivery-refresh-r15`, based on `integration/round9` e989ce4)
+- Delivery docs refreshed for rounds 14 and 15. Round 14 (`016ffb5`, PR #23 docs and PR #24 `<html lang>` follows `?lang=`) was deployed to staging at 12:24 CST (Worker `0fe4a673`); rendered `<html lang>` check 71 passed, 0 failed. Round 15 (`e989ce4`, PR #25 server-side HTML language and PR #26 `ui_locales` on `/auth/login`) was deployed at 13:02 CST (Worker `c928d0c2`), together with the separate demo IdP (`719f004d`), which now shows zh-CN, en, ja, es. Server-language and sign-in checks 73 passed, 0 failed; rendered `<html lang>` 71 passed, 0 failed. R2 is still unavailable (`/readyz` 503, uploads 503).
+- Remaining: without `?lang=` in the URL, the HTML served by the Worker still says `<html lang="zh-CN">` until the app loads.
+- Updated: `docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, TEST-REPORT.md, PROGRESS.md, CHANGELOG.md. Documentation only.
+- Acceptance unchanged: 49 PASS / 7 NOT_RUN. Not merged, not deployed.
+
 ## 2026-12-23 — Round 13 delivery refresh and AF-034 recheck (`docs/delivery-refresh-r13`, based on `integration/round9` 31974ed)
 - Delivery docs refreshed to the current state: admin form editor UI (PR #19) deployed in staging round 12 (`74a8128`, Worker `c5db7a4b`, 11:36 CST); editor layout PR #20, cost amounts PR #21 and applicant not-found fix PR #22 merged into `31974ed` and deployed in staging round 13 (Worker `cc953b51`, 11:59 CST). The endless-loading page for missing or unpublished applicant forms is fixed by PR #22 and confirmed on staging in four languages. R2 is still unavailable (`/readyz` 503, uploads 503).
 - Updated: `docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, TEST-REPORT.md, PROGRESS.md, CHANGELOG.md. Documentation only.

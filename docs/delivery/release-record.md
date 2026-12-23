@@ -7,7 +7,7 @@
 | 分支 / PR | 提交 | 说明 |
 |---|---|---|
 | `main` | `6829d49` | 当前 `main`，合并自 PR #2（`integration/round1`） |
-| `integration/round9`，[PR #11](https://github.com/a2aform/a2aform/pull/11) | `31974ed` | 第九轮集成分支当前头部，合并 PR #22 之后。PR #11 未合并 |
+| `integration/round9`，[PR #11](https://github.com/a2aform/a2aform/pull/11) | `e989ce4` | 第九轮集成分支当前头部，合并 PR #26 之后。PR #11 未合并 |
 | PR #7 `feature/generic-forms` | `17f7b5b` | 通用多表单支持 |
 | PR #8 `test/p1-offline-domain` | `b0920fa` | P1 离线部署与客户域名本地演练 |
 | PR #10 `test/formurl-origin` | `796dc7f` | MCP/A2A 拒绝外站 `formUrl` |
@@ -21,14 +21,19 @@
 | PR #20 `feature/admin-editor-layout` | `8cb8fb8` | 表单编辑界面中已保存的字段和规则卡片默认折叠为一行摘要；合并提交 `8eacb77` |
 | PR #21 `docs/cost-acceptance-r13` | `13eb639` | 费用估算补上金额和来源；第十三轮验收缺口复查（状态不变）；合并提交 `6a02e84` |
 | PR #22 `fix/applicant-form-not-found` | `39b3765` | 申请人打开不存在或未发布的表单链接时显示“找不到表单或表单不可用”，不再一直停在加载中；合并提交 `31974ed` |
+| PR #23 `docs/delivery-refresh-r13` | `9881dec` | 第十三轮交付文档更新和 AF-034 复查记录（状态不变）；合并提交 `d85068a` |
+| PR #24 `fix/html-lang` | `4bc6727` | 页面加载后 `<html lang>` 在各单页应用页面上跟随 `?lang=`；`?lang=` 也作用于首页、经办页和管理页；合并提交 `016ffb5` |
+| PR #25 `fix/server-html-lang` | `6041d11` | Worker 返回的单页应用 HTML 中 `<html lang>` 取受支持的 `?lang=`（zh-CN、en、ja、es）；没有受支持的 `?lang=` 时仍为 zh-CN；合并提交 `2139805` |
+| PR #26 `feature/signin-lang` | `405f409` | 申请人登录按钮在 `/auth/login` 上带上当前语言 `?lang=`；`/auth/login` 把受支持的语言以 `ui_locales` 传给身份源（取 `/auth/login` 的 `?lang=`，或同站 `returnTo` 中的 `?lang=`）；合并提交 `e989ce4` |
 
-PR #13 至 #22 的目标分支都是 `integration/round9`。它们在 GitHub 上显示为已合并，是因为提交进入了 `integration/round9`，不是进入了 `main`。
+PR #13 至 #26 的目标分支都是 `integration/round9`。它们在 GitHub 上显示为已合并，是因为提交进入了 `integration/round9`，不是进入了 `main`。
 
 ## 预发布环境
 
 - 地址：https://a2aform.com
-- 当前版本：`31974ed`（2026-12-23 11:59 部署，Worker 版本 `cc953b51`，`/healthz` 返回的 `coreSha` 为 `31974ed9746e3c6af9c1eb958bd84f625f519d4a`）。包含 PR #18 至 #22。
-- 回滚目标：上一版 `74a8128`（Worker 版本 `c5db7a4b`，第十二轮 11:36 部署）。
+- 当前版本：`e989ce4`（2026-12-23 13:02 部署，Worker 版本 `c928d0c2`，`/healthz` 返回的 `coreSha` 为 `e989ce46851ee1d4aa83cde4eaf991907d839832`）。包含 PR #18 至 #26。
+- 回滚目标：上一版 `016ffb5`（Worker 版本 `0fe4a673`，第十四轮 12:24 部署）。
+- 预发布演示身份源是单独的 Worker，不在公开仓库中。第十五轮同时部署了新版本 `719f004d`，登录页按 `ui_locales`、`lang` 或 `Accept-Language` 显示 zh-CN、en、ja、es；其回滚目标是 `38b9733b`。
 - `/readyz` 返回 503：没有可用的 R2 文件存储，`files` 检查为缺失。
 
 ### 入口
@@ -67,8 +72,10 @@ PR #13 至 #22 的目标分支都是 `integration/round9`。它们在 GitHub 上
 | 10:21 | `6aedf2c` | 第十一轮，普通表单链接的 MCP 接入、无存储时拒绝上传、验收记录 | `e5ec41e` |
 | 11:36 | `74a8128` | 第十二轮，交付文档、经办退补项修复、管理端表单编辑界面（含尚未部署的 `db4c459`）；Worker 版本 `c5db7a4b` | `6aedf2c` |
 | 11:59 | `31974ed` | 第十三轮，表单编辑界面折叠布局、费用估算金额、申请人表单不存在时的提示；Worker 版本 `cc953b51` | `74a8128` |
+| 12:24 | `016ffb5` | 第十四轮，第十三轮交付文档更新、`<html lang>` 跟随 `?lang=`；Worker 版本 `0fe4a673` | `31974ed` |
+| 13:02 | `e989ce4` | 第十五轮，Worker 返回的 HTML 语言、登录时向身份源传递界面语言；演示身份源更新为 `719f004d`；Worker 版本 `c928d0c2` | `016ffb5` |
 
-第十二轮和第十三轮部署都没有新的数据库迁移，也没有接入 R2。
+第十二轮至第十五轮部署都没有新的数据库迁移，也没有接入 R2。
 
 迁移 0004 和 0005 只新增表和列。所有版本的迁移都向后兼容，回滚 Worker 不需要回退数据库。
 
@@ -81,4 +88,4 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-构建产物为 `dist/worker/index.js`、`dist/public/` 和 `migrations/d1/`。`31974ed` 在本机用 Node.js 24 和 pnpm 10.33.0 构建的 `dist/worker/index.js` sha256 为 `27ad41e94fb556ccec9c45e75375c0ff836590fdbec3934a40cec2e3b97e7ed3`，与第十三轮部署的制品一致（PR #20 至 #22 只改了网页资源和文档，Worker 包与 `74a8128` 相同）。构建产物可能随工具链版本变化，核对时使用同一工具链。
+构建产物为 `dist/worker/index.js`、`dist/public/` 和 `migrations/d1/`。`e989ce4` 在本机用 Node.js 24 和 pnpm 10.33.0 构建的 `dist/worker/index.js` sha256 为 `d6bd66135736d1dccf5b3f138a31703d28190c26d400f3f5aaa5252a6a1bbbb2`，与第十五轮部署的制品一致。第十四轮的 `016ffb5` 构建的 `dist/worker/index.js` sha256 为 `27ad41e94fb556ccec9c45e75375c0ff836590fdbec3934a40cec2e3b97e7ed3`，与第十三轮相同（PR #23、#24 只改了网页资源和文档）。构建产物可能随工具链版本变化，核对时使用同一工具链。
