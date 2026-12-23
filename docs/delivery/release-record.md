@@ -25,15 +25,19 @@
 | PR #24 `fix/html-lang` | `4bc6727` | 页面加载后 `<html lang>` 在各单页应用页面上跟随 `?lang=`；`?lang=` 也作用于首页、经办页和管理页；合并提交 `016ffb5` |
 | PR #25 `fix/server-html-lang` | `6041d11` | Worker 返回的单页应用 HTML 中 `<html lang>` 取受支持的 `?lang=`（zh-CN、en、ja、es）；没有受支持的 `?lang=` 时仍为 zh-CN；合并提交 `2139805` |
 | PR #26 `feature/signin-lang` | `405f409` | 申请人登录按钮在 `/auth/login` 上带上当前语言 `?lang=`；`/auth/login` 把受支持的语言以 `ui_locales` 传给身份源（取 `/auth/login` 的 `?lang=`，或同站 `returnTo` 中的 `?lang=`）；合并提交 `e989ce4` |
+| PR #27 `docs/delivery-refresh-r15` | `47f43cf` | 第十五轮交付文档更新（第十四、十五轮的 `<html lang>` 和登录页语言）；合入 `integration/round16` 的合并提交 `f958d4c` |
+| PR #28 `feature/customer-domain-verify` | `1a5f5bb` | 客户域名真实 DNS TXT 与 HTTPS 证书校验、可选的 Cloudflare for SaaS 接入、客户域名上的登录、管理页 `/admin/domains`、`/auth/session` 主机检查（AF-053）；合入 `integration/round16` 的合并提交 `82781b7` |
+| PR #29 `feature/offline-local-accounts` | `d3da101` | 自托管离线部署的本地账号、内网普通 HTTP 模式、离线发行包（AF-032）；迁移 `0006_local_accounts.sql`；合入 `integration/round16` 的合并提交 `1f29aae` |
+| `integration/round16`，[PR #30](https://github.com/a2aform/a2aform/pull/30) | `1f29aae` | 第十六轮集成分支，合并 PR #27、#28、#29。PR #30 的目标分支是 `integration/round9`，尚未合并 |
 
-PR #13 至 #26 的目标分支都是 `integration/round9`。它们在 GitHub 上显示为已合并，是因为提交进入了 `integration/round9`，不是进入了 `main`。
+PR #13 至 #29 的目标分支都是 `integration/round9`。其中 PR #27、#28、#29 尚未合并到 `integration/round9`，已合入 `integration/round16`。显示为已合并的 PR，是因为提交进入了 `integration/round9`，不是进入了 `main`。
 
 ## 预发布环境
 
 - 地址：https://a2aform.com
-- 当前版本：`e989ce4`（2026-12-23 13:02 部署，Worker 版本 `c928d0c2`，`/healthz` 返回的 `coreSha` 为 `e989ce46851ee1d4aa83cde4eaf991907d839832`）。包含 PR #18 至 #26。
-- 回滚目标：上一版 `016ffb5`（Worker 版本 `0fe4a673`，第十四轮 12:24 部署）。
-- 预发布演示身份源是单独的 Worker，不在公开仓库中。第十五轮同时部署了新版本 `719f004d`，登录页按 `ui_locales`、`lang` 或 `Accept-Language` 显示 zh-CN、en、ja、es；其回滚目标是 `38b9733b`。
+- 当前版本：`1f29aae`（2026-12-23 13:57 部署，Worker 版本 `336873b0`，`/healthz` 返回的 `coreSha` 为 `1f29aaed5ff29a3677d38648f46ea4f49e6b3f33`）。包含 PR #18 至 #29。
+- 回滚目标：上一版 `e989ce4`（Worker 版本 `c928d0c2`，第十五轮 13:02 部署）。第十六轮的迁移 `0006_local_accounts.sql` 只新增表和索引，第十五轮代码不使用这些表，回滚 Worker 时可以保留。
+- 预发布演示身份源是单独的 Worker，不在公开仓库中。第十六轮没有改动它，仍是第十五轮部署的 `719f004d`，登录页按 `ui_locales`、`lang` 或 `Accept-Language` 显示 zh-CN、en、ja、es；其回滚目标是 `38b9733b`。
 - `/readyz` 返回 503：没有可用的 R2 文件存储，`files` 检查为缺失。
 
 ### 入口
@@ -46,6 +50,7 @@ PR #13 至 #26 的目标分支都是 `integration/round9`。它们在 GitHub 上
 | 登录 | `/auth/login` |
 | 经办工作台 | `/staff`、`/staff/inbox`、`/staff/cases/:caseId` |
 | 表单管理（列表、新建、编辑草案、预览、发布、暂停和入口开关，见[交付清单](delivery-checklist.md)） | `/admin/forms`、`/admin/forms/:slug` |
+| 自定义域名管理（第十六轮新增，仅机构管理员） | `/admin/domains` |
 | MCP | `POST /mcp`，或对 `POST /f/{slug}` 发送 MCP 请求 |
 | A2A 名片与端点 | `GET /.well-known/agent-card.json`、`POST /a2a` |
 | 授权发现 | `/.well-known/oauth-protected-resource`、`/.well-known/oauth-authorization-server`、`POST /oauth/register`、`GET /oauth/authorize` |
@@ -55,7 +60,7 @@ PR #13 至 #26 的目标分支都是 `integration/round9`。它们在 GitHub 上
 
 预发布环境使用虚构机构和虚构身份：机构 `t_qingyu`，申请人 `u_linxia`、`u_chen`，经办人 `r_hr1`、`r_hr2`，表单编辑 `ed_hr`，专员 `sp_hr`；另一个机构 `t_other` 的经办人 `r_other`。
 
-登录通过机构 OIDC 流程完成：打开 `/auth/login`，在演示身份源选择测试身份并输入访问码。访问码不写入公开仓库，需要时另行提供。错误访问码会被拒绝，重复使用同一个回调返回 400 `INVALID_OIDC_STATE`。本地测试登录 `POST /auth/local-login` 只在 `APP_ENV=local` 且回环地址下可用，预发布环境不可用。
+登录通过机构 OIDC 流程完成：打开 `/auth/login`，在演示身份源选择测试身份并输入访问码。访问码不写入公开仓库，需要时另行提供。错误访问码会被拒绝，重复使用同一个回调返回 400 `INVALID_OIDC_STATE`。本地测试登录 `POST /auth/local-login` 只在 `APP_ENV=local` 且回环地址下可用，预发布环境不可用。第十六轮加入的本地用户名/密码账号只在 `APP_ENV=selfhosted` 且 `LOCAL_ACCOUNTS=true` 时启用；预发布环境上 `/auth/local-account/login` 返回 404。
 
 ### 部署历史
 
@@ -74,10 +79,11 @@ PR #13 至 #26 的目标分支都是 `integration/round9`。它们在 GitHub 上
 | 11:59 | `31974ed` | 第十三轮，表单编辑界面折叠布局、费用估算金额、申请人表单不存在时的提示；Worker 版本 `cc953b51` | `74a8128` |
 | 12:24 | `016ffb5` | 第十四轮，第十三轮交付文档更新、`<html lang>` 跟随 `?lang=`；Worker 版本 `0fe4a673` | `31974ed` |
 | 13:02 | `e989ce4` | 第十五轮，Worker 返回的 HTML 语言、登录时向身份源传递界面语言；演示身份源更新为 `719f004d`；Worker 版本 `c928d0c2` | `016ffb5` |
+| 13:57 | `1f29aae` | 第十六轮，第十五轮交付文档、客户域名校验与管理页、离线本地账号与发行包；部署前执行迁移 `0006_local_accounts.sql`；Worker 版本 `336873b0` | `e989ce4` |
 
-第十二轮至第十五轮部署都没有新的数据库迁移，也没有接入 R2。
+第十二轮至第十五轮部署都没有新的数据库迁移，也没有接入 R2。第十六轮执行了迁移 `0006_local_accounts.sql`，只新增空的 `local_accounts`、`local_login_throttle` 表及索引，原有表和数据没有变化；R2 仍未接入。
 
-迁移 0004 和 0005 只新增表和列。所有版本的迁移都向后兼容，回滚 Worker 不需要回退数据库。
+迁移 0004、0005 和 0006 只新增表和列。所有版本的迁移都向后兼容，回滚 Worker 不需要回退数据库。
 
 第十轮在预发布环境做了回滚演练：09:54 回滚到 `cc36933`，09:56 切回 `e5ec41e`。申请和回执记录在回滚和隔离恢复后保持一致；附件内容因为没有 R2 无法验证恢复。详见[回滚演练手册](rollback-drill.md)。
 
@@ -88,4 +94,6 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-构建产物为 `dist/worker/index.js`、`dist/public/` 和 `migrations/d1/`。`e989ce4` 在本机用 Node.js 24 和 pnpm 10.33.0 构建的 `dist/worker/index.js` sha256 为 `d6bd66135736d1dccf5b3f138a31703d28190c26d400f3f5aaa5252a6a1bbbb2`，与第十五轮部署的制品一致。第十四轮的 `016ffb5` 构建的 `dist/worker/index.js` sha256 为 `27ad41e94fb556ccec9c45e75375c0ff836590fdbec3934a40cec2e3b97e7ed3`，与第十三轮相同（PR #23、#24 只改了网页资源和文档）。构建产物可能随工具链版本变化，核对时使用同一工具链。
+构建产物为 `dist/worker/index.js`、`dist/public/` 和 `migrations/d1/`。第十六轮部署的 `1f29aae` 构建的 `dist/worker/index.js` sha256 为 `70960d13741a3a3ad4833f9aeb4ffa61e801f010bc5c89f67674647bbd3149c0`。`e989ce4` 在本机用 Node.js 24 和 pnpm 10.33.0 构建的 `dist/worker/index.js` sha256 为 `d6bd66135736d1dccf5b3f138a31703d28190c26d400f3f5aaa5252a6a1bbbb2`，与第十五轮部署的制品一致。第十四轮的 `016ffb5` 构建的 `dist/worker/index.js` sha256 为 `27ad41e94fb556ccec9c45e75375c0ff836590fdbec3934a40cec2e3b97e7ed3`，与第十三轮相同（PR #23、#24 只改了网页资源和文档）。构建产物可能随工具链版本变化，核对时使用同一工具链。
+
+离线内网部署使用单独的发行包，包含构建产物、迁移、运行时和 Node.js，见 [离线内网部署说明](offline-intranet-install.md)。

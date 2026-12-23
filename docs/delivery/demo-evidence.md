@@ -59,9 +59,20 @@ MCP 或 A2A 演示没有以 ACCEPTED 和两份回执结束时，脚本以非零�
 | Worker 返回的 HTML `<html lang>` 取 `?lang=`；`/auth/login` 向身份源传 `ui_locales`；演示登录页四种语言，输错访问码后保持语言 | staging | `e989ce4`（第十五轮，Worker `c928d0c2`） | 73 通过，0 失败。不带 `?lang=` 或 `?lang=fr` 时原始 HTML 为 zh-CN |
 | 预发布加载后的 `<html lang>` 复查 | staging | `e989ce4`（第十五轮） | 71 通过，0 失败 |
 | 预发布演示登录、首页四语、找不到表单提示、管理端折叠布局、上传附件 | staging | `e989ce4`（第十五轮） | 通过；`/readyz` 503（没有 R2），上传返回 503；申请数前后都是 25 条 |
+| AF-032 离线发行包断网演练：从发行包安装，本地账号密码登录，ZL-2846 补件至 ACCEPTED，重启后复查 | local-worker（断网网络命名空间，发行包内的运行时） | `d3da101`（PR #29），集成后在 `1f29aae` 重跑 | 全部检查通过；浏览器请求全部发往内网主机，没有非本地连接。没有在真实内网机器上安装。仍为 NOT_RUN |
+| AF-053 客户域名本地演练 | local-worker（DNS 和证书为模拟） | `1a5f5bb`（PR #28），集成后在 `1f29aae` 重跑 | 44 步通过，没有发现问题。仍为 NOT_RUN |
+| 客户域名真实 DNS 和 HTTPS 只读检查（公开域名） | local | `1a5f5bb`（PR #28） | 公开 TXT 记录可查，不存在的名称返回 0 条；证书过期、主机名不符、自签名和不存在的域名判定为未就绪 |
+| 管理页 `/admin/domains`：申请、校验、解绑、重新接入，四种语言；申请人看不到域名列表 | local-worker | `1a5f5bb`（PR #28） | 通过 |
+| 全量 Playwright，四个项目 | local-worker | `1f29aae`（第十六轮集成） | 320 通过，32 失败；32 个都是 8 个占位用例 × 4 个项目 |
+| 预发布本地账号未启用：`/auth/local-account/login` GET、POST 返回 404；`/auth/login` 跳转机构演示登录 | staging | `1f29aae`（第十六轮，Worker `336873b0`） | 通过 |
+| 预发布 `/admin/domains`：`ed_hr` 打开并列出 `a2aform.com`，标题四种语言；`u_linxia` 提示无权限，接口 403；匿名 401 | staging | `1f29aae`（第十六轮） | 通过。没有创建自定义域名绑定 |
+| 预发布 `/auth/session` 在未绑定机构的主机上只返回 `authenticated:false` | staging | `1f29aae`（第十六轮） | 通过 |
+| 预发布第十五轮检查复查：加载后的 `<html lang>`；服务器 HTML 语言和登录页语言 | staging | `1f29aae`（第十六轮） | 71 通过、0 失败；73 通过、0 失败 |
+| 预发布演示登录、找不到表单提示、管理端折叠布局、上传附件、HTTP 跳转 HTTPS | staging | `1f29aae`（第十六轮） | 与第十五轮结果相同；`/readyz` 503（没有 R2），上传返回 503。申请数 25 → 26，多出上传检查新建的草稿 `c_166c02bcef4a4f7f` |
 
 ## 尚未取得的证据
 
 - 真实助手客户端（如获准的 WorkBuddy 或 ChatGPT 自定义 MCP 工作区）的首次安装、授权和续办（AF-051），以及从外站地址出发的发现检查（AF-003）。
 - 附件内容的保存与恢复：需要 R2。
 - 客户自有 Cloudflare 账号上的独立部署（AF-043）。
+- 真实内网机器上的离线安装和本地账号登录（AF-032），以及真实客户域名上的 TXT 校验、证书签发和登录（AF-053）。
