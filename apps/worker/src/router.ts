@@ -168,6 +168,7 @@ export function createWorkerHandler(
           pathname.startsWith("/auth/") ||
           pathname.startsWith("/oauth/") ||
           pathname.startsWith("/.well-known/oauth-") ||
+          pathname === "/.well-known/openid-configuration" ||
           pathname.startsWith("/api/v1/me/grants")
         ) {
           if (!deps.identityRoutes) {

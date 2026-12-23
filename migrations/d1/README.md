@@ -14,6 +14,8 @@ Formal Cloudflare D1 (SQLite) migrations owned by lane G03.
   - `retention_policies` and `cleanup_runs` (per-tenant retention windows and Cron cleanup tracking)
   - Additive metadata columns on `cases`, `uploads`, `corrections`, `audit_events`, and `outbox`.
 
+- `0004_oauth_clients.sql`: Adds `oauth_clients` for dynamically registered public OAuth clients (RFC 7591) used by generic MCP assistants. Stores no secrets.
+
 ## Verification
 
 - All 12 baseline invariant tests in `tools/check-d1.py` pass against `0001_initial_schema.sql` and against `0001 + 0002`.

@@ -16,6 +16,7 @@ const suites = [
     "packages/adapters/identity/test/security-edges.test.ts",
     "packages/adapters/identity/test/remote-oidc-verifier.test.ts",
     "apps/worker/src/identity/routes.test.ts",
+    "apps/worker/src/identity/oauth-browser.test.ts",
     "apps/web/src/identity/identity.test.ts",
   ]],
   ["G03 d1 & cases", [

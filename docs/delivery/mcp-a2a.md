@@ -5,7 +5,16 @@
 ## MCP（Streamable HTTP）
 
 - 端点：`POST /mcp`，JSON-RPC 2.0。
-- 授权：OAuth 2.1 委托授权。资源元数据在 `/.well-known/oauth-protected-resource`。
+- 授权：OAuth 2.1 委托授权（授权码 + PKCE S256，仅公共客户端）。通用 MCP 客户端按以下顺序发现并授权：
+  1. 未授权的 MCP 请求返回 401，`WWW-Authenticate` 带 `resource_metadata` 和所需 `scope`。
+  2. 受保护资源元数据（RFC 9728）：`/.well-known/oauth-protected-resource`（`resource` 为机构来源）和路径式 `/.well-known/oauth-protected-resource/mcp`（`resource` 为 `{origin}/mcp`）。两者的 `authorization_servers` 都指向同一来源。
+  3. 授权服务器元数据（RFC 8414）：`/.well-known/oauth-authorization-server`；`/.well-known/openid-configuration` 返回同一文档。
+  4. 动态客户端注册（RFC 7591）：`POST /oauth/register`，返回公共客户端 `client_id`，不签发密钥。
+  5. 浏览器授权：`GET /oauth/authorize`。未登录时先经 `/auth/login` 完成机构 OIDC 登录，再回到授权请求。申请人本人在授权页选择表单并同意或拒绝；授权页有 zh-CN、en、ja、es 四种语言。同意后带 `code`、`state`、`iss` 跳回客户端登记的 `redirect_uri`。
+  6. 令牌：`POST /oauth/token` 接受标准的 `application/x-www-form-urlencoded` 请求，也继续接受原有 JSON 请求。不签发刷新令牌，授权默认 1 小时后过期。
+  - 网页应用原有的 JSON `POST /oauth/authorize` 保持不变。
+  - 授权只授予所选表单和允许的权限范围，永远不包含确认、提交或撤回申请。`request_confirmation` 只返回本人确认链接。
+  - Client ID Metadata Documents 暂未实现；不支持动态注册的客户端需要预注册，目前没有预注册入口。
 - 权限范围：`form.read`、`case.read`、`case.write`、`attachment.write`、`case.check`、`confirmation.request`。
 - 8 个工具：`get_form`、`list_my_cases`、`get_case`、`create_case`、`patch_case`、`upload_attachment`、`precheck_case`、`request_confirmation`。
 - 没有提交工具。`request_confirmation` 只返回本人确认链接，由本人在浏览器确认。

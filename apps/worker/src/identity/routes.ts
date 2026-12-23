@@ -17,6 +17,8 @@ import {
   type IdentityStore,
 } from "../../../../packages/adapters/identity/src/index.ts";
 import { errorToResponse, jsonNoStore, withResolvedPrincipal } from "./middleware.ts";
+import { handleStandardOAuthRoutes, type OAuthEndpointDeps } from "./oauth-endpoints.ts";
+import type { OAuthBrowserDeps } from "./oauth-browser.ts";
 
 const OIDC_STATE_COOKIE = "__Host-a2aform-oidc";
 
@@ -30,6 +32,8 @@ export interface IdentityWorkerDeps {
   auditLogger?: AuditLogger;
   /** Optional readiness check callback for /readyz; defaults to checking store availability. */
   checkReady?: () => Promise<Record<string, "ok" | "fail">>;
+  /** D1-backed storage for dynamically registered OAuth clients and consent form listing. */
+  oauthBrowser?: OAuthBrowserDeps;
 }
 
 /**
@@ -44,6 +48,19 @@ export async function handleIdentityRoutes(
   const path = url.pathname;
   const method = request.method.toUpperCase();
   const locale = negotiateLocale(request.headers.get("accept-language"));
+
+  // Standard OAuth discovery / dynamic registration / browser authorization for generic MCP clients.
+  {
+    const standard = await handleStandardOAuthRoutes(request, {
+      store: deps.store,
+      domainService: deps.domainService,
+      sessionManager: deps.sessionManager,
+      oauthService: deps.oauthService,
+      browser: deps.oauthBrowser ?? { db: null },
+      oauthEnabled: true,
+    } satisfies OAuthEndpointDeps).catch((err: unknown) => errorToResponse(err, locale));
+    if (standard) return standard;
+  }
 
   // AF-052: Zero-leak health endpoints
   if (path === "/healthz") {
@@ -353,16 +370,47 @@ export async function handleIdentityRoutes(
     if (method !== "POST") {
       return jsonNoStore({ code: "METHOD_NOT_ALLOWED", message: "Method not allowed.", requestId: "req_ot" }, 405, locale);
     }
+    let formEncodedRequest = false;
     try {
       const rawHost = request.headers.get("host") ?? url.host;
       const { tenant } = await deps.domainService.resolveTenantByHost(rawHost, url.protocol);
-      const body = (await request.json()) as {
+      // Standard OAuth clients send application/x-www-form-urlencoded with snake_case names;
+      // the web/JSON clients send camelCase JSON. Both are accepted.
+      const contentType = request.headers.get("content-type") ?? "";
+      formEncodedRequest = contentType.includes("application/x-www-form-urlencoded");
+      let body: {
         grantType?: string;
         code: string;
         clientId: string;
         codeVerifier: string;
         redirectUri: string;
+        resource?: string;
       };
+      const formEncoded = contentType.includes("application/x-www-form-urlencoded");
+      if (formEncoded) {
+        const form = new URLSearchParams(await request.text());
+        body = {
+          grantType: form.get("grant_type") ?? undefined,
+          code: form.get("code") ?? "",
+          clientId: form.get("client_id") ?? "",
+          codeVerifier: form.get("code_verifier") ?? "",
+          redirectUri: form.get("redirect_uri") ?? "",
+          resource: form.get("resource") ?? undefined,
+        };
+      } else {
+        body = (await request.json()) as typeof body;
+      }
+      if (formEncoded && body.resource) {
+        const issuer = `${url.protocol}//${(request.headers.get("host") ?? url.host).toLowerCase()}`;
+        const normalized = body.resource.replace(/\/$/, "");
+        if (normalized !== issuer && normalized !== `${issuer}/mcp`) {
+          return jsonNoStore(
+            { error: "invalid_target", error_description: "resource does not identify this service" },
+            400,
+            locale,
+          );
+        }
+      }
       if (body.grantType && body.grantType !== "authorization_code") {
         throw new IdentityError({
           code: "UNSUPPORTED_GRANT_TYPE",
@@ -389,6 +437,17 @@ export async function handleIdentityRoutes(
         locale,
       );
     } catch (err) {
+      if (formEncodedRequest) {
+        const code = err instanceof IdentityError ? err.code : "server_error";
+        const status = err instanceof IdentityError ? err.status : 500;
+        const mapped =
+          code === "UNSUPPORTED_GRANT_TYPE" ? "unsupported_grant_type" : status === 503 ? "temporarily_unavailable" : status >= 500 ? "server_error" : "invalid_grant";
+        return jsonNoStore(
+          { error: mapped, error_description: err instanceof IdentityError ? err.message : "Token request failed." },
+          status === 401 ? 400 : status,
+          locale,
+        );
+      }
       return errorToResponse(err, locale);
     }
   }

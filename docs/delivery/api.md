@@ -1,6 +1,6 @@
 # API 文档
 
-机器接口的正式定义是 [OpenAPI 3.1](../../contracts/openapi.yaml)，共 38 个操作。助手工具与 HTTP 操作的对应关系见 [代理约定](../../contracts/agent-integration.md)。本页按用途归纳这些接口，细节以 OpenAPI 为准。
+机器接口的正式定义是 [OpenAPI 3.1](../../contracts/openapi.yaml)，共 45 个操作。助手工具与 HTTP 操作的对应关系见 [代理约定](../../contracts/agent-integration.md)。本页按用途归纳这些接口，细节以 OpenAPI 为准。
 
 ## 通用约定
 
@@ -18,6 +18,12 @@
 | `GET /api/v1/forms/{slug}/manifest` | 公开表单定义：版本、字段、规则和通道开关。私有表单要求登录。 |
 | `GET /.well-known/agent-card.json` | A2A Agent Card，见 [MCP 与 A2A](mcp-a2a.md)。 |
 | `GET /.well-known/oauth-protected-resource` | 委托授权的资源元数据。 |
+| `GET /.well-known/oauth-protected-resource/mcp` | MCP 端点的路径式受保护资源元数据（RFC 9728）。 |
+| `GET /.well-known/oauth-authorization-server`、`GET /.well-known/openid-configuration` | 授权服务器元数据（RFC 8414）。 |
+| `POST /oauth/register` | 通用 MCP 客户端动态注册（RFC 7591），仅公共客户端。 |
+| `GET /oauth/authorize` | 浏览器授权端点。未登录先走机构 OIDC 登录，登录后由申请人本人选择表单并同意。 |
+| `POST /oauth/authorize` | 授权页表单提交；网页应用的 JSON 授权保持不变。 |
+| `POST /oauth/token` | 授权码换令牌，支持表单编码和原有 JSON。 |
 
 ## 申请人
 
