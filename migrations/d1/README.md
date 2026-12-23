@@ -22,3 +22,4 @@ Formal Cloudflare D1 (SQLite) migrations owned by lane G03.
 
 - All 12 baseline invariant tests in `tools/check-d1.py` pass against `0001_initial_schema.sql` and against `0001 + 0002`.
 - Local Node 24 `node:sqlite` integration tests in `packages/adapters/d1/` apply these migrations in order with `PRAGMA foreign_keys = ON`.
+- `0006_local_accounts.sql`: Local username/password accounts for offline and self-hosted intranet deployments (AF-032), mapped to existing `principals`, with per-account lockout counters and a per-client sign-in throttle. Used only when `APP_ENV=selfhosted` and `LOCAL_ACCOUNTS=true`; see `docs/delivery/offline-intranet-install.md`.
