@@ -192,7 +192,7 @@ describe("low-severity gaps (round 18)", () => {
       return { status: res.status, json: (await res.json()) as { code: string; message: string }, contentLanguage: res.headers.get("content-language") };
     };
     const seen = new Set<string>();
-    for (const [lang, pattern] of [["zh-CN", /[\u4e00-\u9fff]/], ["en", /^[\x00-\x7f]+$/], ["ja", /[\u3040-\u30ff]/], ["es", /confirmaci/]] as const) {
+    for (const [lang, pattern] of [["zh-CN", /[\u4e00-\u9fff]/], ["en", /^[\x20-\x7e]+$/], ["ja", /[\u3040-\u30ff]/], ["es", /confirmaci/]] as const) {
       const r = await approveAgain(lang);
       assert.equal(r.status, 409, JSON.stringify(r.json));
       assert.equal(r.json.code, "CONFIRMATION_INVALIDATED");
