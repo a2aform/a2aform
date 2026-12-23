@@ -494,5 +494,9 @@
   "staffConsole.paused": "Pausado",
   "staffConsole.on": "Activado",
   "staffConsole.off": "Desactivado",
-  "staffConsole.loading": "Cargando…"
+  "staffConsole.loading": "Cargando…",
+  "confirm.closed.consumed": "Este enlace de confirmación ya se usó para enviar y no puede confirmarse de nuevo. El recibo quedó registrado; puedes verlo en el estado de la solicitud.",
+  "confirm.closed.invalidated": "Este enlace de confirmación ya no es válido porque los documentos cambiaron después de crearlo. Repite la comprobación y solicita una nueva confirmación.",
+  "confirm.closed.expired": "El enlace de confirmación ha caducado. Los documentos siguen guardados. Repite la comprobación.",
+  "action.viewStatus": "Ver estado de la solicitud"
 }

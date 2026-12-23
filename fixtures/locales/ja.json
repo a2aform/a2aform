@@ -494,5 +494,9 @@
   "staffConsole.paused": "一時停止",
   "staffConsole.on": "オン",
   "staffConsole.off": "オフ",
-  "staffConsole.loading": "読み込み中…"
+  "staffConsole.loading": "読み込み中…",
+  "confirm.closed.consumed": "この確認リンクはすでに提出に使用されたため、再度確認することはできません。受領証は記録済みです。申請状況からご確認ください。",
+  "confirm.closed.invalidated": "リンク作成後に内容が変更されたため、この確認リンクは無効になりました。もう一度チェックし、確認をやり直してください。",
+  "confirm.closed.expired": "確認リンクの期限が切れました。書類は保存済みです。もう一度チェックしてください。",
+  "action.viewStatus": "申請状況を見る"
 }

@@ -379,6 +379,8 @@ export function createHttpApplicantClient(
         version?: number;
         expiresAt: string;
         slug?: string;
+        state?: Confirmation["state"];
+        round?: number;
       }>("GET", `/confirm/${encodeURIComponent(confirmationId)}`, { locale });
       const inlineCase = data.caseView ?? data.case;
       const resolvedCaseId = data.caseId ?? inlineCase?.caseId;
@@ -393,6 +395,8 @@ export function createHttpApplicantClient(
           status: "AWAITING_CONFIRMATION",
           confirmationUrl: `/confirm/${data.confirmationId}`,
           expiresAt: data.expiresAt,
+          ...(data.state ? { state: data.state } : {}),
+          ...(typeof data.round === "number" ? { round: data.round } : {}),
         },
         caseData,
         manifest: manifestRes.manifest,

@@ -494,5 +494,9 @@
   "staffConsole.paused": "已暂停",
   "staffConsole.on": "开",
   "staffConsole.off": "关",
-  "staffConsole.loading": "正在加载……"
+  "staffConsole.loading": "正在加载……",
+  "confirm.closed.consumed": "此确认链接已用于提交，不能再次确认。提交回执已记录，可在申请进度中查看。",
+  "confirm.closed.invalidated": "此确认链接已失效，因为材料在生成链接后发生了变化。请重新检查材料并再次申请确认。",
+  "confirm.closed.expired": "确认链接已过期。已保存的材料仍在，请重新检查。",
+  "action.viewStatus": "查看申请进度"
 }

@@ -494,5 +494,9 @@
   "staffConsole.paused": "Paused",
   "staffConsole.on": "ON",
   "staffConsole.off": "OFF",
-  "staffConsole.loading": "Loading…"
+  "staffConsole.loading": "Loading…",
+  "confirm.closed.consumed": "This confirmation link was already used to submit and cannot be confirmed again. The receipt is recorded; you can see it in the application status.",
+  "confirm.closed.invalidated": "This confirmation link is no longer valid because the documents changed after it was created. Run the checks again and request a new confirmation.",
+  "confirm.closed.expired": "This confirmation link has expired. Your documents are saved. Run the checks again.",
+  "action.viewStatus": "View application status"
 }
