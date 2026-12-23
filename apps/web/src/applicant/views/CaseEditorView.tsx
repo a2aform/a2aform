@@ -210,7 +210,12 @@ export function CaseEditorView({
       });
       onAnnounce(t("a11y.uploaded", { name: input.name }));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : t("error.unknownResult");
+      const msg =
+        err instanceof ApplicantApiError && err.code === "FILE_STORAGE_UNAVAILABLE"
+          ? t("file.storageUnavailable")
+          : err instanceof Error
+            ? err.message
+            : t("error.unknownResult");
       setUploadErrors((prev) => ({ ...prev, [key]: msg }));
       setLastFailedFiles((prev) => ({ ...prev, [key]: input }));
     } finally {

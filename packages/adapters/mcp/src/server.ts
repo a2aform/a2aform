@@ -19,6 +19,7 @@ import {
   sanitizeCaseForAgent,
 } from "../../../../apps/worker/src/agents/oauth-hooks.ts";
 import { FORBIDDEN_AGENT_OPERATIONS, MCP_TOOL_MAP, MCP_TOOLS, type McpToolName } from "./tools.ts";
+import { fileStorageMessage } from "../../../adapters/files/unavailable.ts";
 
 export interface McpServerDeps {
   domains: VerifiedDomainRegistry;
@@ -245,6 +246,13 @@ export class A2AFormMcpServer {
               401,
               { "WWW-Authenticate": buildWwwAuthenticateHeader(tenant, def.requiredScopes) },
             );
+          }
+          if (err.code === "FILE_STORAGE_UNAVAILABLE") {
+            const loc = ["zh-CN", "en", "ja", "es"].includes(args.locale as string)
+              ? (args.locale as string)
+              : negotiateLocale(request.headers.get("accept-language"), "zh-CN");
+            const localized = new AgentError(err.status, err.code, fileStorageMessage(loc, "upload"), err.requestId, err.key);
+            return jsonRpcResult(rpc.id, toolError(localized));
           }
           return jsonRpcResult(rpc.id, toolError(err));
         }

@@ -39,6 +39,7 @@
   "file.checking": "Checking file…",
   "file.tooLarge": "This file exceeds {limit}. Choose a smaller file. Your saved documents are unchanged.",
   "file.unsupported": "Choose a supported file type. Saved documents won’t be replaced.",
+  "file.storageUnavailable": "The file could not be stored because file storage is currently unavailable. Try again later, or submit the file through another channel. Your saved draft and other information are kept.",
   "action.precheck": "Check documents",
   "action.firstIssue": "Go to first issue",
   "precheck.passed": "Checks passed. Review your application before submitting.",

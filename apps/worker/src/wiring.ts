@@ -52,6 +52,13 @@ import { A2AFormMcpServer } from "../../../packages/adapters/mcp/src/server.ts";
 import { A2AFormProtocolServer } from "../../../packages/adapters/a2a/src/server.ts";
 import { R2ObjectStore, type R2BucketLike } from "../../../packages/adapters/files/r2.ts";
 import { MemoryObjectStore, MemoryUploadMetadata } from "../../../packages/adapters/files/memory.ts";
+import {
+  UnavailableObjectStore,
+  allowsEphemeralFileStorage,
+  fileStorageMessage,
+  isFileStorageUnavailable,
+  FILE_STORAGE_UNAVAILABLE,
+} from "../../../packages/adapters/files/unavailable.ts";
 import { sniffMediaType, sha256Hex } from "../../../packages/adapters/files/inspect.ts";
 import { LocalHeuristicScanner } from "../../../packages/adapters/files/scanner.ts";
 import type { ObjectStore, UploadMetadataStore } from "../../../packages/adapters/files/ports.ts";
@@ -490,6 +497,7 @@ async function loadCaseDefinition(db: D1Database | undefined, tenantId: string, 
 export function createG07AttachmentIngress(objects: ObjectStore, db?: D1Database): AttachmentIngress {
   const scanner = new LocalHeuristicScanner();
   return {
+    storageAvailable: !(objects instanceof UnavailableObjectStore),
     async ingest({ ctx, caseId, fieldKey, file }): Promise<UploadMetadata> {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (bytes.byteLength === 0) {
@@ -517,7 +525,15 @@ export function createG07AttachmentIngress(objects: ObjectStore, db?: D1Database
       const safeName = (file.name || "upload.bin").replace(/[^a-zA-Z0-9._-]+/g, "_");
       const objectKey = `tenants/${ctx.tenantId}/cases/${caseId}/${attachmentId}/${safeName}`;
 
-      await objects.put(objectKey, bytes, { contentType: mediaType, sha256Hex: hash });
+      try {
+        await objects.put(objectKey, bytes, { contentType: mediaType, sha256Hex: hash });
+      } catch (err) {
+        // No durable storage (or storage failure): fail closed before the attachment record is written.
+        if (isFileStorageUnavailable(err)) {
+          throw new RepositoryError(FILE_STORAGE_UNAVAILABLE, 503, fileStorageMessage("zh-CN"), fieldKey);
+        }
+        throw new RepositoryError("STORAGE_UNAVAILABLE", 503, "File storage is temporarily unavailable.", fieldKey);
+      }
 
       // Deterministic PDF text-layer extraction (works with models disabled)
       const extracted: Record<string, unknown> = {};
@@ -582,6 +598,7 @@ export function createR2SubmissionFileReader(db: D1Database, objects: ObjectStor
         .bind(tenantId, caseId, key, attachmentId)
         .first<{ object_key: string; filename: string; media_type: string }>();
       if (!row) return null;
+      // Throws FileStorageUnavailableError when no durable storage is configured (hosted, no FILES binding).
       const obj = await objects.get(row.object_key);
       if (!obj) return null;
       return {
@@ -612,9 +629,11 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
     };
   };
 
-  const mapRepoErr = (err: unknown, requestId: string): never => {
+  const mapRepoErr = (err: unknown, requestId: string, ctxLocale?: string): never => {
     if (err instanceof RepositoryError) {
-      throw new AgentError(err.status, err.code, err.message, requestId, err.key);
+      const message =
+        err.code === FILE_STORAGE_UNAVAILABLE ? fileStorageMessage(ctxLocale, "upload") : err.message;
+      throw new AgentError(err.status, err.code, message, requestId, err.key);
     }
     if (err instanceof AgentError) throw err;
     throw new AgentError(500, "INTERNAL_ERROR", "Unexpected repository error.", requestId);
@@ -664,7 +683,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
           isPrivate,
         };
       } catch (err) {
-        return mapRepoErr(err, ctx.requestId);
+        return mapRepoErr(err, ctx.requestId, ctx.locale);
       }
     },
 
@@ -683,7 +702,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
           nextCursor: list.nextCursor,
         };
       } catch (err) {
-        return mapRepoErr(err, ctx.requestId);
+        return mapRepoErr(err, ctx.requestId, ctx.locale);
       }
     },
 
@@ -696,7 +715,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
           locale,
         };
       } catch (err) {
-        return mapRepoErr(err, ctx.requestId);
+        return mapRepoErr(err, ctx.requestId, ctx.locale);
       }
     },
 
@@ -706,7 +725,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
         const c = await repo.createCase(toTenantCtx(ctx), slug, { formVersion }, idempotencyKey);
         return c as unknown as AgentCaseRecord;
       } catch (err) {
-        return mapRepoErr(err, ctx.requestId);
+        return mapRepoErr(err, ctx.requestId, ctx.locale);
       }
     },
 
@@ -721,7 +740,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
         );
         return c as unknown as AgentCaseRecord;
       } catch (err) {
-        return mapRepoErr(err, ctx.requestId);
+        return mapRepoErr(err, ctx.requestId, ctx.locale);
       }
     },
 
@@ -746,7 +765,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
         const c = await repo.putAttachment(tenantCtx, caseId, { version, key, upload }, idempotencyKey);
         return c as unknown as AgentCaseRecord;
       } catch (err) {
-        return mapRepoErr(err, ctx.requestId);
+        return mapRepoErr(err, ctx.requestId, ctx.locale);
       }
     },
 
@@ -759,7 +778,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
           locale,
         };
       } catch (err) {
-        return mapRepoErr(err, ctx.requestId);
+        return mapRepoErr(err, ctx.requestId, ctx.locale);
       }
     },
 
@@ -774,7 +793,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
         );
         return conf as unknown as AgentConfirmation;
       } catch (err) {
-        return mapRepoErr(err, ctx.requestId);
+        return mapRepoErr(err, ctx.requestId, ctx.locale);
       }
     },
   };
@@ -859,6 +878,7 @@ export function createIntegratedWorkerHandler(
   const fallbackIdStore = opts.identityStore ?? new InMemoryIdentityStore();
   const fallbackStaffStore = opts.staffStore ?? new MemoryStaffStore();
   const fallbackObjects = new MemoryObjectStore();
+  const unavailableObjects = new UnavailableObjectStore();
   const fallbackOutbox = opts.outboxStore ?? new MemoryOutboxStore();
   const fallbackJournal = opts.deliveryJournal ?? new MemoryJournal();
   const fallbackUploadMeta = new MemoryUploadMetadata();
@@ -871,8 +891,14 @@ export function createIntegratedWorkerHandler(
   const resolveDb = (env: WorkerEnv): D1Database | null =>
     ((opts.d1Override ?? env.DB) as unknown as D1Database | undefined) ?? null;
 
+  // Hosted deployments without a FILES (R2) binding must not fall back to isolate memory:
+  // that memory is lost between requests/isolates, so uploads would report success while the bytes vanish.
   const resolveObjects = (env: WorkerEnv): ObjectStore =>
-    env.FILES ? new R2ObjectStore(env.FILES as unknown as R2BucketLike) : fallbackObjects;
+    env.FILES
+      ? new R2ObjectStore(env.FILES as unknown as R2BucketLike)
+      : allowsEphemeralFileStorage(env.APP_ENV)
+        ? fallbackObjects
+        : unavailableObjects;
 
   // One verifier per handler so the discovery/JWKS cache survives across requests in the same isolate.
   const oidcVerifierCache = new Map<boolean, OidcTokenVerifier>();

@@ -39,6 +39,7 @@
   "file.checking": "Comprobando el archivo…",
   "file.tooLarge": "Este archivo supera el límite de {limit}. Elige uno más pequeño. Se conservan los documentos guardados.",
   "file.unsupported": "Elige un formato de archivo compatible. Los documentos guardados no se sustituirán.",
+  "file.storageUnavailable": "No se pudo guardar el archivo porque el almacenamiento de archivos no está disponible en este momento. Inténtalo de nuevo más tarde o envía el archivo por otro canal. Se conservan el borrador y los demás datos guardados.",
   "action.precheck": "Comprobar documentos",
   "action.firstIssue": "Ir al primer problema",
   "precheck.passed": "Comprobación superada. Revisa la solicitud antes de enviarla.",

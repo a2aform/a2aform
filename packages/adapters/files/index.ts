@@ -7,3 +7,4 @@ export * from "./upload.ts";
 export * from "./access.ts";
 export * from "./cleanup.ts";
 export * from "./sharing.ts";
+export * from "./unavailable.ts";

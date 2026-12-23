@@ -39,6 +39,7 @@
   "file.checking": "正在检查文件…",
   "file.tooLarge": "文件超过 {limit}。请选择较小的文件，原有材料会保留。",
   "file.unsupported": "请选择支持的文件格式。已保存的材料不会被替换。",
+  "file.storageUnavailable": "文件未能保存：当前服务的文件存储不可用。请稍后重试，或改用其他方式提交文件。已保存的草稿和其他资料不受影响。",
   "action.precheck": "检查材料",
   "action.firstIssue": "前往第一处问题",
   "precheck.passed": "预检通过。请核对后提交。",
