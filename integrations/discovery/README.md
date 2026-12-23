@@ -14,6 +14,10 @@
 
 发现被拒绝时，申请字段、附件和凭证都不会发给任何来源。
 
+## MCP 与 A2A 入口
+
+表单页的 `Link` 头和 `<link>` 还列出同源 `/mcp`（`rel="mcp"`）和 `/.well-known/agent-card.json`（`rel="agent-card"`）；manifest 的 `endpoints` 给出同样的相对路径。通用 MCP 客户端如果直接向普通链接 POST Streamable HTTP 请求，该链接由与 `/mcp` 相同的 MCP 处理器处理。以上地址都在链接自身的来源上，第 4–6 条的同源规则同样适用。
+
 ## 运行 AF-003 验收
 
 ```bash

@@ -53,6 +53,39 @@ function isStaticAssetPath(pathname: string): boolean {
   );
 }
 
+/**
+ * MCP Streamable HTTP clients POST JSON-RPC and send Accept listing both
+ * application/json and text/event-stream. Only such requests on /f/{slug} are
+ * treated as MCP; anything else keeps the browser behaviour.
+ */
+export function isMcpStreamablePost(request: Request): boolean {
+  if (request.method.toUpperCase() !== "POST") return false;
+  const ct = (request.headers.get("content-type") ?? "").toLowerCase();
+  const accept = (request.headers.get("accept") ?? "").toLowerCase();
+  return (
+    ct.includes("application/json") &&
+    accept.includes("application/json") &&
+    accept.includes("text/event-stream")
+  );
+}
+
+/** Same-origin discovery links advertised by the ordinary form page (relative paths only). */
+export function formLinkHeader(manifestHref: string): string {
+  return [
+    `<${manifestHref}>; rel="alternate"; type="application/json"`,
+    `</mcp>; rel="mcp"`,
+    `</.well-known/agent-card.json>; rel="agent-card"; type="application/json"`,
+  ].join(", ");
+}
+
+export function formLinkTags(manifestHref: string): string {
+  return [
+    `<link rel="alternate" type="application/json" href="${manifestHref}" />`,
+    `<link rel="mcp" href="/mcp" />`,
+    `<link rel="agent-card" type="application/json" href="/.well-known/agent-card.json" />`,
+  ].join("\n  ");
+}
+
 function isRecognizedSpaRoute(pathname: string): boolean {
   return SPA_SHELL_PATTERNS.some((re) => re.test(pathname));
 }
@@ -242,6 +275,26 @@ export function createWorkerHandler(
           throw new AppError("NOT_FOUND", "API endpoint not found.");
         }
 
+        // 6b. Ordinary form link as MCP entry: a Streamable HTTP POST (JSON-RPC with
+        // Accept: application/json, text/event-stream) to /f/{slug} is served by the same
+        // MCP handler as POST /mcp, on the same verified origin. Browsers never send such
+        // a POST, and every other method keeps the existing behaviour (405).
+        const formLinkMatch = pathname.match(/^\/f\/([a-z0-9][a-z0-9-]{0,79})$/);
+        if (formLinkMatch && method === "POST" && isMcpStreamablePost(request)) {
+          if (env.ENABLE_MCP === "false") {
+            throw new AppError("FORBIDDEN", "MCP channel is disabled on this instance.");
+          }
+          if (!deps.agentRoutes) {
+            notImplementedLane("G06", pathname);
+          }
+          const mcpUrl = new URL(url.toString());
+          mcpUrl.pathname = "/mcp";
+          const mcpRequest = new Request(mcpUrl.toString(), request);
+          const res = await deps.agentRoutes.handle({ ...rc, request: mcpRequest, url: mcpUrl });
+          if (res) return res;
+          throw new AppError("NOT_FOUND", "Agent endpoint not found.");
+        }
+
         // 7. Static assets & recognized SPA shell paths
         if (isStaticAssetPath(pathname) || isRecognizedSpaRoute(pathname)) {
           if (method !== "GET" && method !== "HEAD") {
@@ -277,14 +330,11 @@ export function createWorkerHandler(
             const formMatch = pathname.match(/^\/f\/([a-z0-9][a-z0-9-]{0,79})$/);
             if (formMatch?.[1]) {
               const manifestHref = `/api/v1/forms/${formMatch[1]}/manifest`;
-              headers.set(
-                "link",
-                `<${manifestHref}>; rel="alternate"; type="application/json"`,
-              );
+              headers.set("link", formLinkHeader(manifestHref));
               const ct = headers.get("content-type") ?? "";
               if (ct.includes("text/html") && method === "GET") {
                 const html = await assetRes.text();
-                const linkTag = `<link rel="alternate" type="application/json" href="${manifestHref}" />`;
+                const linkTag = formLinkTags(manifestHref);
                 const injected = html.includes("</head>")
                   ? html.replace("</head>", `  ${linkTag}\n  </head>`)
                   : `${linkTag}\n${html}`;
