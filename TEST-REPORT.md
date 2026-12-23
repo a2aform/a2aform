@@ -1,3 +1,14 @@
+# Test & Verification Report — `integration/round9` after rounds 9b–12 (2026-12-23)
+
+## Summary
+- Integration head `db4c459`: merge of #17 `fix/ci-flake-upload-status` (`c3efecf`) into `6aedf2c` with merge commit `db4c459`. No conflicts.
+- `pnpm verify`: PASS.
+- Full Playwright, all four projects, isolated local `wrangler dev --local` (127.0.0.1:8817, separate `--persist-to` state, `--log-level warn`), `A2AFORM_WORKER_LOG`, `E2E_AUTH_DIR` and `E2E_BASE_URL` set: **288 passed, 32 failed**. Each project: 72 passed, 8 failed. The 32 are the 8 pending placeholder tests (AF-032, AF-034, AF-043, AF-048, AF-050, AF-051, AF-053, AF-056) on each of the 4 projects. Real failures: 0.
+- CI on PR #11 for `db4c459`: `verify` and `specs` passed.
+- Earlier heads on this branch, each with `pnpm verify` PASS and full Playwright 288 passed / 32 placeholder failures: `e5ec41e` (after #13), `6aedf2c` (after #15, #16, #14).
+- CI flake: the first CI `verify` run on `6aedf2c` failed in `upload-without-storage.test.ts` setup with `FOREIGN KEY constraint failed`; the rerun passed. Cause: a parallel lane test regenerated the shared `scripts/local/seed-local.sql`, which was truncated before being rewritten. Fixed in `c3efecf`; `pnpm verify` passed 20 consecutive runs on that branch.
+- Acceptance unchanged: 49 PASS, 7 NOT_RUN (`python3 qa/results/summarize.py`). Not merged, not deployed.
+
 # Test & Verification Report — `integration/round9` Round 9 (2026-12-23)
 
 ## Summary
