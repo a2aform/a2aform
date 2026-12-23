@@ -44,6 +44,7 @@ const suites = [
     "apps/worker/src/local-worker-acceptance.test.ts",
     "apps/worker/src/p1-domain-host.test.ts",
     "apps/worker/src/formurl-origin.test.ts",
+    "apps/worker/src/hosted-tenant-mcp.test.ts",
   ]],
 ];
 

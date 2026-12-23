@@ -23,6 +23,22 @@ export default {
       logRequestRedacted(request.method.toUpperCase(), request.url, 308, null, started);
       return redirect;
     }
+    // Hosted deployments derive the tenant from the origin the request actually arrived on.
+    // A client-supplied x-a2aform-origin header must not select the tenant or the origin
+    // advertised in OAuth protected resource metadata / the agent card.
+    if (env.APP_ENV !== "local" && request.headers.has("x-a2aform-origin")) {
+      const headers = new Headers(request.headers);
+      headers.delete("x-a2aform-origin");
+      try {
+        request.headers.delete("x-a2aform-origin");
+      } catch {
+        request = new Request(request.url, {
+          method: request.method,
+          headers,
+          body: request.body,
+        }) as typeof request;
+      }
+    }
     let response: Response;
     const denied = await enforceAnonymousScope(request, { DB: env.DB as unknown as D1Database | undefined });
     if (denied) {

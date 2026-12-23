@@ -1061,9 +1061,32 @@ export function createIntegratedWorkerHandler(
     },
   };
 
-  const buildDomainRegistry = (env: WorkerEnv, url: URL): VerifiedDomainRegistry => {
+  const buildDomainRegistry = async (env: WorkerEnv, url: URL): Promise<VerifiedDomainRegistry> => {
     if (opts.domainRegistry) return opts.domainRegistry;
     const isLocal = isLocalDevMode(env, url);
+    // Hosted deployments resolve the tenant from the verified host table, the same way the
+    // identity layer does. Previously every hosted origin was mapped to a fixed "t_default"
+    // tenant, so anonymous MCP get_form looked up the form under the wrong tenant and
+    // returned NOT_FOUND on deployments whose tenant is not "t_default".
+    const hostTenants = new Map<string, string>();
+    if (!isLocal) {
+      const db = resolveDb(env);
+      if (db) {
+        try {
+          const rows = await db
+            .prepare(
+              `SELECT h.hostname, h.tenant_id FROM tenant_hosts h
+               JOIN tenants t ON t.tenant_id = h.tenant_id AND t.enabled = 1
+               WHERE h.state = 'ACTIVE' AND h.verified_at IS NOT NULL AND h.https_enabled = 1`,
+            )
+            .all<{ hostname: string; tenant_id: string }>();
+          for (const r of rows.results ?? []) hostTenants.set(r.hostname.toLowerCase(), r.tenant_id);
+        } catch {
+          // Leave the map empty: hosted origins then fall back to the placeholder tenant.
+        }
+      }
+    }
+    const requestHost = url.hostname.toLowerCase();
     return {
       resolveOrigin(origin: string): VerifiedTenantOrigin | null {
         try {
@@ -1072,8 +1095,29 @@ export function createIntegratedWorkerHandler(
           if (parsed.protocol !== "https:" && !(isLocal && isLoopback)) {
             return null;
           }
+          let tenantId: string;
+          if (isLocal) {
+            tenantId = "t_qingyu";
+          } else {
+            const host = parsed.hostname.toLowerCase();
+            const mapped = hostTenants.get(host);
+            const requestTenant = hostTenants.get(requestHost);
+            if (host === requestHost) {
+              // A host that is not a verified ACTIVE domain keeps the previous placeholder tenant;
+              // no form is published under it unless the deployment really uses that tenant.
+              tenantId = mapped ?? "t_default";
+            } else if (mapped && mapped === requestTenant) {
+              tenantId = mapped;
+            } else if (host !== requestHost && hostTenants.has(requestHost)) {
+              // Unknown https origin (e.g. a foreign formUrl): keep it in the request tenant so
+              // the formUrl origin check rejects it with FORM_URL_ORIGIN_NOT_ALLOWED.
+              tenantId = hostTenants.get(requestHost)!;
+            } else {
+              tenantId = "t_default";
+            }
+          }
           return {
-            tenantId: isLocal ? "t_qingyu" : "t_default",
+            tenantId,
             origin: parsed.origin,
             displayName: isLocal ? "Qingyu Tech (Local)" : "A2A Form",
             authConfigured: true,
@@ -1112,7 +1156,7 @@ export function createIntegratedWorkerHandler(
     async handle(rc: SubRouterContext): Promise<Response | null> {
       const { pathname } = rc.url;
       const { resolver } = buildIdentityStack(rc.env, rc.url);
-      const domainRegistry = buildDomainRegistry(rc.env, rc.url);
+      const domainRegistry = await buildDomainRegistry(rc.env, rc.url);
       const oauthHook = createG02OAuthDelegationHook(resolver);
 
       if (pathname === "/.well-known/agent-card.json") {
