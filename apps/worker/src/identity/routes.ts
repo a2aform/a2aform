@@ -256,6 +256,8 @@ export async function handleIdentityRoutes(
               formId: g.formId,
               formSlug: g.formSlug,
               scopes: g.scopes,
+              // null = every non-webOnly field of the form; otherwise the field-level allowlist.
+              allowedFields: g.allowedFields ? [...g.allowedFields] : null,
               expiresAt: new Date(g.expiresAt).toISOString(),
               revokedAt: g.revokedAt ? new Date(g.revokedAt).toISOString() : null,
             })),

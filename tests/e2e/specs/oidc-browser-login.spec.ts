@@ -173,6 +173,8 @@ test.describe("OIDC browser login (real browser cookie handling)", () => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: "zh-CN" });
     try {
       const page = await context.newPage();
+      const pageErrors: string[] = [];
+      page.on("pageerror", (e) => pageErrors.push(e.message));
       const loginResponse = page.waitForResponse((r) => new URL(r.url()).pathname === "/auth/login" && new URL(r.url()).origin === appOrigin);
       const callbackResponse = page.waitForResponse((r) => new URL(r.url()).pathname === "/auth/callback");
 
@@ -213,8 +215,11 @@ test.describe("OIDC browser login (real browser cookie handling)", () => {
       // The applicant cases API must accept the browser session established by the OIDC login.
       const casesStatus = await page.evaluate(async () => (await fetch("/api/v1/forms/relocation/cases", { credentials: "same-origin" })).status);
       expect(casesStatus, "applicant cases API with the OIDC browser session").toBe(200);
-      // Note: the /me/cases SPA currently throws "Cannot read properties of undefined (reading 'map')"
-      // for any signed-in user (also with local test login), so page text is not asserted here.
+      // The /me/cases page itself must render for the OIDC-signed-in user (regression:
+      // grant summaries used to crash the page with "Cannot read properties of undefined (reading 'map')").
+      await expect(page.getByRole("heading", { name: "我的申请" }).first()).toBeVisible();
+      await expect(page.getByText("已授权的助手").first()).toBeVisible();
+      expect(pageErrors, "no uncaught browser errors on /me/cases after OIDC login").toEqual([]);
       await page.screenshot({ path: testInfo.outputPath(`oidc-browser-login-${testInfo.project.name}.png`), fullPage: true });
 
       // Replaying the consumed callback in the same browser must be refused.
