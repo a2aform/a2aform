@@ -65,7 +65,7 @@ import type { ObjectStore, UploadMetadataStore } from "../../../packages/adapter
 import { extractPdfText } from "../../../packages/adapters/extract/pdf-text.ts";
 import { parseDocumentText } from "../../../packages/adapters/extract/parse.ts";
 import { DisabledMailProvider, StubMailProvider, type MailProvider } from "../../../packages/adapters/notify/mail.ts";
-import { localControls, localNow, LocalFakeDnsVerifier } from "./round4.ts";
+import { localControls, localNow, LocalFakeDnsVerifier, configuredDomainVerifier } from "./round4.ts";
 import { handleIdentityRoutes, type IdentityWorkerDeps } from "./identity/routes.ts";
 import { createCasesRouter, type AttachmentIngress, type AuthResolver } from "./cases/router.ts";
 import { createStaffRouter } from "./staff/router.ts";
@@ -913,7 +913,10 @@ export function createIntegratedWorkerHandler(
       allowInsecureLocalhost: allowLocal,
       // Local dev only: simulated DNS/certificate state (AF-037) and plain-HTTP access to verified custom hosts.
       // (Keyed on APP_ENV only: a request arriving on a custom Host is not a loopback host.)
-      ...(env.APP_ENV === "local" ? { dnsVerifier: new LocalFakeDnsVerifier(), allowInsecureHttpForVerifiedHosts: true } : {}),
+      ...(env.APP_ENV === "local"
+        ? { dnsVerifier: new LocalFakeDnsVerifier(), allowInsecureHttpForVerifiedHosts: true }
+        : // AF-053: real DNS-over-HTTPS TXT lookup and certificate readiness when configured; otherwise fail closed.
+          configuredDomainVerifier(env)),
     });
     // Real OIDC verifier (discovery + JWKS + RS256/ES256 signature check). The mock verifier is test-only
     // and is never wired here. Plain http is accepted only for loopback issuers when APP_ENV=local.

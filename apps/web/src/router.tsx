@@ -7,6 +7,7 @@ import { LOCALE_LABELS, useI18n } from "./lib/i18n.tsx";
 import { matchRoute, type WebRouteMounts } from "./lib/routes.ts";
 import { StaffConsoleApp } from "./staff/StaffConsoleApp.tsx";
 import { AdminFormsList } from "./staff/admin-editor/AdminFormsList.tsx";
+import { AdminDomains } from "./staff/admin-editor/AdminDomains.tsx";
 import { AdminFormEditor } from "./staff/admin-editor/AdminFormEditor.tsx";
 import { Button } from "./ui";
 
@@ -175,6 +176,10 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
       );
       break;
     }
+    case "adminDomains": {
+      content = <AdminDomains onNavigate={navigate} />;
+      break;
+    }
     case "adminFormEdit": {
       const AdminFormEditPage = mounts.AdminFormEditPage;
       content = AdminFormEditPage ? (
@@ -249,7 +254,7 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
               </NavLink>
               <NavLink
                 to="/admin/forms"
-                current={route.kind === "adminForms" || route.kind === "adminFormEdit"}
+                current={route.kind === "adminForms" || route.kind === "adminFormEdit" || route.kind === "adminDomains"}
                 onNavigate={navigate}
               >
                 {t("nav.admin")}

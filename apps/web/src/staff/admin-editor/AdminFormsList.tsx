@@ -115,6 +115,18 @@ export function AdminFormsList({ onNavigate }: { onNavigate: (to: string) => voi
   return (
     <div className="admin-editor" data-testid="admin-forms-page">
       <h1>{t("admin.list.title")}</h1>
+      <p className="a2a-small">
+        <a
+          href="/admin/domains"
+          data-testid="admin-domains-link"
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigate("/admin/domains");
+          }}
+        >
+          {t("domains.title")}
+        </a>
+      </p>
       <p className="a2a-help">{t("admin.list.intro")}</p>
       {session ? (
         <p className="a2a-small">

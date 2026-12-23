@@ -136,3 +136,8 @@
 .admin-card-body {
   margin-top: 8px;
 }
+
+.admin-domain-txt code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
