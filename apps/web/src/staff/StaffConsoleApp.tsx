@@ -358,12 +358,12 @@ export function StaffConsoleApp({
             <table style={{ width: "100%", minWidth: 640, borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid #e5e7eb" }}>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.caseId")}</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.form")}</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.applicant")}</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.status")}</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.version")}</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.action")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.caseId")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.form")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.applicant")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.status")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.version")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.action")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -375,7 +375,7 @@ export function StaffConsoleApp({
                     <td style={{ padding: 8 }} data-testid={`staff-queue-status-${c.caseId}`} data-status={c.status || c.reviewStatus || ""}>
                       <strong>{staffStatusLabel(c.status || c.reviewStatus || "", c.form, t, hasKey)}</strong>
                     </td>
-                    <td style={{ padding: 8 }}>{t("common.version", { version: c.version })}</td>
+                    <td style={{ padding: 8, whiteSpace: "nowrap" }}>{t("common.version", { version: c.version })}</td>
                     <td style={{ padding: 8 }}>
                       <button
                         type="button"
@@ -523,11 +523,11 @@ export function StaffConsoleApp({
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid #e5e7eb" }}>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.slug")}</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.enabled")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.slug")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.enabled")}</th>
                   <th style={{ padding: 8 }}>MCP</th>
                   <th style={{ padding: 8 }}>A2A</th>
-                  <th style={{ padding: 8 }}>{t("staffConsole.col.version")}</th>
+                  <th style={{ padding: 8, whiteSpace: "nowrap" }}>{t("staffConsole.col.version")}</th>
                 </tr>
               </thead>
               <tbody>
