@@ -1,0 +1,49 @@
+# 演示与证据索引
+
+本页说明如何复现演示，并索引各轮保存的证据。证据文件（截图、日志、JSON 报告）保存在仓库外的受控位置，不提交到公开仓库。所有演示只用虚构机构和虚构资料。验收状态以 [qa/results/acceptance-results.csv](../../qa/results/acceptance-results.csv) 为准。
+
+证据类型沿用 [AGENTS.md](../../AGENTS.md)：`local-worker`（本地 `wrangler dev`）、`staging`（https://a2aform.com）、`client`（客户端）、`reference`、`mock`、`manual`。
+
+## 复现本地演示
+
+按 README“本地运行应用”启动本地 Worker 并写入本地种子，然后：
+
+```bash
+E2E_AUTH_DIR=/tmp/a2aform-e2e-auth A2AFORM_BASE_URL=http://127.0.0.1:8787 node scripts/local/generate-e2e-auth.mjs
+EVIDENCE_DIR=/tmp/a2aform-demo A2AFORM_BASE_URL=http://127.0.0.1:8787 node scripts/local/run-demo-evidence.mjs
+```
+
+脚本依次演示三条路径，并保存截图和 `round2-demo-report.json`：
+
+1. 网页：申请人打开 `/f/relocation`，上传编号不一致的签署证明，预检指出冲突；更正后本人确认提交；经办人只退回签署证明；申请人从原链接补交；最终一张申请、两份回执，状态 ACCEPTED。
+2. MCP：通过 MCP 工具建单、填写、上传、预检并取得本人确认链接，本人在浏览器确认，补件后得到第二份回执。
+3. A2A：通过 A2A 任务完成同样的流程。
+
+MCP 或 A2A 演示没有以 ACCEPTED 和两份回执结束时，脚本以非零状态退出。
+
+## 四语演示
+
+- 首页、表单、经办和管理界面支持 zh-CN、en、ja、es。语言通过页面上的语言选择或 `Accept-Language` 切换。
+- 本地：`tests/e2e/specs/homepage.spec.ts` 在四种语言下检查首页；样例表单定义见 `fixtures/manifest.{zh-CN,en,ja,es}.json`。
+- 预发布：首页四种语言均返回 200，页面语言与所选语言一致（`staging` 证据，第十一轮 10:21 之后）。
+- MCP 授权页：MCP Inspector 2.20.0 在本地以四种语言完成授权；选择拒绝时返回 `access_denied`（`client`，开发工具，不是助手）。
+
+## 证据索引
+
+| 内容 | 证据类型 | 版本 | 结果 |
+|---|---|---|---|
+| 网页、MCP、A2A 三条演示路径 | local-worker | `cc36933` | 三条路径各自保持同一个 caseId，最终 ACCEPTED，各有两份回执。第九轮早先的一次运行中，演示脚本自身读错字段、发出的 A2A 消息格式不对，修复脚本后通过 |
+| 通用样例表单（供应商入驻网页、政务事项 MCP、费用报销 A2A） | local-worker | `cf4df1c` | 四个 Playwright 项目全部通过 |
+| 预发布首页四语、HTTP 跳转 HTTPS、匿名访问被拒 | staging | `6aedf2c` | 通过 |
+| 预发布演示登录：`u_linxia` 进入“我的申请”，`r_hr1` 进入经办工作台，错误访问码被拒，重复回调返回 400 | staging | `6aedf2c` | 通过 |
+| MCP Inspector 在预发布完成标准 OAuth 授权并调用 `list_my_cases` | staging + client（开发工具） | `e5ec41e`、`6aedf2c` | 通过；只给普通链接 `/f/relocation` 时，`6aedf2c` 也能列出工具并完成授权（需要 `--transport http`） |
+| 预发布上传附件 | staging | `6aedf2c` | 返回 503 `FILE_STORAGE_UNAVAILABLE`，附件记录数不变，草稿保留。没有 R2，附件无法保存 |
+| AF-050 回滚演练 | staging（部分）+ local-worker | `e5ec41e` | 申请和回执记录一致；附件恢复无法验证。仍为 NOT_RUN |
+| AF-034 同版本对比 | local-worker + staging | `e5ec41e` | 9 个场景中 8 个一致，第 9 个只是代理名片显示名称不同。自托管一侧是本地运行。仍为 NOT_RUN |
+| 全量 Playwright，四个项目 | local-worker | `db4c459` | 288 通过，32 失败；32 个都是 8 个占位用例 × 4 个项目 |
+
+## 尚未取得的证据
+
+- 真实助手客户端（如获准的 WorkBuddy 或 ChatGPT 自定义 MCP 工作区）的首次安装、授权和续办（AF-051），以及从外站地址出发的发现检查（AF-003）。
+- 附件内容的保存与恢复：需要 R2。
+- 客户自有 Cloudflare 账号上的独立部署（AF-043）。

@@ -14,6 +14,7 @@ Formal Cloudflare D1 (SQLite) migrations owned by lane G03.
   - `retention_policies` and `cleanup_runs` (per-tenant retention windows and Cron cleanup tracking)
   - Additive metadata columns on `cases`, `uploads`, `corrections`, `audit_events`, and `outbox`.
 
+- `0003_runtime_persistence.sql`: D1-backed runtime persistence added in round 2: outbox delivery journal/state columns, OIDC/OAuth/domain-verification tables and `a2a_tasks` persistence.
 - `0004_oauth_clients.sql`: Adds `oauth_clients` for dynamically registered public OAuth clients (RFC 7591) used by generic MCP assistants. Stores no secrets.
 - `0005_oauth_client_limits.sql`: Adds `oauth_registration_limits` (fixed-window counters for dynamic client registration) and `oauth_clients.last_used_at` / `registered_ip_hash` so unused registrations can expire.
 

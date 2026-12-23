@@ -1,5 +1,27 @@
 # Changelog
 
+## [Unreleased] — `integration/round9` (2026-12-23)
+### Added
+- Standard MCP authorization for generic clients: RFC 8414 authorization server metadata, RFC 9728 path-specific protected resource metadata, RFC 7591 dynamic client registration with rate limits and validation, browser `GET /oauth/authorize` with organization login and a four-language applicant consent page, and form-encoded token requests (#13). Migrations `0004` and `0005`.
+- Ordinary form link MCP discovery: an MCP request posted to `/f/{slug}` is handled by the `/mcp` handler; form pages and manifests advertise the same-origin MCP and A2A card addresses (#15).
+- Generic multi-form support: definition-driven rules and fictional sample forms (#7).
+- Real OIDC ID token verification with discovery and JWKS (round 7).
+- Delivery docs: delivery checklist review, public release record, demo and evidence index (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`).
+
+### Fixed
+- Hosted MCP/A2A tenant resolution from the verified host table; hosted deployments ignore a client-supplied `x-a2aform-origin` header (`cc36933`).
+- `/me/cases` blank page for signed-in users with agent grants; grant cards show permissions according to scopes (`733ba64`).
+- __Host- OIDC state cookie served with `Path=/` so browsers keep it (`bd9002c`).
+- MCP and A2A case calls enforce the grant's form binding (#13).
+- Uploads on hosted deployments without durable file storage fail with 503 `FILE_STORAGE_UNAVAILABLE` instead of appearing to succeed (#16).
+- Reviewer correction checkboxes list the field and attachment keys of the case's own submitted snapshot instead of the fixed relocation keys; form preview uses `{field}-sample.pdf` for attachment samples other than `signedProof` and `leasePages`.
+
+### Changed
+- Round 10 acceptance evidence recorded for AF-050, AF-034, AF-003 and AF-051; statuses unchanged (#14).
+
+### Tests
+- Local seed file is written to a temp file and renamed into place, and `p1-domain-host.test.ts` no longer regenerates the shared seed, fixing an intermittent CI foreign-key failure (#17).
+
 ## [Unreleased] — `integration/round6` Round 6 (2026-12-23)
 ### Fixed
 - Homepage: the navigation appeared twice (top bar plus the same four targets as buttons in the body), and the page used browser-default styling because the shell used class names (`shell`, `topbar`, `nav`, `main`, `card`, `btn-row`) that no stylesheet defines. The shell now uses the shared `a2a-*` styles used by the form pages, adds a skip link, and the homepage body keeps a single primary action. Regression tests: `tests/e2e/specs/homepage.spec.ts` (zh-CN, en, ja, es; fails before the fix).

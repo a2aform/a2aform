@@ -90,7 +90,7 @@ export function previewDraft(draft: FormDraft, draftRevision: number, nextVersio
   for (const locale of locales) {
     const manifest = buildManifest(draft, nextVersion, locale);
     const fields = Object.fromEntries(textKeys.map((k) => [k, samples[k] ?? "示例"]));
-    const attachments = Object.fromEntries(fileKeys.map((k) => [k, k === "signedProof" ? "proof-ZL-2846.pdf" : "lease-ZL-2846.pdf"]));
+    const attachments = Object.fromEntries(fileKeys.map((k) => [k, k === "signedProof" ? "proof-ZL-2846.pdf" : k === "leasePages" ? "lease-ZL-2846.pdf" : `${k}-sample.pdf`]));
     scenarios.push({ name: "normal", locale, manifest, sample: { fields, attachments, issues: [] } });
     const missingKey = fileKeys.includes("signedProof") ? "signedProof" : fileKeys[0];
     const missingAttachments = { ...attachments };

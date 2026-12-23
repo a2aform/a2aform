@@ -54,6 +54,7 @@ function makeIdemKey(prefix: string): string {
   return `${prefix}-${Date.now()}-${rand}`;
 }
 
+// Relocation keys, used only when the submitted snapshot has no field or attachment keys.
 const DEFAULT_CORRECTION_KEYS = [
   "signedProof",
   "leasePages",
@@ -65,6 +66,17 @@ const DEFAULT_CORRECTION_KEYS = [
   "city",
   "bankAccountLast4",
 ];
+
+/**
+ * Correction targets offered to the reviewer: the field and attachment keys of the submitted
+ * snapshot of this case's own form, so generic forms are not limited to the relocation keys.
+ */
+export function correctionKeyOptions(detail: Pick<StaffCaseDetail, "fields" | "attachments">): string[] {
+  const keys = new Set<string>();
+  for (const key of Object.keys(detail.fields ?? {})) keys.add(key);
+  for (const att of detail.attachments ?? []) if (att.key) keys.add(att.key);
+  return keys.size > 0 ? [...keys] : [...DEFAULT_CORRECTION_KEYS];
+}
 
 export function StaffConsoleApp({
   view,
@@ -396,7 +408,7 @@ export function StaffConsoleApp({
           <div style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: 16, marginBottom: 16 }}>
             <h3 style={{ marginTop: 0 }}>Request Single-Item Correction</h3>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
-              {DEFAULT_CORRECTION_KEYS.map((key) => (
+              {correctionKeyOptions(detail).map((key) => (
                 <label key={key} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}>
                   <input
                     type="checkbox"
