@@ -108,3 +108,31 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.admin-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.admin-fold-buttons {
+  display: inline-flex;
+  gap: 4px;
+}
+.admin-card-summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-weight: 600;
+  padding: 2px 0;
+}
+.admin-card-meta {
+  font-weight: 400;
+  color: var(--muted, #4b5563);
+  font-size: 14px;
+}
+.admin-card-body {
+  margin-top: 8px;
+}

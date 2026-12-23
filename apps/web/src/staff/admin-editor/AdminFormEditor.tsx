@@ -143,6 +143,9 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
   const [message, setMessage] = useState<string | null>(null);
   const [publishIssues, setPublishIssues] = useState<Issue[] | null>(null);
   const [publishedUrl, setPublishedUrl] = useState<string | null>(null);
+  // Field/rule cards collapse to a one-line summary; cards added in this session start expanded.
+  const [fieldOpen, setFieldOpen] = useState<boolean[]>([]);
+  const [ruleOpen, setRuleOpen] = useState<boolean[]>([]);
   const [scenarios, setScenarios] = useState<Scenario[] | null>(null);
   const [previewLocale, setPreviewLocale] = useState<Locale>("zh-CN");
   const [pubMcp, setPubMcp] = useState(false);
@@ -163,6 +166,8 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
     const n = normalizeDraft(d.draft, slug);
     setInfo(d);
     setDraft(n.draft);
+    setFieldOpen(n.draft.fields.map(() => false));
+    setRuleOpen(n.draft.rules.map(() => false));
     setLegacy(n.legacy);
     setDirty(false);
     setPubMcp(Boolean(d.channels?.mcp));
@@ -346,6 +351,21 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
     );
   }
 
+  const isOpen = (list: boolean[], i: number) => list[i] ?? false;
+  const setOpenAt = (setter: (fn: (prev: boolean[]) => boolean[]) => void, len: number, i: number, open: boolean) =>
+    setter((prev) => { const next = Array.from({ length: len }, (_, j) => prev[j] ?? false); next[i] = open; return next; });
+  const swapOpen = (setter: (fn: (prev: boolean[]) => boolean[]) => void, len: number, a: number, b: number) =>
+    setter((prev) => { const next = Array.from({ length: len }, (_, j) => prev[j] ?? false); [next[a], next[b]] = [next[b]!, next[a]!]; return next; });
+  const removeOpen = (setter: (fn: (prev: boolean[]) => boolean[]) => void, len: number, i: number) =>
+    setter((prev) => { const next = Array.from({ length: len }, (_, j) => prev[j] ?? false); next.splice(i, 1); return next; });
+  const foldButtons = (kind: "fields" | "rules", setter: (v: boolean[]) => void, len: number) =>
+    len > 1 ? (
+      <span className="admin-fold-buttons">
+        <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" data-testid={"admin-" + kind + "-expand-all"} onClick={() => setter(Array.from({ length: len }, () => true))}>{t("admin.cards.expandAll")}</button>
+        <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" data-testid={"admin-" + kind + "-collapse-all"} onClick={() => setter(Array.from({ length: len }, () => false))}>{t("admin.cards.collapseAll")}</button>
+      </span>
+    ) : null;
+
   const check = info.publishCheck;
   const checkIssues = publishIssues ?? check?.issues ?? [];
   const published = info.latestVersion > 0;
@@ -466,14 +486,23 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
 
       {/* 字段 */}
       <section className="a2a-card admin-section" aria-labelledby={uid + "-fields"}>
-        <h2 id={uid + "-fields"}>{t("admin.section.fields")} ({fields.length})</h2>
+        <div className="admin-section-head">
+          <h2 id={uid + "-fields"}>{t("admin.section.fields")} ({fields.length})</h2>
+          {foldButtons("fields", setFieldOpen, fields.length)}
+        </div>
         {fields.length === 0 ? <p>{t("admin.field.none")}</p> : null}
         {fields.map((f, i) => {
           const p = "admin-field-" + i;
           const set = (fn: (x: FieldDefinition) => void) => update((d) => { fn(d.fields[i]!); });
           return (
             <fieldset key={i} className="admin-field-card" data-testid={p}>
-              <legend>{t("admin.field.n", { n: i + 1 })}{f.key ? " · " + f.key : ""}</legend>
+              <legend className="a2a-sr-only">{t("admin.field.n", { n: i + 1 })}{f.key ? " · " + f.key : ""}</legend>
+              <details className="admin-card-details" open={isOpen(fieldOpen, i)} onToggle={(e) => { const o = e.currentTarget.open; if (o !== isOpen(fieldOpen, i)) setOpenAt(setFieldOpen, fields.length, i, o); }}>
+              <summary className="admin-card-summary" data-testid={p + "-summary"}>
+                <span className="admin-card-title">{t("admin.field.n", { n: i + 1 })}{f.key ? " · " + f.key : ""}</span>
+                <span className="admin-card-meta">{t("admin.type." + f.type)}{f.required ? " · " + t("admin.field.required") : ""}{f.label?.[locale as Locale] ? " · " + f.label[locale as Locale] : ""}</span>
+              </summary>
+              <div className="admin-card-body">
               <div className="admin-grid-3">
                 <div className="a2a-field">
                   <label className="a2a-label" htmlFor={p + "-key"}>{t("admin.field.key")}</label>
@@ -543,19 +572,24 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
                 ) : null}
               </div>
               <div className="a2a-row admin-field-actions">
-                <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" disabled={i === 0} aria-label={t("admin.field.up") + ": " + t("admin.field.n", { n: i + 1 })} onClick={() => update((d) => { const [x] = d.fields.splice(i, 1); d.fields.splice(i - 1, 0, x!); })}>↑ {t("admin.field.up")}</button>
-                <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" disabled={i === fields.length - 1} aria-label={t("admin.field.down") + ": " + t("admin.field.n", { n: i + 1 })} onClick={() => update((d) => { const [x] = d.fields.splice(i, 1); d.fields.splice(i + 1, 0, x!); })}>↓ {t("admin.field.down")}</button>
-                <button type="button" className="a2a-btn a2a-btn-danger a2a-btn-sm" data-testid={p + "-remove"} aria-label={t("admin.field.remove") + ": " + t("admin.field.n", { n: i + 1 })} onClick={() => update((d) => { d.fields.splice(i, 1); })}>{t("admin.field.remove")}</button>
+                <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" disabled={i === 0} aria-label={t("admin.field.up") + ": " + t("admin.field.n", { n: i + 1 })} onClick={() => { update((d) => { const [x] = d.fields.splice(i, 1); d.fields.splice(i - 1, 0, x!); }); swapOpen(setFieldOpen, fields.length, i, i - 1); }}>↑ {t("admin.field.up")}</button>
+                <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" disabled={i === fields.length - 1} aria-label={t("admin.field.down") + ": " + t("admin.field.n", { n: i + 1 })} onClick={() => { update((d) => { const [x] = d.fields.splice(i, 1); d.fields.splice(i + 1, 0, x!); }); swapOpen(setFieldOpen, fields.length, i, i + 1); }}>↓ {t("admin.field.down")}</button>
+                <button type="button" className="a2a-btn a2a-btn-danger a2a-btn-sm" data-testid={p + "-remove"} aria-label={t("admin.field.remove") + ": " + t("admin.field.n", { n: i + 1 })} onClick={() => { update((d) => { d.fields.splice(i, 1); }); removeOpen(setFieldOpen, fields.length, i); }}>{t("admin.field.remove")}</button>
               </div>
+              </div>
+              </details>
             </fieldset>
           );
         })}
-        <button type="button" className="a2a-btn a2a-btn-secondary" data-testid="admin-add-field" onClick={() => update((d) => { d.fields.push(newField("text")); })}>+ {t("admin.field.add")}</button>
+        <button type="button" className="a2a-btn a2a-btn-secondary" data-testid="admin-add-field" onClick={() => { setFieldOpen([...Array.from({ length: fields.length }, (_, j) => fieldOpen[j] ?? false), true]); update((d) => { d.fields.push(newField("text")); }); }}>+ {t("admin.field.add")}</button>
       </section>
 
       {/* 规则 */}
       <section className="a2a-card admin-section" aria-labelledby={uid + "-rules"}>
-        <h2 id={uid + "-rules"}>{t("admin.section.rules")} ({draft.rules.length})</h2>
+        <div className="admin-section-head">
+          <h2 id={uid + "-rules"}>{t("admin.section.rules")} ({draft.rules.length})</h2>
+          {foldButtons("rules", setRuleOpen, draft.rules.length)}
+        </div>
         {draft.rules.length === 0 ? <p>{t("admin.rule.none")}</p> : null}
         {draft.rules.map((r, i) => {
           const p = "admin-rule-" + i;
@@ -569,7 +603,13 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
           );
           return (
             <fieldset key={i} className="admin-field-card" data-testid={p}>
-              <legend>{t("admin.rule.n", { n: i + 1 })} · {legacyRule ? t("admin.rule.legacy") + " " : ""}{t("admin.op." + r.op) || r.op}</legend>
+              <legend className="a2a-sr-only">{t("admin.rule.n", { n: i + 1 })} · {legacyRule ? t("admin.rule.legacy") + " " : ""}{t("admin.op." + r.op) || r.op}</legend>
+              <details className="admin-card-details" open={isOpen(ruleOpen, i)} onToggle={(e) => { const o = e.currentTarget.open; if (o !== isOpen(ruleOpen, i)) setOpenAt(setRuleOpen, draft.rules.length, i, o); }}>
+              <summary className="admin-card-summary" data-testid={p + "-summary"}>
+                <span className="admin-card-title">{t("admin.rule.n", { n: i + 1 })} · {legacyRule ? t("admin.rule.legacy") + " " : ""}{t("admin.op." + r.op) || r.op}</span>
+                <span className="admin-card-meta">{(r.keys ?? []).join(", ")}</span>
+              </summary>
+              <div className="admin-card-body">
               {legacyRule ? (
                 <p className="a2a-small"><code>{r.op}</code> · <code>{r.keys.join(", ")}</code> · <code>{r.code}</code>{r.accepts ? " · " + r.accepts.join(", ") : ""}</p>
               ) : (
@@ -636,13 +676,15 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
                   </div>
                 </>
               )}
-              <button type="button" className="a2a-btn a2a-btn-danger a2a-btn-sm" data-testid={p + "-remove"} aria-label={t("admin.rule.remove") + ": " + t("admin.rule.n", { n: i + 1 })} onClick={() => update((d) => { d.rules.splice(i, 1); })}>{t("admin.rule.remove")}</button>
+              <button type="button" className="a2a-btn a2a-btn-danger a2a-btn-sm" data-testid={p + "-remove"} aria-label={t("admin.rule.remove") + ": " + t("admin.rule.n", { n: i + 1 })} onClick={() => { update((d) => { d.rules.splice(i, 1); }); removeOpen(setRuleOpen, draft.rules.length, i); }}>{t("admin.rule.remove")}</button>
+              </div>
+              </details>
             </fieldset>
           );
         })}
         <div className="a2a-row">
           <label className="a2a-label" htmlFor={uid + "-add-rule"}>{t("admin.rule.add")}</label>
-          <select id={uid + "-add-rule"} className="a2a-select admin-inline-select" data-testid="admin-add-rule" value="" onChange={(e) => { const op = e.target.value as RuleDefinition["op"]; if (op) update((d) => { d.rules.push(newRule(op)); }); }}>
+          <select id={uid + "-add-rule"} className="a2a-select admin-inline-select" data-testid="admin-add-rule" value="" onChange={(e) => { const op = e.target.value as RuleDefinition["op"]; if (op) { setRuleOpen([...Array.from({ length: draft.rules.length }, (_, j) => ruleOpen[j] ?? false), true]); update((d) => { d.rules.push(newRule(op)); }); } }}>
             <option value="">—</option>
             {GENERIC_OPS.map((op) => <option key={op} value={op}>{t("admin.op." + op)}</option>)}
           </select>
