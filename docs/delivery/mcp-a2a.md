@@ -22,6 +22,16 @@
 - `webOnly` 字段不能通过工具读写。
 - 表单或实例关闭 MCP 时，请求返回 403，错误码 `CHANNEL_DISABLED` 或 `FORBIDDEN`。
 
+## 从普通表单链接发现 MCP 与 A2A
+
+普通链接 `/f/{slug}` 仍然是人和助手共用的入口：
+
+- 浏览器 `GET /f/{slug}` 返回 HTML。响应头 `Link` 和页面 `<link>` 除了原有的同源 manifest（`rel="alternate"; type="application/json"`，保持第一项）外，还列出同源 `/mcp`（`rel="mcp"`）和 `/.well-known/agent-card.json`（`rel="agent-card"`）。所有地址都是相对路径。
+- manifest 响应增加 `endpoints`，只含相对路径：`form`、`manifest`，表单启用 MCP 时有 `mcp`（`/mcp`），启用 A2A 时有 `a2a`（`/a2a`）和 `agentCard`。存储的表单定义不变。
+- 通用 MCP 客户端拿到普通链接后，会直接向该链接 POST Streamable HTTP 请求。`POST /f/{slug}` 在请求是 JSON（`Content-Type: application/json`）且 `Accept` 同时包含 `application/json` 和 `text/event-stream` 时，由与 `POST /mcp` 相同的 MCP 处理器处理，包括 401 `WWW-Authenticate` 授权发现、租户校验和 `formUrl` 来源校验。其他 POST 仍返回 405，`GET` 仍返回网页。实例关闭 MCP（`ENABLE_MCP=false`）时同样拒绝。
+- A2A 客户端按 A2A 规范从同源 `/.well-known/agent-card.json` 发现代理；表单页和 manifest 现在指向该地址。
+- 发现规则不变：只信任同源定义，跨源 manifest 或跳转到外站的地址仍被拒绝（AF-003）。
+
 ## A2A（v1.0.1）
 
 - Agent Card：`GET /.well-known/agent-card.json`。本地 Worker 返回的主要内容：

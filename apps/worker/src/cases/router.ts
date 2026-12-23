@@ -6,6 +6,27 @@ import {
   type UploadMetadata,
 } from "../../../../packages/adapters/d1/src/index.ts";
 
+/**
+ * Adds same-origin, relative discovery endpoints to the served manifest so an assistant
+ * that started from the ordinary form link can find the MCP endpoint, the A2A endpoint and
+ * the Agent Card. Relative paths only: nothing points at another origin. Channels that the
+ * form disables are omitted. The stored definition is not changed.
+ */
+export function withDiscoveryEndpoints(manifest: Record<string, unknown>, slug: string): Record<string, unknown> {
+  const caps = (manifest.capabilities ?? {}) as { mcp?: boolean; a2a?: boolean };
+  const endpoints: Record<string, string> = {
+    form: `/f/${slug}`,
+    manifest: `/api/v1/forms/${slug}/manifest`,
+  };
+  if (caps.mcp !== false) endpoints.mcp = "/mcp";
+  if (caps.a2a !== false) {
+    endpoints.a2a = "/a2a";
+    endpoints.agentCard = "/.well-known/agent-card.json";
+  }
+  const { endpoints: _drop, ...rest } = manifest;
+  return { ...rest, endpoints };
+}
+
 export interface AuthResolver {
   resolve(request: Request): Promise<TenantContext | null>;
 }
@@ -252,7 +273,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
           return rest;
         })();
         const { allowedApplicants: _stripAllowed, ...localized } = rawLocalized as Record<string, unknown>;
-        return jsonResponse(localized, 200, lang);
+        return jsonResponse(withDiscoveryEndpoints(localized, manifestMatch[1]!), 200, lang);
       }
 
       // 2. GET / POST /api/v1/forms/:slug/cases
