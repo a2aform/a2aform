@@ -963,19 +963,30 @@ export function createIntegratedWorkerHandler(
             headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
           });
         }
+        // AF-053: the session endpoint must only answer on a verified ACTIVE host of the session's
+        // organization. Otherwise an unbound or unverified custom host would reveal the principal and CSRF token.
+        const unauthenticated = () =>
+          new Response(JSON.stringify({ authenticated: false }), {
+            status: 200,
+            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+          });
+        let hostTenantId: string;
+        try {
+          const resolvedHost = await domainService.resolveTenantByHost(rc.request.headers.get("host") ?? rc.url.host, rc.url.protocol, rc.requestId);
+          hostTenantId = resolvedHost.tenant.tenantId;
+        } catch {
+          return unauthenticated();
+        }
         const sessionId = parseSessionCookie(rc.request.headers.get("cookie"));
         if (!sessionId) {
-          return new Response(JSON.stringify({ authenticated: false }), {
-            status: 200,
-            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-          });
+          return unauthenticated();
         }
         const session = await store.getSession(sessionId);
+        if (session && session.tenantId !== hostTenantId) {
+          return unauthenticated();
+        }
         if (!session || session.revokedAt || session.expiresAt <= Date.now()) {
-          return new Response(JSON.stringify({ authenticated: false }), {
-            status: 200,
-            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-          });
+          return unauthenticated();
         }
         const roles = await store.listPrincipalFormRoles(session.tenantId, session.principalId);
         return new Response(

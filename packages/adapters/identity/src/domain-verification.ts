@@ -182,7 +182,7 @@ export class CloudflareSaasCustomHostnameClient {
     this.sslMethod = options.sslMethod ?? "http";
   }
 
-  private async call(method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
+  private async call(method: string, path: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> | null }> {
     let res: Response;
     try {
       res = await this.fetchImpl(this.apiBase + path, {
@@ -199,17 +199,25 @@ export class CloudflareSaasCustomHostnameClient {
     } catch {
       throw unavailable("Cloudflare for SaaS request failed.");
     }
-    let json: any = null;
-    try { json = await res.json(); } catch { json = null; }
+    let json: Record<string, unknown> | null;
+    try {
+      const parsed: unknown = await res.json();
+      json = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      json = null;
+    }
     return { status: res.status, json };
   }
 
-  private static view(r: any): CustomHostnameInfo {
+  private static view(r: Record<string, unknown>): CustomHostnameInfo {
     return {
       id: String(r.id ?? ""),
       hostname: String(r.hostname ?? "").toLowerCase(),
       status: String(r.status ?? ""),
-      sslStatus: r.ssl && typeof r.ssl.status === "string" ? r.ssl.status : null,
+      sslStatus:
+        r.ssl && typeof r.ssl === "object" && typeof (r.ssl as Record<string, unknown>).status === "string"
+          ? ((r.ssl as Record<string, unknown>).status as string)
+          : null,
     };
   }
 
@@ -219,7 +227,9 @@ export class CloudflareSaasCustomHostnameClient {
     if (status !== 200 || !json || json.success !== true || !Array.isArray(json.result)) {
       throw unavailable("Cloudflare for SaaS lookup failed.");
     }
-    const hit = (json.result as any[]).find((r) => String(r?.hostname ?? "").toLowerCase() === host);
+    const hit = (json.result as unknown[]).find(
+      (r): r is Record<string, unknown> => Boolean(r) && typeof r === "object" && String((r as Record<string, unknown>).hostname ?? "").toLowerCase() === host,
+    );
     return hit ? CloudflareSaasCustomHostnameClient.view(hit) : null;
   }
 
@@ -232,7 +242,7 @@ export class CloudflareSaasCustomHostnameClient {
       ssl: { method: this.sslMethod, type: "dv", settings: { min_tls_version: "1.2" } },
     });
     if ((status === 200 || status === 201) && json?.success === true && json.result) {
-      return CloudflareSaasCustomHostnameClient.view(json.result);
+      if (typeof json.result === "object") return CloudflareSaasCustomHostnameClient.view(json.result as Record<string, unknown>);
     }
     // Lost a race with a concurrent create: read it back.
     const again = await this.find(hostname);

@@ -322,3 +322,31 @@ describe("AF-053 OIDC login on a verified customer domain", () => {
     }
   });
 });
+
+describe("AF-053 /auth/session only answers on a verified host of the session organization", () => {
+  it("hides session metadata and CSRF token on unverified, unbound and other-organization hosts", async () => {
+    const db = seeded();
+    const admin = await login(db, "r_hr1", "t_qingyu");
+    const applicant = await login(db, "u_linxia", "t_qingyu");
+    const req0 = await call(db, "POST", "http://127.0.0.1:8787/api/v1/admin/domains", { session: admin, body: { hostname: CUSTOM } });
+    const token = req0.json.verificationRecord.value as string;
+    const probe = (host?: string) => call(db, "GET", "http://127.0.0.1:8787/auth/session", { host, session: applicant });
+    const hidden = (r: { status: number; json: any }) => {
+      assert.equal(r.status, 200);
+      assert.equal(r.json.authenticated, false, JSON.stringify(r.json));
+      assert.equal(r.json.csrfToken, undefined);
+    };
+    hidden(await probe(CUSTOM)); // PENDING
+    hidden(await probe("unknown-r16.example"));
+    hidden(await probe("other.localhost")); // another organization's ACTIVE host
+    assert.equal((await probe()).json.authenticated, true);
+    await call(db, "POST", "http://127.0.0.1:8787/local/test/dns", { body: { name: "_a2aform-verify." + CUSTOM, records: [token], hostname: CUSTOM, httpsReady: true } });
+    assert.equal((await call(db, "POST", "http://127.0.0.1:8787/api/v1/admin/domains/" + CUSTOM + "/verify", { session: admin })).status, 200);
+    const ok = await probe(CUSTOM);
+    assert.equal(ok.json.authenticated, true, ok.text);
+    assert.ok(ok.json.csrfToken);
+    assert.equal((await call(db, "DELETE", "http://127.0.0.1:8787/api/v1/admin/domains/" + CUSTOM, { session: admin })).status, 200);
+    hidden(await probe(CUSTOM)); // unbound
+    assert.equal((await probe()).json.authenticated, true, "original host unaffected");
+  });
+});

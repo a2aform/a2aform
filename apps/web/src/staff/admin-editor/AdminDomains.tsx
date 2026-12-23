@@ -36,6 +36,8 @@ export function AdminDomains({ onNavigate }: { onNavigate: (to: string) => void 
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmUnbind, setConfirmUnbind] = useState<string | null>(null);
   const currentHost = typeof window !== "undefined" ? window.location.hostname.toLowerCase() : "";
+  // The organization's own platform hosts (the host in use, loopback hosts) cannot be unbound from this page.
+  const isOwnHost = (h: string) => h === currentHost || h === "localhost" || h === "127.0.0.1" || h.endsWith(".localhost");
 
   const describe = useCallback(
     (e: unknown): string => {
@@ -168,7 +170,7 @@ export function AdminDomains({ onNavigate }: { onNavigate: (to: string) => void 
   const fmtDate = (sec: number | null) => (sec ? new Date(sec * 1000).toLocaleString(locale) : "—");
 
   return (
-    <div className="admin-editor" data-testid="admin-domains-page">
+    <div className="admin-editor admin-domains" data-testid="admin-domains-page">
       <p className="a2a-small">
         <a
           href="/admin/forms"
@@ -204,105 +206,103 @@ export function AdminDomains({ onNavigate }: { onNavigate: (to: string) => void 
       ) : items.length === 0 ? (
         <p data-testid="admin-domains-empty">{t("domains.empty")}</p>
       ) : (
-        <div className="a2a-table-wrap">
-          <table className="a2a-table" data-testid="admin-domains-table">
-            <caption className="a2a-small">{t("domains.caption")}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t("domains.col.host")}</th>
-                <th scope="col">{t("domains.col.state")}</th>
-                <th scope="col">{t("domains.col.txt")}</th>
-                <th scope="col">{t("domains.col.https")}</th>
-                <th scope="col">{t("domains.col.verifiedAt")}</th>
-                <th scope="col">{t("admin.col.actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((d) => (
-                <tr key={d.hostname} data-testid={"admin-domain-row-" + d.hostname} data-state={d.state}>
-                  <th scope="row">
-                    <code>{d.hostname}</code>
-                    {d.hostname === currentHost ? <span className="a2a-small"> · {t("domains.currentHost")}</span> : null}
-                  </th>
-                  <td data-testid={"admin-domain-state-" + d.hostname}>{stateLabel(d.state)}</td>
-                  <td>
-                    {d.state === "PENDING" && d.verificationRecord?.value ? (
-                      <div className="admin-domain-txt" data-testid={"admin-domain-txt-" + d.hostname}>
-                        <div>
-                          <span className="a2a-small">{t("domains.txt.name")}</span> <code>{d.verificationRecord.name}</code>
-                        </div>
-                        <div>
-                          <span className="a2a-small">{t("domains.txt.value")}</span> <code>{d.verificationRecord.value}</code>
-                        </div>
-                      </div>
+        <section aria-labelledby="admin-domains-list-heading" data-testid="admin-domains-table">
+          <h2 id="admin-domains-list-heading" className="a2a-small">
+            {t("domains.caption")}
+          </h2>
+          <ul className="admin-domain-list">
+            {items.map((d) => (
+              <li key={d.hostname} className="a2a-card admin-domain-item" data-testid={"admin-domain-row-" + d.hostname} data-state={d.state}>
+                <div className="admin-domain-head">
+                  <code className="admin-domain-host">{d.hostname}</code>
+                  {isOwnHost(d.hostname) ? <span className="a2a-small"> · {t("domains.currentHost")}</span> : null}
+                  <span className="admin-domain-state" data-testid={"admin-domain-state-" + d.hostname}>
+                    {stateLabel(d.state)}
+                  </span>
+                </div>
+                <dl className="admin-domain-meta">
+                  <div>
+                    <dt>{t("domains.col.https")}</dt>
+                    <dd>{d.httpsEnabled ? t("domains.https.ready") : t("domains.https.notReady")}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("domains.col.verifiedAt")}</dt>
+                    <dd>{fmtDate(d.verifiedAt)}</dd>
+                  </div>
+                </dl>
+                {d.state === "PENDING" && d.verificationRecord?.value ? (
+                  <dl className="admin-domain-txt" data-testid={"admin-domain-txt-" + d.hostname}>
+                    <div>
+                      <dt>{t("domains.col.txt")} · {t("domains.txt.name")}</dt>
+                      <dd>
+                        <code>{d.verificationRecord.name}</code>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t("domains.col.txt")} · {t("domains.txt.value")}</dt>
+                      <dd>
+                        <code>{d.verificationRecord.value}</code>
+                      </dd>
+                    </div>
+                  </dl>
+                ) : null}
+                <div className="admin-domain-actions" role="group" aria-label={t("admin.col.actions") + ": " + d.hostname}>
+                  {d.state === "PENDING" ? (
+                    <button
+                      type="button"
+                      className="a2a-btn"
+                      data-testid={"admin-domain-verify-" + d.hostname}
+                      disabled={busy !== null}
+                      onClick={() => void onVerify(d.hostname)}
+                    >
+                      {t("domains.action.verify")}
+                    </button>
+                  ) : null}
+                  {d.state === "DISABLED" ? (
+                    <button
+                      type="button"
+                      className="a2a-btn"
+                      data-testid={"admin-domain-rejoin-" + d.hostname}
+                      disabled={busy !== null}
+                      onClick={() => void onRejoin(d.hostname)}
+                    >
+                      {t("domains.action.rejoin")}
+                    </button>
+                  ) : null}
+                  {d.state !== "DISABLED" && !isOwnHost(d.hostname) ? (
+                    confirmUnbind === d.hostname ? (
+                      <span role="group" aria-label={t("domains.unbind.confirmLabel", { host: d.hostname })} className="admin-domain-confirm">
+                        <span className="a2a-small">{t("domains.unbind.confirm", { host: d.hostname })}</span>
+                        <button
+                          type="button"
+                          className="a2a-btn a2a-btn-danger"
+                          data-testid={"admin-domain-unbind-confirm-" + d.hostname}
+                          disabled={busy !== null}
+                          onClick={() => void onUnbind(d.hostname)}
+                        >
+                          {t("domains.unbind.yes")}
+                        </button>
+                        <button type="button" className="a2a-btn" onClick={() => setConfirmUnbind(null)}>
+                          {t("domains.unbind.cancel")}
+                        </button>
+                      </span>
                     ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td>{d.httpsEnabled ? t("domains.https.ready") : t("domains.https.notReady")}</td>
-                  <td>{fmtDate(d.verifiedAt)}</td>
-                  <td>
-                    {d.state === "PENDING" ? (
                       <button
                         type="button"
                         className="a2a-btn"
-                        data-testid={"admin-domain-verify-" + d.hostname}
+                        data-testid={"admin-domain-unbind-" + d.hostname}
                         disabled={busy !== null}
-                        onClick={() => void onVerify(d.hostname)}
+                        onClick={() => setConfirmUnbind(d.hostname)}
                       >
-                        {t("domains.action.verify")}
+                        {t("domains.action.unbind")}
                       </button>
-                    ) : null}
-                    {d.state === "DISABLED" ? (
-                      <button
-                        type="button"
-                        className="a2a-btn"
-                        data-testid={"admin-domain-rejoin-" + d.hostname}
-                        disabled={busy !== null}
-                        onClick={() => void onRejoin(d.hostname)}
-                      >
-                        {t("domains.action.rejoin")}
-                      </button>
-                    ) : null}
-                    {d.state !== "DISABLED" && d.hostname !== currentHost ? (
-                      confirmUnbind === d.hostname ? (
-                        <span role="group" aria-label={t("domains.unbind.confirmLabel", { host: d.hostname })}>
-                          {" "}
-                          <span className="a2a-small">{t("domains.unbind.confirm", { host: d.hostname })}</span>{" "}
-                          <button
-                            type="button"
-                            className="a2a-btn a2a-btn-danger"
-                            data-testid={"admin-domain-unbind-confirm-" + d.hostname}
-                            disabled={busy !== null}
-                            onClick={() => void onUnbind(d.hostname)}
-                          >
-                            {t("domains.unbind.yes")}
-                          </button>{" "}
-                          <button type="button" className="a2a-btn" onClick={() => setConfirmUnbind(null)}>
-                            {t("domains.unbind.cancel")}
-                          </button>
-                        </span>
-                      ) : (
-                        <>
-                          {" "}
-                          <button
-                            type="button"
-                            className="a2a-btn"
-                            data-testid={"admin-domain-unbind-" + d.hostname}
-                            disabled={busy !== null}
-                            onClick={() => setConfirmUnbind(d.hostname)}
-                          >
-                            {t("domains.action.unbind")}
-                          </button>
-                        </>
-                      )
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    )
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <form className="a2a-card admin-section" onSubmit={onRequest} aria-labelledby="admin-domain-add-heading" noValidate>
