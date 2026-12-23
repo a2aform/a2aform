@@ -1,6 +1,6 @@
-# 交付清单核对（第十三轮更新）
+# 交付清单核对（第十五轮更新）
 
-核对日期：2026-12-23。本轮更新对象：`integration/round9` 的 `31974ed`（合并 PR #20、#21、#22 之后）。预发布环境 https://a2aform.com 于 11:59（北京时间）部署 `31974ed`（Worker 版本 `cc953b51`），此前第十二轮 11:36 部署的是 `74a8128`（Worker 版本 `c5db7a4b`）。第十二轮核对时的对象是 `db4c459`，当时预发布运行 `6aedf2c`。
+核对日期：2026-12-23。本轮更新对象：`integration/round9` 的 `e989ce4`（合并 PR #23 至 #26 之后）。预发布环境 https://a2aform.com 于 13:02（北京时间）部署 `e989ce4`（第十五轮，Worker 版本 `c928d0c2`），此前第十四轮 12:24 部署的是 `016ffb5`（Worker 版本 `0fe4a673`），第十三轮 11:59 部署的是 `31974ed`（Worker 版本 `cc953b51`）。
 
 状态含义：
 
@@ -23,9 +23,9 @@
 | 7 | MCP 与 A2A 名片 | present | [mcp-a2a.md](mcp-a2a.md)；线上 `POST /mcp`、`GET /.well-known/agent-card.json` | 无 | — |
 | 8 | 客户端指南 | partial | `integrations/README.md`、`integrations/{workbuddy,chatgpt,muse}/`、`integrations/discovery/README.md`、[docs/engineering/clients.md](../engineering/clients.md) | 兼容状态表仍把自有 MCP/A2A 测试端写成“待接真实 Worker 复测”，且没有 MCP Inspector 通过标准 OAuth 完成授权的记录 | 是，已更新状态表 |
 | 9 | 四语演示 | partial | `evidence`（仓库外）；TEST-REPORT.md 零散记录 | 公开仓库没有四语演示的步骤和结果索引 | 是，已补[演示与证据索引](demo-evidence.md) |
-| 10 | 测试报告 | present | [TEST-REPORT.md](../../TEST-REPORT.md) | 无：已补到第十三轮（`74a8128` `74a8128` 全量 Playwright 296 通过、32 个占位失败；`31974ed` 300 通过、32 个占位失败） | — |
+| 10 | 测试报告 | present | [TEST-REPORT.md](../../TEST-REPORT.md) | 无：已补到第十五轮（`016ffb5` 全量 Playwright 308 通过、32 个占位失败；`e989ce4` 312 通过、32 个占位失败） | — |
 | 11 | 56 条用例结果 | present | `qa/results/acceptance-results.csv`；`python3 qa/results/summarize.py` 输出 49 PASS、7 NOT_RUN | 无（7 条未运行见已知问题） | — |
-| 12 | 已知问题 | present | [known-issues.md](known-issues.md) | 无：第十三轮已更新到 `31974ed`，包括管理端表单编辑界面、申请人打开不存在或未发布表单时的提示、R2 仍不可用和第十三轮 AF-034 复查 | — |
+| 12 | 已知问题 | present | [known-issues.md](known-issues.md) | 无：第十五轮已更新到 `e989ce4`，包括 `<html lang>` 跟随语言、登录页语言、R2 仍不可用和第十三轮 AF-034 复查 | — |
 | 13 | 自建手册 | partial | [cloudflare.md](cloudflare.md)、[self-host-operations.md](self-host-operations.md) | cloudflare.md 开头仍写“仓库没有生产 Worker、正式迁移”；客户自有账号独立交付（AF-043）仍需另一个 Cloudflare 账号验证 | 文档部分可以，已更新开头说明；AF-043 不能 |
 | 14 | SaaS 运维与回滚手册 | partial | [saas-operations.md](saas-operations.md)、[rollback-drill.md](rollback-drill.md)、[environment-separation.md](environment-separation.md) | 回滚手册没有记录第十轮在预发布环境的演练结果 | 是，已补演练结果摘要 |
 | 15 | 费用估算 | present | [cost-estimate.md](cost-estimate.md) | 无：第十三轮已按 2026-12-23 核对的 Cloudflare 官方价格页补上单价、来源链接和两个场景的月费用及计算过程；D1 每次请求写入行数和每次请求 CPU 时间仍是假设值 | 已补 |
@@ -73,4 +73,11 @@ PR #21（`docs/cost-acceptance-r13`，合并提交 `6a02e84`）补上了费用�
 
 ### R2 文件存储
 
-R2 仍不可用。第十三轮部署后 `/readyz` 仍返回 503，`files` 检查为缺失；上传附件返回 503 `FILE_STORAGE_UNAVAILABLE`，草稿保留。
+R2 仍不可用。第十四轮和第十五轮部署后 `/readyz` 仍返回 503，`files` 检查为缺失；上传附件返回 503 `FILE_STORAGE_UNAVAILABLE`（四种语言），草稿保留。
+
+### 页面语言与登录页语言
+
+- 第十三轮发现：用 `?lang=` 切换语言时页面文字会翻译，但 `<html lang>` 仍是 `zh-CN`。原因是应用外层的语言设置不读取 `?lang=`，会把内层已设好的语言改回中文。PR #24（`fix/html-lang`，`4bc6727`，合并提交 `016ffb5`）让外层语言设置优先采用受支持的 `?lang=`，`?lang=` 也作用于原来忽略它的首页、经办页和管理页。第十四轮（`016ffb5`）部署后，预发布环境上首页、申请表、找不到表单页、我的申请、经办收件箱、管理列表和编辑页在 `?lang=` 指定四种语言时，加载后的 `<html lang>` 都与之一致，用语言选择切换和刷新后也保持一致，71 项通过、0 项失败。当时 Worker 直接返回的 HTML 仍写着 `<html lang="zh-CN">`，要等页面加载后才改正。
+- PR #25（`fix/server-html-lang`，`6041d11`，合并提交 `2139805`）让 Worker 在 URL 带受支持的 `?lang=` 时，把该语言写入返回的单页应用 HTML 的 `<html lang>`；没有受支持的 `?lang=` 时保持 zh-CN，因为保存的语言偏好只在浏览器中可知。静态资源、API 和 MCP 路由不受影响。
+- 第十四轮还发现演示登录页只有英文。PR #26（`feature/signin-lang`，`405f409`，合并提交 `e989ce4`）让 `/auth/login` 把当前界面语言以 `ui_locales` 传给身份源。预发布演示身份源（不在公开仓库中）同时更新，按 `ui_locales`、`lang` 或 `Accept-Language` 显示四种语言。
+- 第十五轮（`e989ce4`）部署后，预发布环境上直接取回的 HTML 在上述七类页面、四种 `?lang=` 下都带对应的 `<html lang>`；从申请页以四种语言发起登录时，演示登录页和输错访问码的页面都显示对应语言，正确输入后返回时应用也是该语言。服务器语言和登录语言检查 73 项通过、0 项失败；加载后的 `<html lang>` 检查仍为 71 项通过、0 项失败。申请数检查前后都是 25 条。

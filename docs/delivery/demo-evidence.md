@@ -23,7 +23,7 @@ MCP 或 A2A 演示没有以 ACCEPTED 和两份回执结束时，脚本以非零�
 
 ## 四语演示
 
-- 首页、表单、经办和管理界面支持 zh-CN、en、ja、es。语言通过页面上的语言选择或 `Accept-Language` 切换。
+- 首页、表单、经办和管理界面支持 zh-CN、en、ja、es。语言通过页面上的语言选择、`?lang=` 或 `Accept-Language` 切换。第十五轮起，Worker 返回的 HTML 在带受支持的 `?lang=` 时直接带对应的 `<html lang>`，预发布演示登录页也会跟随界面语言。
 - 本地：`tests/e2e/specs/homepage.spec.ts` 在四种语言下检查首页；样例表单定义见 `fixtures/manifest.{zh-CN,en,ja,es}.json`。
 - 预发布：首页四种语言均返回 200，页面语言与所选语言一致（`staging` 证据，第十一轮 10:21 之后）。
 - MCP 授权页：MCP Inspector 2.20.0 在本地以四种语言完成授权；选择拒绝时返回 `access_denied`（`client`，开发工具，不是助手）。
@@ -52,6 +52,13 @@ MCP 或 A2A 演示没有以 ACCEPTED 和两份回执结束时，脚本以非零�
 | 预发布上传附件 | staging | `31974ed`（第十三轮） | 返回 503 `FILE_STORAGE_UNAVAILABLE`（四种语言），草稿保留。R2 仍不可用 |
 | 从编辑界面发布表单后申请人打开 | local-worker | `31974ed` | 未填审核人和复核专员时发布返回 422 `PUBLISH_CHECK_FAILED`；填好后发布成功，申请人四种语言下可以看到表单字段 |
 | AF-034 同版本对比（第十三轮复查） | local-worker（生产模式配置，HTTPS，OIDC 登录）+ staging | `31974ed` | 9 个场景全部一致，包括附件上传两侧都返回 503。自托管一侧仍是本机 `wrangler dev`，不是部署好的自托管实例。仍为 NOT_RUN |
+| 全量 Playwright，四个项目 | local-worker | `016ffb5` | 308 通过，32 失败；32 个都是 8 个占位用例 × 4 个项目 |
+| 预发布 `<html lang>` 跟随 `?lang=`（加载后）：首页、申请表、找不到表单页、我的申请、经办收件箱、管理列表和编辑页，四种语言；语言选择切换和刷新 | staging | `016ffb5`（第十四轮，Worker `0fe4a673`） | 71 通过，0 失败。Worker 返回的原始 HTML 仍为 `zh-CN` |
+| 预发布演示登录、找不到表单提示、管理端折叠布局、上传附件 | staging | `016ffb5`（第十四轮） | 与第十三轮结果相同；上传返回 503，草稿保留 |
+| 全量 Playwright，四个项目 | local-worker | `e989ce4` | 312 通过，32 失败；32 个都是 8 个占位用例 × 4 个项目 |
+| Worker 返回的 HTML `<html lang>` 取 `?lang=`；`/auth/login` 向身份源传 `ui_locales`；演示登录页四种语言，输错访问码后保持语言 | staging | `e989ce4`（第十五轮，Worker `c928d0c2`） | 73 通过，0 失败。不带 `?lang=` 或 `?lang=fr` 时原始 HTML 为 zh-CN |
+| 预发布加载后的 `<html lang>` 复查 | staging | `e989ce4`（第十五轮） | 71 通过，0 失败 |
+| 预发布演示登录、首页四语、找不到表单提示、管理端折叠布局、上传附件 | staging | `e989ce4`（第十五轮） | 通过；`/readyz` 503（没有 R2），上传返回 503；申请数前后都是 25 条 |
 
 ## 尚未取得的证据
 
