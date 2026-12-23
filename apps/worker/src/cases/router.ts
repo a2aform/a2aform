@@ -139,6 +139,21 @@ function jsonResponse(
   });
 }
 
+// 409 when confirming a link that was already used (or invalidated). The repository
+// message is English; the API answers in the request language. Code and status are unchanged.
+const CONFIRMATION_NO_LONGER_VALID = "This confirmation is no longer valid.";
+const CONFIRMATION_NO_LONGER_VALID_MESSAGES: Record<string, string> = {
+  "zh-CN": "此确认链接已不能再用于确认，可能已提交过或已失效。请查看申请进度，或重新检查后再申请确认。",
+  en: "This confirmation link can no longer be used to confirm. It may already have been submitted or is no longer valid. Check the application status, or run the checks again.",
+  ja: "この確認リンクはもう確認に使えません。すでに提出済みか、無効になっています。申請状況を確認するか、もう一度チェックしてください。",
+  es: "Este enlace de confirmación ya no se puede usar para confirmar. Puede que ya se haya enviado o que ya no sea válido. Revisa el estado de la solicitud o repite la comprobación.",
+};
+function confirmationNoLongerValidMessage(locale: string | null | undefined): string {
+  const l = (locale ?? "").toLowerCase();
+  const key = l.startsWith("zh") ? "zh-CN" : l.startsWith("ja") ? "ja" : l.startsWith("es") ? "es" : l.startsWith("en") ? "en" : "zh-CN";
+  return CONFIRMATION_NO_LONGER_VALID_MESSAGES[key]!;
+}
+
 function errorResponse(
   status: number,
   code: string,
@@ -547,7 +562,11 @@ export function createCasesRouter(deps: CasesRouterDeps) {
     } catch (err) {
       if (err instanceof RepositoryError) {
         const message =
-          err.code === "FILE_STORAGE_UNAVAILABLE" ? fileStorageMessage(reqLang, "upload") : err.message;
+          err.code === "FILE_STORAGE_UNAVAILABLE"
+            ? fileStorageMessage(reqLang, "upload")
+            : err.code === "CONFIRMATION_INVALIDATED" && err.status === 409 && err.message === CONFIRMATION_NO_LONGER_VALID
+              ? confirmationNoLongerValidMessage(reqLang)
+              : err.message;
         return errorResponse(err.status, err.code, message, requestId, reqLang, err.key);
       }
       return errorResponse(500, "INTERNAL_ERROR", "An unexpected error occurred.", requestId, reqLang);

@@ -58,7 +58,9 @@ export function renderCaseDetail(t: Translator, d: Detail, o: DetailOptions): st
     '<input type="hidden" name="csrf" value="' + esc(o.csrf) + '"><input type="hidden" name="version" value="' + d.version + '"><input type="hidden" name="lang" value="' + L + '"><input type="hidden" name="idem" value="' + esc(o.idem()) + '"><input type="hidden" name="receiptId" value="' + esc(d.snapshot.receiptId) + '">';
   const base = "/staff/cases/" + encodeURIComponent(d.caseId);
   const s = d.snapshot;
-  const fields = s.fields.map((f) => "<tr><th scope=\"row\">" + esc(f.label) + "</th><td>" + esc(f.value) + "</td></tr>").join("");
+  // Values are escaped; pre-wrap keeps the line breaks of multi-line (textarea) values.
+  const pre = ' style="white-space:pre-wrap;overflow-wrap:anywhere"';
+  const fields = s.fields.map((f) => "<tr><th scope=\"row\">" + esc(f.label) + "</th><td" + pre + ">" + esc(f.value) + "</td></tr>").join("");
   const files = s.attachments
     .map(
       (a) =>
@@ -72,7 +74,7 @@ export function renderCaseDetail(t: Translator, d: Detail, o: DetailOptions): st
     : "";
   const changes = d.changes.length
     ? "<table><thead><tr><th scope=\"col\">" + esc(t("staff.changes")) + "</th><th scope=\"col\">←</th><th scope=\"col\">→</th></tr></thead><tbody>" +
-      d.changes.map((c) => "<tr><th scope=\"row\">" + esc(c.key) + "</th><td>" + esc(c.before ?? "—") + "</td><td>" + esc(c.after ?? "—") + "</td></tr>").join("") +
+      d.changes.map((c) => "<tr><th scope=\"row\">" + esc(c.key) + "</th><td" + pre + ">" + esc(c.before ?? "—") + "</td><td" + pre + ">" + esc(c.after ?? "—") + "</td></tr>").join("") +
       "</tbody></table>"
     : '<p class="muted">' + esc(t("staff.noChanges")) + "</p>";
   const history = d.receipts
