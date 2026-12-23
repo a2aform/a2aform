@@ -4,6 +4,7 @@ import { handleRound4Routes } from "./round4.ts";
 import { logRequestRedacted } from "./log-redaction.ts";
 import { enforceAnonymousScope } from "./anonymous-scope.ts";
 import { isLoopbackHostname } from "./round4.ts";
+import { offlineHttpAllowed } from "./offline-mode.ts";
 
 /**
  * Production Cloudflare Worker entry point.
@@ -18,7 +19,8 @@ export default {
     const url = new URL(request.url);
     // Redirect plain HTTP to HTTPS for public hosts; local loopback development stays on HTTP.
     // Local dev (wrangler dev) is plain HTTP by design, including simulated custom Host values used by tests.
-    if (url.protocol === "http:" && env.APP_ENV !== "local" && !isLoopbackHostname(url.hostname)) {
+    // Offline intranet deployments (APP_ENV=selfhosted + DEPLOYMENT_MODE=offline) may serve plain HTTP.
+    if (url.protocol === "http:" && env.APP_ENV !== "local" && !isLoopbackHostname(url.hostname) && !offlineHttpAllowed(env)) {
       const redirect = new Response(null, { status: 308, headers: { Location: "https://" + url.host + url.pathname + url.search, "Cache-Control": "no-store" } });
       logRequestRedacted(request.method.toUpperCase(), request.url, 308, null, started);
       return redirect;

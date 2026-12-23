@@ -82,6 +82,12 @@ export interface CustomDomainServiceOptions {
    * HTTPS-enabled custom host may be reached over HTTP while developing. Never set in staging/production.
    */
   allowInsecureHttpForVerifiedHosts?: boolean;
+  /**
+   * Offline intranet mode (APP_ENV=selfhosted, DEPLOYMENT_MODE=offline): a verified ACTIVE host
+   * may be reached over plain HTTP even though no HTTPS certificate exists on the intranet.
+   * Never set for hosted staging/production.
+   */
+  allowPlainHttpForActiveHosts?: boolean;
 }
 
 export class CustomDomainService {
@@ -91,6 +97,7 @@ export class CustomDomainService {
   private readonly idGenerator: IdGenerator;
   private readonly allowInsecureLocalhost: boolean;
   private readonly allowInsecureHttpForVerifiedHosts: boolean;
+  private readonly allowPlainHttpForActiveHosts: boolean;
 
   constructor(options: CustomDomainServiceOptions) {
     this.store = options.store;
@@ -99,6 +106,7 @@ export class CustomDomainService {
     this.idGenerator = options.idGenerator ?? defaultIdGenerator;
     this.allowInsecureLocalhost = options.allowInsecureLocalhost ?? false;
     this.allowInsecureHttpForVerifiedHosts = options.allowInsecureHttpForVerifiedHosts ?? false;
+    this.allowPlainHttpForActiveHosts = options.allowPlainHttpForActiveHosts ?? false;
   }
 
   verificationTxtRecordName(hostname: string): string {
@@ -284,7 +292,7 @@ export class CustomDomainService {
     }
 
     const isLocalhost = normalized === "localhost" || normalized === "127.0.0.1" || normalized.endsWith(".localhost");
-    if (protocol !== "https:" && !(this.allowInsecureLocalhost && isLocalhost) && !this.allowInsecureHttpForVerifiedHosts) {
+    if (protocol !== "https:" && !(this.allowInsecureLocalhost && isLocalhost) && !this.allowInsecureHttpForVerifiedHosts && !this.allowPlainHttpForActiveHosts) {
       throw new IdentityError({
         code: "HTTPS_REQUIRED",
         status: 400,
@@ -294,7 +302,8 @@ export class CustomDomainService {
     }
 
     const host = await this.store.getHost(normalized);
-    if (!host || host.state !== "ACTIVE" || host.verifiedAt == null || !host.httpsEnabled) {
+    const httpsReady = host?.httpsEnabled || this.allowPlainHttpForActiveHosts;
+    if (!host || host.state !== "ACTIVE" || host.verifiedAt == null || !httpsReady) {
       throw new IdentityError({
         code: "HOST_NOT_VERIFIED",
         status: 404,

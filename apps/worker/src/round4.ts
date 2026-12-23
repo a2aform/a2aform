@@ -1,3 +1,4 @@
+import { offlineHttpAllowed } from "./offline-mode.ts";
 // Round 4 additions: AF-036 extraction corrections, AF-037 custom-domain admin routes,
 // and local-only test controls used to exercise AF-031/AF-041/AF-046 on the live local worker.
 import type { WorkerEnv } from "@a2aform/contracts";
@@ -91,6 +92,7 @@ function buildResolver(env: WorkerEnv, url: URL) {
     store,
     allowInsecureLocalhost: local,
     ...(env.APP_ENV === "local" ? { dnsVerifier: new LocalFakeDnsVerifier(), allowInsecureHttpForVerifiedHosts: true } : {}),
+    ...(offlineHttpAllowed(env) ? { allowInsecureHttpForVerifiedHosts: true, allowPlainHttpForActiveHosts: true } : {}),
   });
   const sessionManager = new SessionManager({ store });
   const oauthService = new OAuthGrantService({ store, enabled: env.ENABLE_MCP !== "false" || env.ENABLE_A2A !== "false" });
