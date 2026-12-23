@@ -1,5 +1,12 @@
 # A2A Form Progress Log
 
+## 2026-12-23 — Round 17 delivery refresh (`docs/delivery-refresh-r17`, based on `integration/round17` 61008da)
+- Round 17 (`61008da`, PR #35 integrating PR #32 generic forms audit fixes, PR #33 staff/reviewer console in zh-CN, en, ja, es, PR #34 localized default correction reason, localized `relocation-webonly` for applicants and MCP, and the inbox applicant column, and PR #31 round 16 docs) was deployed to staging at 15:41 CST (Worker `ddf960cc`, rollback `336873b0`). No migrations. All round 16 checks passed again; the staff console is localized and the inbox shows the applicant ID. `relocation-webonly`, the sample forms and the default correction reason could not be checked on staging because those forms and cases are not there. Cases stayed 26. R2 is still unavailable (`/readyz` 503).
+- Open follow-up: PR #36 (round 18 gaps audit, `a0b4bec`) is not merged and not deployed.
+- Leftovers from the earlier docs review: the independent A2A client row in `integrations/README.md` now records its later local Worker retest and the staging checks; the duplicate old H1 in TEST-REPORT.md is removed; the pnpm version in the release record (10.33.0) was checked against the build machine and build logs and is correct.
+- Updated: `docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, `cloudflare.md` (migration range), `integrations/README.md`, TEST-REPORT.md, PROGRESS.md, CHANGELOG.md. Documentation only.
+- Acceptance unchanged: 49 PASS / 7 NOT_RUN. Not merged, not deployed.
+
 ## 2026-12-23 — Round 16 delivery refresh (`docs/delivery-refresh-r16`, based on `integration/round16` 1f29aae)
 - Round 16 (`1f29aae`, PR #30 integrating PR #27 docs refresh r15, PR #28 customer domain verification and PR #29 offline local accounts and release package) was deployed to staging at 13:57 CST (Worker `336873b0`, rollback `c928d0c2`). Migration `0006_local_accounts.sql` added only empty local-account tables and indexes. Local account login is not enabled on staging (`/auth/local-account/login` 404). `/admin/domains` works for admins and denies applicants; `/auth/session` on an unknown host returns `authenticated:false`. New checks 24 passed, 0 failed; round 15 checks still pass. Cases 25 -> 26 because the upload check created an extra draft. R2 is still unavailable (`/readyz` 503).
 - AF-032 and AF-053 gained product features and local drill evidence, but stay NOT_RUN pending manual acceptance.

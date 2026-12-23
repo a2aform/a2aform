@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased] — `docs/delivery-refresh-r17` Round 17 (2026-12-23)
+### Changed
+- Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, `cloudflare.md`) refreshed: round 17 (`61008da`, PR #35 integrating #31 to #34) deployed 15:41 CST with no migrations; staff console localized in four languages; inbox applicant column shows the applicant ID; round 18 gaps audit PR #36 recorded as an open follow-up; R2 still unavailable. Corrected the migration range in `cloudflare.md` to `0001`–`0006` and stale gap text in checklist items 13 and 14. Removed the duplicate old H1 in `TEST-REPORT.md`; recorded the later A2A client retests in `integrations/README.md`. Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.
+
+## [Unreleased] — `integration/round17` (2026-12-23)
+### Fixed
+- Generic forms: reloading `/confirm/:id` or navigating after submit keeps the case's own form; built-in precheck issues and the editor's REQUIRED_WHEN code are localized; non-relocation correction and accepted wording; correction view uses select, checkbox and number inputs; confirmation and status views show option labels and yes/no; MCP `get_form` and the admin form list return localized titles (#32).
+- Staff console: the inbox status column was blank and the case detail did not show the correction request (#33).
+- Default correction reason is shown in the viewer's language; seeded `/f/relocation-webonly` applicant page, manifest and MCP `get_form` follow the requested language; the staff inbox Applicant column shows the applicant ID (#34).
+### Added
+- Staff/reviewer console in zh-CN, en, ja and es, with localized field, attachment and option labels; localized admin list title for the seeded `relocation-webonly` (#33).
+### Changed
+- Round 16 delivery docs refresh (#31).
+
 ## [Unreleased] — `docs/delivery-refresh-r16` Round 16 (2026-12-23)
 ### Changed
 - Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, `self-host-operations.md`) refreshed: round 16 (`1f29aae`, PR #30 integrating #27, #28 and #29) deployed 13:57 CST with migration `0006_local_accounts.sql`; local account login not enabled on staging; `/admin/domains` for admins; stale client-guide gap text in checklist item 8 corrected; R2 still unavailable. Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.

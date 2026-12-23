@@ -1,6 +1,6 @@
-# 交付清单核对（第十六轮更新）
+# 交付清单核对（第十七轮更新）
 
-核对日期：2026-12-23。本轮更新对象：`integration/round16` 的 `1f29aae`（PR #30，把 PR #27 至 #29 合并到 `integration/round9` 的 `e989ce4` 之上）。预发布环境 https://a2aform.com 于 13:57（北京时间）部署 `1f29aae`（第十六轮，Worker 版本 `336873b0`），此前第十五轮 13:02 部署的是 `e989ce4`（Worker 版本 `c928d0c2`），此前第十四轮 12:24 部署的是 `016ffb5`（Worker 版本 `0fe4a673`），第十三轮 11:59 部署的是 `31974ed`（Worker 版本 `cc953b51`）。
+核对日期：2026-12-23。本轮更新对象：`integration/round17` 的 `61008da`（PR #35，把 PR #31 至 #34 合并到 `integration/round16` 的 `1f29aae` 之上）。预发布环境 https://a2aform.com 于 15:41（北京时间）部署 `61008da`（第十七轮，Worker 版本 `ddf960cc`），此前第十六轮 13:57 部署的是 `1f29aae`（Worker 版本 `336873b0`），此前第十五轮 13:02 部署的是 `e989ce4`（Worker 版本 `c928d0c2`），此前第十四轮 12:24 部署的是 `016ffb5`（Worker 版本 `0fe4a673`），第十三轮 11:59 部署的是 `31974ed`（Worker 版本 `cc953b51`）。
 
 状态含义：
 
@@ -21,13 +21,13 @@
 | 5 | 测试账号访问 | partial | [发布记录](release-record.md)“测试账号” | 公开仓库没有说明预发布演示登录的用法；访问码不能写入公开仓库 | 部分：说明登录方式和虚构测试身份，访问码另行提供 |
 | 6 | API 文档 | present | [api.md](api.md)、`contracts/openapi.yaml`（45 个操作） | 无 | — |
 | 7 | MCP 与 A2A 名片 | present | [mcp-a2a.md](mcp-a2a.md)；线上 `POST /mcp`、`GET /.well-known/agent-card.json` | 无 | — |
-| 8 | 客户端指南 | partial | `integrations/README.md`、`integrations/{workbuddy,chatgpt,muse}/`、`integrations/discovery/README.md`、[docs/engineering/clients.md](../engineering/clients.md) | 无：`integrations/README.md` 的兼容状态表已更新，自有 MCP 测试端写明“此后已在本地 Worker 和预发布环境复测”，并记录了 MCP Inspector 2.20.0 在本地和预发布环境通过标准 OAuth 完成授权（开发工具，不计入第三方品牌兼容）。此前本栏写“仍把自有 MCP/A2A 测试端写成‘待接真实 Worker 复测’”，已过时。第三方品牌客户端（WorkBuddy、ChatGPT、Muse）仍为 NOT_RUN | — |
+| 8 | 客户端指南 | partial | `integrations/README.md`、`integrations/{workbuddy,chatgpt,muse}/`、`integrations/discovery/README.md`、[docs/engineering/clients.md](../engineering/clients.md) | 无：第十七轮补上了独立 A2A 客户端此后在本地 Worker 和预发布环境的复测情况。`integrations/README.md` 的兼容状态表已更新，自有 MCP 测试端写明“此后已在本地 Worker 和预发布环境复测”，并记录了 MCP Inspector 2.20.0 在本地和预发布环境通过标准 OAuth 完成授权（开发工具，不计入第三方品牌兼容）。此前本栏写“仍把自有 MCP/A2A 测试端写成‘待接真实 Worker 复测’”，已过时。第三方品牌客户端（WorkBuddy、ChatGPT、Muse）仍为 NOT_RUN | — |
 | 9 | 四语演示 | partial | `evidence`（仓库外）；TEST-REPORT.md 零散记录 | 公开仓库没有四语演示的步骤和结果索引 | 是，已补[演示与证据索引](demo-evidence.md) |
-| 10 | 测试报告 | present | [TEST-REPORT.md](../../TEST-REPORT.md) | 无：已补到第十六轮（`e989ce4` 全量 Playwright 312 通过、32 个占位失败；`1f29aae` 320 通过、32 个占位失败） | — |
+| 10 | 测试报告 | present | [TEST-REPORT.md](../../TEST-REPORT.md) | 无：已补到第十七轮（`1f29aae` 全量 Playwright 320 通过、32 个占位失败；`61008da` 332 通过、32 个占位失败）。已删除正文中间一个重复的旧一级标题 | — |
 | 11 | 56 条用例结果 | present | `qa/results/acceptance-results.csv`；`python3 qa/results/summarize.py` 输出 49 PASS、7 NOT_RUN | 无（7 条未运行见已知问题） | — |
-| 12 | 已知问题 | present | [known-issues.md](known-issues.md) | 无：第十六轮已更新到 `1f29aae`，包括离线本地账号与发行包（AF-032）、客户域名真实校验（AF-053）、R2 仍不可用和日文首页截图的说明 | — |
-| 13 | 自建手册 | partial | [cloudflare.md](cloudflare.md)、[self-host-operations.md](self-host-operations.md) | cloudflare.md 开头仍写“仓库没有生产 Worker、正式迁移”；客户自有账号独立交付（AF-043）仍需另一个 Cloudflare 账号验证。离线内网部署见 [offline-intranet-install.md](offline-intranet-install.md)（第十六轮新增） | 文档部分可以，已更新开头说明；AF-043 不能 |
-| 14 | SaaS 运维与回滚手册 | partial | [saas-operations.md](saas-operations.md)、[rollback-drill.md](rollback-drill.md)、[environment-separation.md](environment-separation.md) | 回滚手册没有记录第十轮在预发布环境的演练结果 | 是，已补演练结果摘要 |
+| 12 | 已知问题 | present | [known-issues.md](known-issues.md) | 无：第十七轮已更新到 `61008da`，包括通用表单和经办控制台的剩余限制，以及第十八轮待合并的修复（PR #36） | — |
+| 13 | 自建手册 | partial | [cloudflare.md](cloudflare.md)、[self-host-operations.md](self-host-operations.md) | cloudflare.md 开头原来仍写“仓库没有生产 Worker、正式迁移”，已改为列出仓库中的正式迁移；第十七轮把迁移范围从 `0001`–`0005` 更正为 `0001`–`0006`。客户自有账号独立交付（AF-043）仍需另一个 Cloudflare 账号验证。离线内网部署见 [offline-intranet-install.md](offline-intranet-install.md)（第十六轮新增） | 文档部分可以，已更新开头说明；AF-043 不能 |
+| 14 | SaaS 运维与回滚手册 | partial | [saas-operations.md](saas-operations.md)、[rollback-drill.md](rollback-drill.md)、[environment-separation.md](environment-separation.md) | 无：回滚手册已记录第十轮在预发布环境的演练结果。此前本栏写“回滚手册没有记录第十轮在预发布环境的演练结果”，已过时 | — |
 | 15 | 费用估算 | present | [cost-estimate.md](cost-estimate.md) | 无：第十三轮已按 2026-12-23 核对的 Cloudflare 官方价格页补上单价、来源链接和两个场景的月费用及计算过程；D1 每次请求写入行数和每次请求 CPU 时间仍是假设值 | 已补 |
 | 16 | 发布记录 | missing → partial | [release-record.md](release-record.md)（本轮新增） | 公开仓库此前没有发布记录；完整记录（资源 ID、恢复点）保存在仓库外的受控位置 | 是，已补公开摘要 |
 | 17 | 演示证据 | partial | `scripts/local/run-demo-evidence.mjs`；截图和日志在仓库外 `evidence/` | 公开仓库没有证据索引 | 是，已补[演示与证据索引](demo-evidence.md) |
@@ -73,7 +73,7 @@ PR #21（`docs/cost-acceptance-r13`，合并提交 `6a02e84`）补上了费用�
 
 ### R2 文件存储
 
-R2 仍不可用。第十四轮至第十六轮部署后 `/readyz` 仍返回 503，`files` 检查为缺失；上传附件返回 503 `FILE_STORAGE_UNAVAILABLE`（四种语言），草稿保留。
+R2 仍不可用。第十四轮至第十七轮部署后 `/readyz` 仍返回 503，`files` 检查为缺失；上传附件返回 503 `FILE_STORAGE_UNAVAILABLE`（四种语言），草稿保留。
 
 ### 页面语言与登录页语言
 
@@ -102,3 +102,36 @@ PR #30（`integration/round16`，`1f29aae`）把以下三项合到 `e989ce4` 之
 - `/readyz` 仍为 503，R2 仍不可用。
 
 AF-032 和 AF-053 都要求人工验收，目前的证据来自本地运行，因此仍为 NOT_RUN。见[已知问题](known-issues.md)。
+
+### 第十七轮：通用表单审计修复与经办控制台四语
+
+PR #35（`integration/round17`，`61008da`）把以下四项合到 `1f29aae` 之上，没有冲突：
+
+- PR #32（`test/generic-forms-audit-r17`，`520c40d`）：在本地用管理端编辑界面新建并发布安家补贴、供应商入驻、政务事项、费用报销和自建的设备借用表单，逐个走完填写、保存、预检、确认、提交、补件、第二次回执和审核通过，并检查四种语言。修复了以下问题：
+  - 直接打开或刷新非安家补贴案件的确认链接 `/confirm/:id` 时显示成安家补贴表单，提交后跳到 `/f/relocation`。
+  - 内置预检提示（MISSING、INVALID_DATE、INVALID_RANGE、REPLACEMENT_REQUIRED）只有英文；编辑器默认的 REQUIRED_WHEN 规则显示通用规则提示。
+  - 非安家补贴表单的补件页写“只重新提交签署证明”，已通过状态写“补贴待审批”。
+  - 补件页把下拉、勾选和数字字段显示为普通文本框；确认页和状态页显示下拉选项的原始值和布尔值 `true`。
+  - MCP `get_form` 不按语言返回；管理端表单列表在所有语言下都显示中文的安家补贴标题。
+- PR #33（`feature/staff-console-i18n`，`292e960`）：经办控制台（`/staff`、`/staff/inbox`、`/staff/cases/:id`）原来只有英文，现在支持 zh-CN、en、ja、es，跟随语言选择和 `?lang=`，在控制台内跳转时保留 `?lang=`。经办接口额外返回该案件所用表单版本的字段、附件和选项标签，界面显示本地化标签、选项文字和是/否。另外修正了收件箱状态列为空、案件详情不显示补件请求的问题。管理端表单列表中种子表单 `relocation-webonly` 的标题改为按语言显示（读取时映射，不改存储的数据）。
+- PR #34（`fix/staff-console-gaps-r17`，`cbc1302`）：
+  - 经办人不填补件理由时，系统保存的是英文默认句。现在读取案件时按查看者的语言显示，已经存下的默认理由也会这样显示；经办人自己写的理由保持原样。限制：经办人写的理由如果和默认句或它的三种译文一字不差，也会被翻译显示。
+  - 种子表单 `/f/relocation-webonly` 的申请页、manifest 和 MCP `get_form` 原来在所有语言下都是中文，现在四种语言都与 `/f/relocation` 一致（读取时在内存中补上翻译，不改存储的数据）。
+  - 经办收件箱的“申请人”一栏原来为空，现在显示申请人的主体 ID（例如 `u_linxia`）。系统没有保存申请人的显示名。
+- PR #31（`docs/delivery-refresh-r16`，`d7280cc`）：第十六轮交付文档更新。
+
+本地在 `61008da` 上：`pnpm verify` 通过；全量 Playwright 332 通过、32 失败，32 个都是占位测试；AF-032 离线发行包断网演练 14 项检查全部通过，AF-053 客户域名演练 44 步通过，没有发现问题。PR #35 的两项 CI 都通过，未合并。
+
+第十七轮 15:41 部署到预发布环境（Worker 版本 `ddf960cc`）。部署前备份了数据库；本轮没有数据库迁移。部署后：
+
+- 第十六轮的全部检查再次通过：演示登录、上传返回 503、找不到表单页、管理端列表和折叠编辑页、加载后的 `<html lang>`（71 项通过、0 项失败）、服务器返回的 HTML 语言和登录页语言（73 项通过、0 项失败）、本地账号未启用、`/admin/domains` 和未知主机上的 `/auth/session`（24 项通过、0 项失败）。
+- 经办控制台和收件箱在四种语言下显示本地化的标题、列名、状态和操作；收件箱“申请人”一栏显示 `u_linxia`；案件详情的字段标签、回执和按钮也已本地化。`/f/relocation` 的 manifest、申请页和 MCP `get_form` 四种语言正确。
+- 以下三项在预发布上无法验证，因为所需的表单或案件不在预发布上：`relocation-webonly` 和供应商入驻、政务事项、费用报销三个样例表单没有发布到预发布（manifest 返回 404）；预发布上唯一的补件是经办人自己写的理由，没有保存默认补件理由的案件。检查时没有为了验证而发布表单或发起补件。这三项在本地测试中通过。
+- 申请数检查前后都是 26 条，没有新建案件。
+- `/readyz` 仍为 503，R2 仍不可用。
+
+第十七轮部署后发现日文经办收件箱的列太窄，表头和状态文字几乎逐字换行。
+
+### 第十八轮：剩余缺口审计（开放，未部署）
+
+PR #36（`audit/remaining-gaps-r18`，`a0b4bec`，目标分支 `integration/round17`）在本地审计了六个表单，修复了三处：非安家补贴案件的确认页偶尔因为默认安家补贴表单的响应较晚返回而显示成安家补贴表单；重新打开已通过的非安家补贴案件的确认链接时仍显示“补贴待审批”；经办和后台页面使用较窄的表单内容区，日文收件箱表头换行。仍未修复的低优先级问题：提交后重新打开确认链接时轮次多算一轮；390 像素宽时西班牙文收件箱横向溢出；管理端编辑器显示旧规则的内部名称；空白模板的通道关闭提示只有英文。产品缺口：没有多行文本字段；不支持重复分组（例如多位家庭成员、多条费用明细），评估认为这是需要多个 PR 并考虑迁移的功能，本轮没有实现。PR #36 两项 CI 都通过，尚未合并，也没有部署；预发布环境仍是第十七轮的 `61008da`。
