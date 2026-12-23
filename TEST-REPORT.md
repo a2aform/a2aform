@@ -1,3 +1,11 @@
+# Test & Verification Report — Round 16 delivery refresh (2026-12-23)
+
+## Summary
+- Branch `docs/delivery-refresh-r16`, based on `integration/round16` 1f29aae (PR #30, which integrates #27 docs refresh r15 `47f43cf`, #28 AF-053 customer domain verification `1a5f5bb`, #29 AF-032 offline local accounts `d3da101`). Documentation only; no product code changed in this branch.
+- Round 16 integration (`1f29aae`): `pnpm verify` PASS; full Playwright, four projects: 320 passed, 32 failed, all 32 the pending NOT_RUN placeholders. AF-032 offline release drill (release built at `1f29aae`, network namespace without external network): all checks true. AF-053 customer domain drill: 44 steps, no findings (repository-external `evidence/r16-integration/`). PR #30 CI: verify pass, specs pass.
+- Staging round 16 (https://a2aform.com, `1f29aae`, Worker `336873b0`, 13:57 CST, rollback `c928d0c2` = round 15 `e989ce4`): `/healthz` coreSha `1f29aae`; `/readyz` 503 files missing (R2 still unavailable). Migration `0006_local_accounts.sql` applied to staging D1 beforehand; it only added the empty `local_accounts` and `local_login_throttle` tables and their indexes, no existing data changed. Local account login not enabled (`/auth/local-account/login` GET and POST 404; `/auth/login` redirects to the organization demo sign-in). `/admin/domains`: admin `ed_hr` 200 and lists `a2aform.com` ACTIVE, headings in four languages; applicant `u_linxia` sees a no-permission message and the API returns 403; anonymous 401. `/auth/session` with a signed-in cookie on a host not bound to a tenant returns `{"authenticated":false}` only. Round 15 checks still pass: rendered `<html lang>` 71 passed, 0 failed; server HTML language and demo sign-in language 73 passed, 0 failed. New local-account, domains and session-host checks 24 passed, 0 failed. Cases 25 -> 26: the copied upload check ran without the parameter that reuses the existing draft and created a new `u_linxia` relocation draft `c_166c02bcef4a4f7f`, left in place (repository-external `evidence/staging-r16/`).
+- AF-032 and AF-053 remain NOT_RUN (manual acceptance; evidence so far is local). Acceptance unchanged: 49 PASS, 7 NOT_RUN.
+
 # Test & Verification Report — `integration/round9` after rounds 9b–12 (2026-12-23)
 
 # Test & Verification Report — Round 15 delivery refresh (2026-12-23)

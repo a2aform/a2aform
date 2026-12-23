@@ -1,5 +1,11 @@
 # A2A Form Progress Log
 
+## 2026-12-23 — Round 16 delivery refresh (`docs/delivery-refresh-r16`, based on `integration/round16` 1f29aae)
+- Round 16 (`1f29aae`, PR #30 integrating PR #27 docs refresh r15, PR #28 customer domain verification and PR #29 offline local accounts and release package) was deployed to staging at 13:57 CST (Worker `336873b0`, rollback `c928d0c2`). Migration `0006_local_accounts.sql` added only empty local-account tables and indexes. Local account login is not enabled on staging (`/auth/local-account/login` 404). `/admin/domains` works for admins and denies applicants; `/auth/session` on an unknown host returns `authenticated:false`. New checks 24 passed, 0 failed; round 15 checks still pass. Cases 25 -> 26 because the upload check created an extra draft. R2 is still unavailable (`/readyz` 503).
+- AF-032 and AF-053 gained product features and local drill evidence, but stay NOT_RUN pending manual acceptance.
+- Updated: `docs/delivery/delivery-checklist.md` (including the stale item 8 gap text), `release-record.md`, `demo-evidence.md`, `known-issues.md`, `self-host-operations.md`, TEST-REPORT.md, PROGRESS.md, CHANGELOG.md. Documentation only.
+- Acceptance unchanged: 49 PASS / 7 NOT_RUN. Not merged, not deployed.
+
 ## 2026-12-23 — Round 15 delivery refresh (`docs/delivery-refresh-r15`, based on `integration/round9` e989ce4)
 - Delivery docs refreshed for rounds 14 and 15. Round 14 (`016ffb5`, PR #23 docs and PR #24 `<html lang>` follows `?lang=`) was deployed to staging at 12:24 CST (Worker `0fe4a673`); rendered `<html lang>` check 71 passed, 0 failed. Round 15 (`e989ce4`, PR #25 server-side HTML language and PR #26 `ui_locales` on `/auth/login`) was deployed at 13:02 CST (Worker `c928d0c2`), together with the separate demo IdP (`719f004d`), which now shows zh-CN, en, ja, es. Server-language and sign-in checks 73 passed, 0 failed; rendered `<html lang>` 71 passed, 0 failed. R2 is still unavailable (`/readyz` 503, uploads 503).
 - Remaining: without `?lang=` in the URL, the HTML served by the Worker still says `<html lang="zh-CN">` until the app loads.
