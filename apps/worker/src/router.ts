@@ -86,6 +86,19 @@ export function formLinkTags(manifestHref: string): string {
   ].join("\n  ");
 }
 
+const SPA_HTML_LANGS = new Set(["zh-CN", "en", "ja", "es"]);
+
+/**
+ * Server-rendered SPA shell: when the URL carries a supported ?lang=, put that
+ * language on <html lang> so the document language is right before the app loads.
+ * Without a supported ?lang= the shell is returned unchanged (default zh-CN);
+ * the saved preference lives only in the browser and is applied by the app.
+ */
+export function applySpaHtmlLang(html: string, lang: string | null): string {
+  if (!lang || !SPA_HTML_LANGS.has(lang)) return html;
+  return html.replace(/<html\b([^>]*?)\slang=("[^"]*"|'[^']*')/i, (_m, pre: string) => `<html${pre} lang="${lang}"`);
+}
+
 function isRecognizedSpaRoute(pathname: string): boolean {
   return SPA_SHELL_PATTERNS.some((re) => re.test(pathname));
 }
@@ -317,6 +330,12 @@ export function createWorkerHandler(
               });
           const assetRes = await env.ASSETS.fetch(assetReq as unknown as Request);
           const headers = new Headers(assetRes.headers);
+          const spaLang = isStaticAssetPath(pathname) ? null : url.searchParams.get("lang");
+          const rewriteLang =
+            spaLang !== null &&
+            SPA_HTML_LANGS.has(spaLang) &&
+            (headers.get("content-type") ?? "").includes("text/html") &&
+            assetRes.ok;
           headers.set("x-request-id", requestId);
           headers.set("x-content-type-options", "nosniff");
           headers.set("content-language", locale);
@@ -333,7 +352,7 @@ export function createWorkerHandler(
               headers.set("link", formLinkHeader(manifestHref));
               const ct = headers.get("content-type") ?? "";
               if (ct.includes("text/html") && method === "GET") {
-                const html = await assetRes.text();
+                const html = applySpaHtmlLang(await assetRes.text(), spaLang);
                 const linkTag = formLinkTags(manifestHref);
                 const injected = html.includes("</head>")
                   ? html.replace("</head>", `  ${linkTag}\n  </head>`)
@@ -346,6 +365,16 @@ export function createWorkerHandler(
                 });
               }
             }
+          }
+
+          if (rewriteLang && method === "GET") {
+            headers.delete("content-length");
+            headers.delete("etag");
+            return new Response(applySpaHtmlLang(await assetRes.text(), spaLang), {
+              status: assetRes.status,
+              statusText: assetRes.statusText,
+              headers,
+            });
           }
 
           return new Response(assetRes.body, {
