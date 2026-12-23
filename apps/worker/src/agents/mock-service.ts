@@ -238,6 +238,11 @@ export class MockA2AFormService
     return this.tenants.get(origin) ?? null;
   }
 
+  isFormOriginBoundToRequestTenant(formOrigin: string, _requestOrigin: string, requestTenantId: string): boolean {
+    const form = this.tenants.get(formOrigin);
+    return !!form && form.tenantId === requestTenantId;
+  }
+
   // --- OAuthDelegationHook (G02 port) ---
 
   async resolveAgentPrincipal(
