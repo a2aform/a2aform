@@ -31,6 +31,16 @@ function documentLanguage(): string {
   return typeof document !== "undefined" && document.documentElement.lang ? document.documentElement.lang : "zh-CN";
 }
 
+/** Pass the active UI language to /auth/login so the sign-in page can use it. */
+function loginLangParam(): string {
+  try {
+    const l = document.documentElement.lang;
+    return ["zh-CN", "en", "ja", "es"].includes(l) ? `&lang=${encodeURIComponent(l)}` : "";
+  } catch {
+    return "";
+  }
+}
+
 export function localizeManifest(manifest: Manifest, locale: string): Manifest {
   if (!manifest || typeof manifest !== "object") return manifest;
   const m = structuredClone(manifest) as unknown as Record<string, unknown>;
@@ -236,7 +246,7 @@ export function createHttpApplicantClient(
     async signIn(): Promise<ApplicantSession> {
       if (typeof window !== "undefined") {
         const returnTo = encodeURIComponent(window.location.pathname + window.location.search);
-        window.location.assign(`${base}/auth/login?returnTo=${returnTo}`);
+        window.location.assign(`${base}/auth/login?returnTo=${returnTo}${loginLangParam()}`);
       }
       return { signedIn: false };
     },

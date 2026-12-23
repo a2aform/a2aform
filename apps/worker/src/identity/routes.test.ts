@@ -322,4 +322,36 @@ describe("Worker Identity Routes", () => {
       if (/^__(Host|Secure)-/.test(c)) assertHostCookieBrowserSafe(c);
     }
   });
+
+  it("/auth/login passes a supported UI language to the identity provider as ui_locales", async () => {
+    const { deps } = makeDeps();
+    const login = async (q: string) => {
+      const res = await handleIdentityRoutes(
+        new Request("https://alpha.a2aform.test/auth/login?" + q, { headers: { host: "alpha.a2aform.test" } }),
+        deps,
+      );
+      assert.equal(res?.status, 302, q);
+      return new URL(res!.headers.get("location")!);
+    };
+    for (const l of ["zh-CN", "en", "ja", "es"]) {
+      assert.equal((await login(`returnTo=%2Fme%2Fcases&lang=${l}`)).searchParams.get("ui_locales"), l);
+      assert.equal(
+        (await login("returnTo=" + encodeURIComponent(`/f/relocation?lang=${l}`))).searchParams.get("ui_locales"),
+        l,
+      );
+    }
+    for (const q of [
+      "returnTo=%2Fme%2Fcases",
+      "returnTo=%2Fme%2Fcases&lang=fr",
+      "returnTo=%2Fme%2Fcases&lang=EN",
+      "returnTo=" + encodeURIComponent("//evil.example/?lang=ja"),
+    ]) {
+      assert.equal((await login(q)).searchParams.has("ui_locales"), false, q);
+    }
+    const u = await login("returnTo=%2Fme%2Fcases&lang=ja");
+    assert.equal(u.origin + u.pathname, "https://idp.alpha.test/authorize");
+    assert.equal(u.searchParams.get("response_type"), "code");
+    assert.equal(u.searchParams.get("code_challenge_method"), "S256");
+    assert.ok(u.searchParams.get("state"));
+  });
 });
