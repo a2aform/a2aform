@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
+import { localizeCorrectionReason } from "../../../../../packages/forms/src/correction-reason.ts";
 import { useI18n } from "../../i18n";
 import {
   AlertBanner,
@@ -42,7 +43,7 @@ export function CaseStatusView({
   onToggleModel,
   onBack,
 }: CaseStatusViewProps): React.ReactElement {
-  const { t, formatDateTime } = useI18n();
+  const { t, formatDateTime, locale } = useI18n();
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [previewAtt, setPreviewAtt] = useState<UiAttachmentPreview | null>(null);
@@ -88,7 +89,7 @@ export function CaseStatusView({
               </Button>
             }
           >
-            <p>{caseData.correction.reason}</p>
+            <p>{localizeCorrectionReason(caseData.correction.reason, locale)}</p>
             <p className="a2a-small">{t(isRelocationForm(manifest) ? "correction.proof" : "correction.items")}</p>
           </AlertBanner>
         ) : caseData.status === "ACCEPTED" ? (

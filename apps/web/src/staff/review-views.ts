@@ -1,4 +1,5 @@
 // A2A Form · G05 · 审核工作台页面：待办筛选列表与单据详情（本轮快照、差异、原件、补件、收齐、转派、专员处置、历史）。
+import { localizeCorrectionReason } from "../../../../packages/forms/src/correction-reason.ts";
 import type { Locale } from "../../../../packages/forms/src/model.ts";
 import type { InboxFilter, InboxItem } from "../../../worker/src/staff/review.ts";
 import type { ReviewService } from "../../../worker/src/staff/review.ts";
@@ -77,9 +78,9 @@ export function renderCaseDetail(t: Translator, d: Detail, o: DetailOptions): st
   const history = d.receipts
     .map((r) => '<li><a href="' + base + "/submissions/" + esc(r.receiptId) + "?lang=" + L + '"' + (r.receiptId === s.receiptId ? ' aria-current="page"' : "") + ">#" + r.round + " · <span class=\"mono\">" + esc(r.receiptId) + "</span> · " + esc(r.submittedAt) + "</a></li>")
     .join("");
-  const events = d.history.map((h) => "<li>" + esc(h.at) + " · " + esc(h.action) + (h.reason ? " · " + esc(h.reason) : "") + (h.toReviewerId ? " → " + esc(h.toReviewerId) : "") + "</li>").join("");
+  const events = d.history.map((h) => "<li>" + esc(h.at) + " · " + esc(h.action) + (h.reason ? " · " + esc(localizeCorrectionReason(h.reason, L)) : "") + (h.toReviewerId ? " → " + esc(h.toReviewerId) : "") + "</li>").join("");
   const corrections = d.corrections
-    .map((c) => "<li>" + esc(c.createdAt) + " · " + esc(c.keys.join(", ")) + " · " + esc(c.reason) + " · " + esc(c.state) + (c.resolutionNote ? " · " + esc(c.resolutionNote) : "") + "</li>")
+    .map((c) => "<li>" + esc(c.createdAt) + " · " + esc(c.keys.join(", ")) + " · " + esc(localizeCorrectionReason(c.reason, L)) + " · " + esc(c.state) + (c.resolutionNote ? " · " + esc(c.resolutionNote) : "") + "</li>")
     .join("");
   const escalated = d.corrections.find((c) => c.state === "ESCALATED");
 

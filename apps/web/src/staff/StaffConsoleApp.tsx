@@ -11,6 +11,7 @@ import {
   withLangQuery,
   type StaffFormInfo,
 } from "./staff-labels.ts";
+import { localizeCorrectionReason } from "../../../../packages/forms/src/correction-reason.ts";
 
 interface StaffCaseSummary {
   caseId: string;
@@ -370,7 +371,7 @@ export function StaffConsoleApp({
                   <tr key={c.caseId} style={{ borderBottom: "1px solid #f3f4f6" }}>
                     <td style={{ padding: 8 }}><code>{c.caseId}</code></td>
                     <td style={{ padding: 8 }} data-form-slug={c.slug}>{c.form ? staffFormTitle(c.form, locale, c.slug) : c.slug}</td>
-                    <td style={{ padding: 8 }}><code>{c.applicantId}</code></td>
+                    <td style={{ padding: 8 }} data-testid={`staff-queue-applicant-${c.caseId}`}><code>{c.applicantId}</code></td>
                     <td style={{ padding: 8 }} data-testid={`staff-queue-status-${c.caseId}`} data-status={c.status || c.reviewStatus || ""}>
                       <strong>{staffStatusLabel(c.status || c.reviewStatus || "", c.form, t, hasKey)}</strong>
                     </td>
@@ -454,7 +455,7 @@ export function StaffConsoleApp({
                       <li key={c.correctionId}>
                         {t("staffConsole.correctionItem", {
                           keys: c.keys.map((k) => staffFieldLabel(detail.form, k, locale)).join(", "),
-                          reason: c.reason,
+                          reason: localizeCorrectionReason(c.reason, locale),
                         })}
                         {" "}
                         <span data-state={c.state}>({staffCorrectionStateLabel(c.state === "CLOSED" ? "RESOLVED" : c.state, t, hasKey)})</span>

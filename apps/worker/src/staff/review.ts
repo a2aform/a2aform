@@ -48,6 +48,8 @@ export interface InboxItem {
   escalated: boolean;
   needsManualReview: boolean;
   assignedToMe: boolean;
+  /** Applicant principal id, returned only to reviewers authorized for the case. */
+  applicantId: string;
 }
 
 const FIELD_KEY = /^[a-z][a-zA-Z0-9_]{0,63}$/;
@@ -120,6 +122,8 @@ export class ReviewService {
         const item: InboxItem & { sortAt: string } = {
           caseId: c.caseId,
           slug: c.slug,
+          // Only cases this reviewer may review reach this list (canReview above).
+          applicantId: c.applicantId,
           ...(locked ? { form: staffFormInfo(locked.definition, c.slug) } : {}),
           receiptId: last.receiptId,
           round: c.submissions.length,
