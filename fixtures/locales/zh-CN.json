@@ -285,6 +285,7 @@
   "admin.type.number": "数字",
   "admin.type.boolean": "是/否",
   "admin.type.select": "单选",
+  "admin.type.textarea": "多行文本",
   "admin.type.attachment": "附件",
   "admin.media.pdf": "PDF",
   "admin.media.jpeg": "JPEG 图片",

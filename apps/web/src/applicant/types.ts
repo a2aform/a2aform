@@ -1,7 +1,7 @@
 import type { SupportedLocale } from "../i18n";
 import type { UiCaseStatus } from "../ui";
 
-export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "attachment";
+export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment";
 
 export interface FieldOption {
   value: string;

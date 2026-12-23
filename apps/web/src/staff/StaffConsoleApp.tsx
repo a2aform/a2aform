@@ -5,6 +5,7 @@ import {
   staffCorrectionStateLabel,
   staffDateTime,
   staffFieldLabel,
+  staffFieldInfo,
   staffFieldValue,
   staffFormTitle,
   staffStatusLabel,
@@ -420,7 +421,7 @@ export function StaffConsoleApp({
                 {Object.entries(detail.fields ?? {}).map(([k, v]) => (
                   <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "4px 0", borderBottom: "1px solid #f3f4f6" }}>
                     <dt style={{ fontWeight: 600 }} data-field-key={k}>{staffFieldLabel(detail.form, k, locale)}</dt>
-                    <dd style={{ margin: 0 }}>{staffFieldValue(detail.form, k, v, locale, t)}</dd>
+                    <dd style={staffFieldInfo(detail.form, k)?.type === "textarea" ? { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : { margin: 0 }} data-field-type={staffFieldInfo(detail.form, k)?.type}>{staffFieldValue(detail.form, k, v, locale, t)}</dd>
                   </div>
                 ))}
                 {Object.keys(detail.fields ?? {}).length === 0 ? <p style={{ margin: 0 }}>{t("staffConsole.noFields")}</p> : null}

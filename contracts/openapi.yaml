@@ -1156,7 +1156,7 @@ components:
       properties:
         key: {$ref: '#/components/schemas/FieldKey'}
         label: {type: string}
-        type: {type: string, enum: [text, date, number, boolean, select, attachment]}
+        type: {type: string, enum: [text, textarea, date, number, boolean, select, attachment]}
         required: {type: boolean}
         webOnly: {type: boolean, description: 为 true 时仅允许受信网页收集和展示值}
         help: {type: string}

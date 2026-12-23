@@ -285,6 +285,7 @@
   "admin.type.number": "数値",
   "admin.type.boolean": "はい/いいえ",
   "admin.type.select": "単一選択",
+  "admin.type.textarea": "複数行テキスト",
   "admin.type.attachment": "添付ファイル",
   "admin.media.pdf": "PDF",
   "admin.media.jpeg": "JPEG 画像",
