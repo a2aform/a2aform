@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased] — `docs/delivery-refresh-r16` Round 16 (2026-12-23)
+### Changed
+- Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, `self-host-operations.md`) refreshed: round 16 (`1f29aae`, PR #30 integrating #27, #28 and #29) deployed 13:57 CST with migration `0006_local_accounts.sql`; local account login not enabled on staging; `/admin/domains` for admins; stale client-guide gap text in checklist item 8 corrected; R2 still unavailable. Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.
+
+## [Unreleased] — `integration/round16` (2026-12-23)
+### Added
+- Customer domains: real DNS-over-HTTPS TXT verification and HTTPS certificate readiness check outside local mode, optional Cloudflare for SaaS custom hostnames, OIDC login on verified active customer domains, and the `/admin/domains` admin page in four languages (#28).
+- Offline self-hosted deployments: local username/password accounts, explicit offline intranet HTTP mode, offline release bundle with install/start/stop scripts and account admin CLI, and installation guide `docs/delivery/offline-intranet-install.md` (#29). Migration `0006_local_accounts.sql`.
+### Fixed
+- `/auth/session` returns `authenticated:false` on unverified, unbound or unknown hosts instead of the principal and CSRF token (#28).
+### Changed
+- Round 15 delivery docs refresh (#27).
+
 ## [Unreleased] — `docs/delivery-refresh-r15` Round 15 (2026-12-23)
 ### Changed
 - Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`) refreshed: round 14 (`016ffb5`, PR #23 and PR #24) deployed 12:24 CST; round 15 (`e989ce4`, PR #25 server HTML language and PR #26 sign-in language) deployed 13:02 CST with a localized demo sign-in page; R2 still unavailable. Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.

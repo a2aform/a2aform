@@ -1,6 +1,6 @@
-# 交付清单核对（第十五轮更新）
+# 交付清单核对（第十六轮更新）
 
-核对日期：2026-12-23。本轮更新对象：`integration/round9` 的 `e989ce4`（合并 PR #23 至 #26 之后）。预发布环境 https://a2aform.com 于 13:02（北京时间）部署 `e989ce4`（第十五轮，Worker 版本 `c928d0c2`），此前第十四轮 12:24 部署的是 `016ffb5`（Worker 版本 `0fe4a673`），第十三轮 11:59 部署的是 `31974ed`（Worker 版本 `cc953b51`）。
+核对日期：2026-12-23。本轮更新对象：`integration/round16` 的 `1f29aae`（PR #30，把 PR #27 至 #29 合并到 `integration/round9` 的 `e989ce4` 之上）。预发布环境 https://a2aform.com 于 13:57（北京时间）部署 `1f29aae`（第十六轮，Worker 版本 `336873b0`），此前第十五轮 13:02 部署的是 `e989ce4`（Worker 版本 `c928d0c2`），此前第十四轮 12:24 部署的是 `016ffb5`（Worker 版本 `0fe4a673`），第十三轮 11:59 部署的是 `31974ed`（Worker 版本 `cc953b51`）。
 
 状态含义：
 
@@ -21,12 +21,12 @@
 | 5 | 测试账号访问 | partial | [发布记录](release-record.md)“测试账号” | 公开仓库没有说明预发布演示登录的用法；访问码不能写入公开仓库 | 部分：说明登录方式和虚构测试身份，访问码另行提供 |
 | 6 | API 文档 | present | [api.md](api.md)、`contracts/openapi.yaml`（45 个操作） | 无 | — |
 | 7 | MCP 与 A2A 名片 | present | [mcp-a2a.md](mcp-a2a.md)；线上 `POST /mcp`、`GET /.well-known/agent-card.json` | 无 | — |
-| 8 | 客户端指南 | partial | `integrations/README.md`、`integrations/{workbuddy,chatgpt,muse}/`、`integrations/discovery/README.md`、[docs/engineering/clients.md](../engineering/clients.md) | 兼容状态表仍把自有 MCP/A2A 测试端写成“待接真实 Worker 复测”，且没有 MCP Inspector 通过标准 OAuth 完成授权的记录 | 是，已更新状态表 |
+| 8 | 客户端指南 | partial | `integrations/README.md`、`integrations/{workbuddy,chatgpt,muse}/`、`integrations/discovery/README.md`、[docs/engineering/clients.md](../engineering/clients.md) | 无：`integrations/README.md` 的兼容状态表已更新，自有 MCP 测试端写明“此后已在本地 Worker 和预发布环境复测”，并记录了 MCP Inspector 2.20.0 在本地和预发布环境通过标准 OAuth 完成授权（开发工具，不计入第三方品牌兼容）。此前本栏写“仍把自有 MCP/A2A 测试端写成‘待接真实 Worker 复测’”，已过时。第三方品牌客户端（WorkBuddy、ChatGPT、Muse）仍为 NOT_RUN | — |
 | 9 | 四语演示 | partial | `evidence`（仓库外）；TEST-REPORT.md 零散记录 | 公开仓库没有四语演示的步骤和结果索引 | 是，已补[演示与证据索引](demo-evidence.md) |
-| 10 | 测试报告 | present | [TEST-REPORT.md](../../TEST-REPORT.md) | 无：已补到第十五轮（`016ffb5` 全量 Playwright 308 通过、32 个占位失败；`e989ce4` 312 通过、32 个占位失败） | — |
+| 10 | 测试报告 | present | [TEST-REPORT.md](../../TEST-REPORT.md) | 无：已补到第十六轮（`e989ce4` 全量 Playwright 312 通过、32 个占位失败；`1f29aae` 320 通过、32 个占位失败） | — |
 | 11 | 56 条用例结果 | present | `qa/results/acceptance-results.csv`；`python3 qa/results/summarize.py` 输出 49 PASS、7 NOT_RUN | 无（7 条未运行见已知问题） | — |
-| 12 | 已知问题 | present | [known-issues.md](known-issues.md) | 无：第十五轮已更新到 `e989ce4`，包括 `<html lang>` 跟随语言、登录页语言、R2 仍不可用和第十三轮 AF-034 复查 | — |
-| 13 | 自建手册 | partial | [cloudflare.md](cloudflare.md)、[self-host-operations.md](self-host-operations.md) | cloudflare.md 开头仍写“仓库没有生产 Worker、正式迁移”；客户自有账号独立交付（AF-043）仍需另一个 Cloudflare 账号验证 | 文档部分可以，已更新开头说明；AF-043 不能 |
+| 12 | 已知问题 | present | [known-issues.md](known-issues.md) | 无：第十六轮已更新到 `1f29aae`，包括离线本地账号与发行包（AF-032）、客户域名真实校验（AF-053）、R2 仍不可用和日文首页截图的说明 | — |
+| 13 | 自建手册 | partial | [cloudflare.md](cloudflare.md)、[self-host-operations.md](self-host-operations.md) | cloudflare.md 开头仍写“仓库没有生产 Worker、正式迁移”；客户自有账号独立交付（AF-043）仍需另一个 Cloudflare 账号验证。离线内网部署见 [offline-intranet-install.md](offline-intranet-install.md)（第十六轮新增） | 文档部分可以，已更新开头说明；AF-043 不能 |
 | 14 | SaaS 运维与回滚手册 | partial | [saas-operations.md](saas-operations.md)、[rollback-drill.md](rollback-drill.md)、[environment-separation.md](environment-separation.md) | 回滚手册没有记录第十轮在预发布环境的演练结果 | 是，已补演练结果摘要 |
 | 15 | 费用估算 | present | [cost-estimate.md](cost-estimate.md) | 无：第十三轮已按 2026-12-23 核对的 Cloudflare 官方价格页补上单价、来源链接和两个场景的月费用及计算过程；D1 每次请求写入行数和每次请求 CPU 时间仍是假设值 | 已补 |
 | 16 | 发布记录 | missing → partial | [release-record.md](release-record.md)（本轮新增） | 公开仓库此前没有发布记录；完整记录（资源 ID、恢复点）保存在仓库外的受控位置 | 是，已补公开摘要 |
@@ -73,7 +73,7 @@ PR #21（`docs/cost-acceptance-r13`，合并提交 `6a02e84`）补上了费用�
 
 ### R2 文件存储
 
-R2 仍不可用。第十四轮和第十五轮部署后 `/readyz` 仍返回 503，`files` 检查为缺失；上传附件返回 503 `FILE_STORAGE_UNAVAILABLE`（四种语言），草稿保留。
+R2 仍不可用。第十四轮至第十六轮部署后 `/readyz` 仍返回 503，`files` 检查为缺失；上传附件返回 503 `FILE_STORAGE_UNAVAILABLE`（四种语言），草稿保留。
 
 ### 页面语言与登录页语言
 
@@ -81,3 +81,24 @@ R2 仍不可用。第十四轮和第十五轮部署后 `/readyz` 仍返回 503�
 - PR #25（`fix/server-html-lang`，`6041d11`，合并提交 `2139805`）让 Worker 在 URL 带受支持的 `?lang=` 时，把该语言写入返回的单页应用 HTML 的 `<html lang>`；没有受支持的 `?lang=` 时保持 zh-CN，因为保存的语言偏好只在浏览器中可知。静态资源、API 和 MCP 路由不受影响。
 - 第十四轮还发现演示登录页只有英文。PR #26（`feature/signin-lang`，`405f409`，合并提交 `e989ce4`）让 `/auth/login` 把当前界面语言以 `ui_locales` 传给身份源。预发布演示身份源（不在公开仓库中）同时更新，按 `ui_locales`、`lang` 或 `Accept-Language` 显示四种语言。
 - 第十五轮（`e989ce4`）部署后，预发布环境上直接取回的 HTML 在上述七类页面、四种 `?lang=` 下都带对应的 `<html lang>`；从申请页以四种语言发起登录时，演示登录页和输错访问码的页面都显示对应语言，正确输入后返回时应用也是该语言。服务器语言和登录语言检查 73 项通过、0 项失败；加载后的 `<html lang>` 检查仍为 71 项通过、0 项失败。申请数检查前后都是 25 条。
+
+### 第十六轮：离线本地账号与客户域名校验
+
+PR #30（`integration/round16`，`1f29aae`）把以下三项合到 `e989ce4` 之上：
+
+- PR #27（`docs/delivery-refresh-r15`，`47f43cf`）：第十五轮交付文档更新。
+- PR #28（`feature/customer-domain-verify`，`1a5f5bb`）：非本地环境通过 DNS-over-HTTPS 做真实 TXT 校验（需配置 `CUSTOM_DOMAIN_DNS_RESOLVER`，查询出错时不放行），默认对客户域名发起真实 HTTPS 请求确认证书可信，可选的 Cloudflare for SaaS 自定义主机名接入（只用模拟请求测过），已验证生效的客户域名上的 OIDC 登录，管理页 `/admin/domains`（四种语言）。另外修复了 `/auth/session` 在未验证、已解绑或未知主机上返回用户标识和 CSRF 令牌的问题。
+- PR #29（`feature/offline-local-accounts`，`d3da101`）：自托管离线部署的本地用户名/密码账号、显式开启的内网普通 HTTP 模式、离线发行包和安装说明 [offline-intranet-install.md](offline-intranet-install.md)；新增迁移 `0006_local_accounts.sql`。
+
+集成时 #29 在 `apps/worker/src/round4.ts`、`apps/worker/src/wiring.ts` 和 `tools/run-lane-tests.mjs` 上与 #28 冲突，解决后两个功能的行为都保留。本地在 `1f29aae` 上：`pnpm verify` 通过；全量 Playwright 320 通过、32 失败，32 个都是占位测试；离线发行包的断网演练和客户域名演练都通过。
+
+第十六轮 13:57 部署到预发布环境（Worker 版本 `336873b0`）。部署前备份了数据库，并执行了迁移 `0006_local_accounts.sql`，它只新增空的 `local_accounts`、`local_login_throttle` 表及索引，原有数据没有变化。部署后：
+
+- `/auth/local-account/login` 的 GET 和 POST 都返回 404，`/auth/login` 仍跳转到机构演示登录，没有本地用户名/密码表单。预发布配置没有设置 `LOCAL_ACCOUNTS` 或 `DEPLOYMENT_MODE`。
+- `/admin/domains`：管理员 `ed_hr` 可以打开，列出 `a2aform.com`（已生效），标题有四种语言；申请人 `u_linxia` 打开时提示没有权限，接口返回 403。预发布上没有创建任何自定义域名绑定。预发布没有配置 `CUSTOM_DOMAIN_DNS_RESOLVER`，因此真实 DNS 校验在预发布上仍未配置。
+- 已登录的会话在未绑定机构的主机上请求 `/auth/session` 时只返回 `authenticated:false`。
+- 第十五轮的检查仍然通过：加载后的 `<html lang>` 71 项通过、0 项失败；服务器返回的 HTML 语言和登录页语言 73 项通过、0 项失败。新增的本地账号、域名页面和会话主机检查 24 项通过、0 项失败。
+- 申请数由 25 条变为 26 条：复制来的上传检查脚本运行时没有设置复用已有草稿的参数，新建了一条 `u_linxia` 的安家补贴草稿 `c_166c02bcef4a4f7f`。该草稿保留，没有删除数据。
+- `/readyz` 仍为 503，R2 仍不可用。
+
+AF-032 和 AF-053 都要求人工验收，目前的证据来自本地运行，因此仍为 NOT_RUN。见[已知问题](known-issues.md)。
