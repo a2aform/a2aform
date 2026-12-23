@@ -1,5 +1,12 @@
 # A2A Form Progress Log
 
+## 2026-12-23 — Integration Round 7 (`integration/round7`, based on `integration/round6` 86a0a10)
+- Added `RemoteOidcTokenVerifier`: authorization code exchange with PKCE at the configured token endpoint (public client, no secret), OIDC discovery and JWKS with caching, RS256/ES256 signature verification, rejection of `none` and unexpected algorithms, fail-closed on network errors, timeouts, unknown kid, bad signature and discovery issuer mismatch. HTTPS required except loopback when `APP_ENV=local`.
+- `apps/worker/src/wiring.ts` now wires the real verifier for every runtime; the mock verifier is never wired outside tests. Optional `oidcVerifier` override exists for tests.
+- 18 unit tests added and registered in `tools/run-lane-tests.mjs`. Local-worker end-to-end login through `/auth/login` and `/auth/callback` succeeded for linked principal `u_linxia`; tampered tokens rejected.
+- `pnpm verify` PASS. Full Playwright: 244 passed, 32 placeholder failures, 0 real failures.
+- Acceptance unchanged: 49 PASS / 7 NOT_RUN. Not merged, not deployed.
+
 ## 2026-12-23 — Integration Round 6 (`integration/round6`, tested `dd128cb`)
 - AF-003 review: acceptance-map plans "真实助手客户端+外站请求日志" with layers client;manual. Round 5 marked AF-003 PASS with the repository reference client. `qa/results/README.md` says reference evidence cannot make a product case PASS and different layers cannot replace each other; no documented rule allows a repository reference client as client evidence. AF-003 is back to NOT_RUN; the round 5 run stays in the actual/evidence columns as reference evidence (`kind=reference`). No real MCP-capable assistant client is installed on this machine, so no client run was captured.
 - Homepage defect (seen on the staging deployment): reproduced locally on `integration/round5`. Root cause: `HomePage` in `apps/web/src/router.tsx` rendered the same four navigation targets as buttons under the top-bar navigation, and the shell/top bar/card/buttons used class names without CSS rules, so links, buttons and the select fell back to browser defaults. In the current code and on the staging screenshots the top bar is translated in all four locales; raw keys such as `nav.staff` were not reproduced. Fixed by using the shared `a2a-*` styles and removing the repeated body buttons. New `homepage.spec.ts`: 32 failed / 4 passed before the fix, 36 passed after.

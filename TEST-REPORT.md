@@ -1,3 +1,23 @@
+# Test & Verification Report — `integration/round7` Round 7 (2026-12-23)
+
+## Summary
+- Scope: real OIDC ID token verifier for organization login. Before this round `/auth/callback` always returned 503 `IDENTITY_SERVICE_UNCONFIGURED` outside tests.
+- `pnpm verify`: PASS (`evidence/r7/verify-r7.log`). Includes the new `packages/adapters/identity/test/remote-oidc-verifier.test.ts` (18 tests, local fake provider, generated RSA/ES keys).
+- Full Playwright, all four projects, isolated local `wrangler dev --local` (127.0.0.1:8797, separate `--persist-to` state), `A2AFORM_WORKER_LOG`, `E2E_AUTH_DIR` and `E2E_BASE_URL` set: **244 passed, 32 failed**. The 32 are the 8 pending placeholder tests (AF-032, AF-034, AF-043, AF-048, AF-050, AF-051, AF-053, AF-056) on each of the 4 projects. Real failures: 0. Log: `evidence/r7/playwright-r7.log`; report: `evidence/r7/af-report-r7-all-projects.json`.
+- Earlier full run `evidence/r7/playwright-r7-run1-wrong-base-url.log`: 232 passed, 44 failed = 32 placeholders + 12 failures in `resilience-and-agents.spec.ts` (AF-009, AF-045, AF-047 on 4 projects). Cause: that spec reads `E2E_BASE_URL` (default 127.0.0.1:8787), which was not set, so it hit a different local worker on port 8787 and got 401. Harness configuration error, not a product failure. Rerun with `E2E_BASE_URL` set passed.
+
+## Local-worker OIDC login (evidence type: local-worker)
+- `evidence/r7-oidc-e2e/e2e-login.txt`, script `evidence/r7-oidc-e2e/run-e2e.sh`, fake provider `evidence/r7-oidc-e2e/local-idp.mjs`.
+- Local D1 seeded with the local seed, an `oidc_providers` row for t_qingyu pointing at the loopback provider, and an `identity_links` row (issuer, `u_linxia`) -> `u_linxia`.
+- Success: `/auth/login` 302 to the provider with PKCE S256; provider redirects to `/auth/callback`; callback 302 to `/me/cases`, sets the session cookie; USER sessions 0 -> 1; `/auth/session` returns `authenticated: true`, `principalId: u_linxia`.
+- Rejected: payload changed to `r_hr1` after signing (401), token signed by another key (401), `alg: none` (401), wrong issuer (401), expired (401), discovery issuer mismatch (502, worker restarted first so the discovery cache was empty), token endpoint HTTP 400 (502). No session was created in any of these cases.
+- Replay of the successful callback: 400 `INVALID_OIDC_STATE`.
+- Built bundle contains no `MockOidcTokenVerifier`.
+- Observation: a verified subject with no `identity_links` row gets a new principal without roles (existing behavior, recorded in known issues).
+
+## Acceptance
+- Unchanged: 49 PASS / 0 FAIL / 0 BLOCKED / 7 NOT_RUN. `mvpAccepted=false`. No acceptance case was re-evaluated in this round.
+
 # Test & Verification Report — `integration/round6` Round 6 (2026-12-23)
 
 ## Summary
