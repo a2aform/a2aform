@@ -493,6 +493,12 @@
   overflow-wrap: anywhere;
 }
 
+/* 多行文本（textarea）字段：保留换行，内容仍按纯文本渲染。 */
+.a2a-dd.a2a-prewrap,
+.a2a-prewrap {
+  white-space: pre-wrap;
+}
+
 /* Modal */
 .a2a-modal-backdrop {
   position: fixed;

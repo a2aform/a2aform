@@ -163,7 +163,9 @@ export function CaseStatusView({
                   className={
                     field.key === "leaseNo" || field.type === "date"
                       ? "a2a-dd a2a-mono"
-                      : "a2a-dd"
+                      : field.type === "textarea"
+                        ? "a2a-dd a2a-prewrap"
+                        : "a2a-dd"
                   }
                 >
                   {displayFieldValue(field, val, t)}

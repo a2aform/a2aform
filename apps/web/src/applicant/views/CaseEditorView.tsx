@@ -507,6 +507,17 @@ export function CaseEditorView({
                         onChange={(e) => handleFieldChange(field.key, e.target.checked)}
                         style={{ width: "22px", height: "22px" }}
                       />
+                    ) : field.type === "textarea" ? (
+                      <textarea
+                        id={`field-${field.key}`}
+                        data-testid={`field-${field.key}`}
+                        className="a2a-textarea"
+                        rows={5}
+                        value={val === null || val === undefined ? "" : String(val)}
+                        aria-invalid={hasBlocking || undefined}
+                        aria-describedby={describedBy || undefined}
+                        onChange={(e) => handleFieldChange(field.key, e.target.value)}
+                      />
                     ) : (
                       <input
                         id={`field-${field.key}`}
