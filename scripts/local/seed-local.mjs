@@ -4,7 +4,7 @@
  * Fictional tenants and identities only. Never run against production.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -214,7 +214,17 @@ INSERT OR REPLACE INTO oauth_access_tokens (token_hash, tenant_id, grant_id, exp
 `;
 
 mkdirSync(here, { recursive: true });
-writeFileSync(outSqlPath, sql, "utf8");
+// Write to a temp file in the same directory and rename it into place, so concurrent
+// readers (tests that load this seed while another test regenerates it) never observe a
+// truncated or partially written seed file.
+const tmpSqlPath = `${outSqlPath}.${process.pid}.${Date.now()}.tmp`;
+try {
+  writeFileSync(tmpSqlPath, sql, "utf8");
+  renameSync(tmpSqlPath, outSqlPath);
+} catch (err) {
+  rmSync(tmpSqlPath, { force: true });
+  throw err;
+}
 console.log("[seed-local] Wrote", outSqlPath);
 
 if (!process.argv.includes("--sql-only")) {
