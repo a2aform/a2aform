@@ -213,6 +213,20 @@ export type RuleDefinition =
       readonly when?: FieldCondition;
     }
   | {
+      /** 通用规则，参数来自表单定义（packages/forms RuleDefinition）。 */
+      readonly op: "required" | "format" | "length" | "numericRange" | "pattern" | "compare" | "requiredWhen" | "attachmentMatchesField";
+      readonly keys: readonly string[];
+      readonly code: PrecheckIssueCode;
+      readonly format?: "email" | "phone" | "idNumber";
+      readonly minLength?: number;
+      readonly maxLength?: number;
+      readonly min?: number;
+      readonly max?: number;
+      readonly pattern?: string;
+      readonly compare?: "eq" | "neq" | "lt" | "lte" | "gt" | "gte";
+      readonly requiredWhen?: { readonly key: string; readonly equals: string | number | boolean };
+    }
+  | {
       readonly op: "requiredIf";
       readonly keys: readonly [string];
       readonly when: FieldCondition;
