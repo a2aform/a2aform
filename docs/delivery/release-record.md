@@ -29,14 +29,20 @@
 | PR #28 `feature/customer-domain-verify` | `1a5f5bb` | 客户域名真实 DNS TXT 与 HTTPS 证书校验、可选的 Cloudflare for SaaS 接入、客户域名上的登录、管理页 `/admin/domains`、`/auth/session` 主机检查（AF-053）；合入 `integration/round16` 的合并提交 `82781b7` |
 | PR #29 `feature/offline-local-accounts` | `d3da101` | 自托管离线部署的本地账号、内网普通 HTTP 模式、离线发行包（AF-032）；迁移 `0006_local_accounts.sql`；合入 `integration/round16` 的合并提交 `1f29aae` |
 | `integration/round16`，[PR #30](https://github.com/a2aform/a2aform/pull/30) | `1f29aae` | 第十六轮集成分支，合并 PR #27、#28、#29。PR #30 的目标分支是 `integration/round9`，尚未合并 |
+| PR #31 `docs/delivery-refresh-r16` | `d7280cc` | 第十六轮交付文档更新；合入 `integration/round17` 的合并提交 `61008da` |
+| PR #32 `test/generic-forms-audit-r17` | `520c40d` | 通用多表单审计发现的问题修复：确认链接刷新后保持案件自己的表单、内置预检提示四语、非安家补贴表单的补件和已通过措辞、补件页和确认页的选项与是/否显示、MCP `get_form` 和管理端列表标题按语言返回 |
+| PR #33 `feature/staff-console-i18n` | `292e960` | 经办控制台支持 zh-CN、en、ja、es，显示本地化字段标签和值；种子 `relocation-webonly` 在管理端列表中的标题按语言显示 |
+| PR #34 `fix/staff-console-gaps-r17` | `cbc1302` | 默认补件理由按查看者语言显示；种子 `/f/relocation-webonly` 的申请页、manifest 和 MCP `get_form` 按语言返回；经办收件箱“申请人”一栏显示申请人 ID |
+| `integration/round17`，[PR #35](https://github.com/a2aform/a2aform/pull/35) | `61008da` | 第十七轮集成分支，合并 PR #31 至 #34。PR #35 的目标分支是 `integration/round16`，尚未合并 |
+| PR #36 `audit/remaining-gaps-r18` | `a0b4bec` | 第十八轮剩余缺口审计：确认页偶发显示默认安家补贴表单、已通过的非安家补贴案件确认页措辞、经办和后台页面宽度与收件箱表头换行。尚未合并，未部署 |
 
-PR #13 至 #29 的目标分支都是 `integration/round9`。其中 PR #27、#28、#29 尚未合并到 `integration/round9`，已合入 `integration/round16`。显示为已合并的 PR，是因为提交进入了 `integration/round9`，不是进入了 `main`。
+PR #13 至 #29 的目标分支都是 `integration/round9`。PR #30、#31、#32 和 #35 的目标分支是 `integration/round16`；PR #33 基于 #32 的分支，PR #34 基于 #33 的分支；PR #36 的目标分支是 `integration/round17`。以上 PR 均未合并。其中 PR #27、#28、#29 尚未合并到 `integration/round9`，已合入 `integration/round16`。显示为已合并的 PR，是因为提交进入了 `integration/round9`，不是进入了 `main`。
 
 ## 预发布环境
 
 - 地址：https://a2aform.com
-- 当前版本：`1f29aae`（2026-12-23 13:57 部署，Worker 版本 `336873b0`，`/healthz` 返回的 `coreSha` 为 `1f29aaed5ff29a3677d38648f46ea4f49e6b3f33`）。包含 PR #18 至 #29。
-- 回滚目标：上一版 `e989ce4`（Worker 版本 `c928d0c2`，第十五轮 13:02 部署）。第十六轮的迁移 `0006_local_accounts.sql` 只新增表和索引，第十五轮代码不使用这些表，回滚 Worker 时可以保留。
+- 当前版本：`61008da`（2026-12-23 15:41 部署，Worker 版本 `ddf960cc`，`/healthz` 返回的 `coreSha` 为 `61008da7c4d476b9485590d6aece43c38c2b9d73`）。包含 PR #18 至 #34。
+- 回滚目标：上一版 `1f29aae`（Worker 版本 `336873b0`，第十六轮 13:57 部署）。第十七轮没有数据库迁移。
 - 预发布演示身份源是单独的 Worker，不在公开仓库中。第十六轮没有改动它，仍是第十五轮部署的 `719f004d`，登录页按 `ui_locales`、`lang` 或 `Accept-Language` 显示 zh-CN、en、ja、es；其回滚目标是 `38b9733b`。
 - `/readyz` 返回 503：没有可用的 R2 文件存储，`files` 检查为缺失。
 
@@ -48,7 +54,7 @@ PR #13 至 #29 的目标分支都是 `integration/round9`。其中 PR #27、#28�
 | 示例表单：安家补贴 | `/f/relocation` |
 | 我的申请、已授权的助手 | `/me/cases`、`/me/grants` |
 | 登录 | `/auth/login` |
-| 经办工作台 | `/staff`、`/staff/inbox`、`/staff/cases/:caseId` |
+| 经办工作台（第十七轮起支持 zh-CN、en、ja、es） | `/staff`、`/staff/inbox`、`/staff/cases/:caseId` |
 | 表单管理（列表、新建、编辑草案、预览、发布、暂停和入口开关，见[交付清单](delivery-checklist.md)） | `/admin/forms`、`/admin/forms/:slug` |
 | 自定义域名管理（第十六轮新增，仅机构管理员） | `/admin/domains` |
 | MCP | `POST /mcp`，或对 `POST /f/{slug}` 发送 MCP 请求 |
@@ -80,8 +86,9 @@ PR #13 至 #29 的目标分支都是 `integration/round9`。其中 PR #27、#28�
 | 12:24 | `016ffb5` | 第十四轮，第十三轮交付文档更新、`<html lang>` 跟随 `?lang=`；Worker 版本 `0fe4a673` | `31974ed` |
 | 13:02 | `e989ce4` | 第十五轮，Worker 返回的 HTML 语言、登录时向身份源传递界面语言；演示身份源更新为 `719f004d`；Worker 版本 `c928d0c2` | `016ffb5` |
 | 13:57 | `1f29aae` | 第十六轮，第十五轮交付文档、客户域名校验与管理页、离线本地账号与发行包；部署前执行迁移 `0006_local_accounts.sql`；Worker 版本 `336873b0` | `e989ce4` |
+| 15:41 | `61008da` | 第十七轮，第十六轮交付文档、通用表单审计修复、经办控制台四语、默认补件理由和 `relocation-webonly` 的语言、收件箱申请人栏；没有数据库迁移；Worker 版本 `ddf960cc` | `1f29aae` |
 
-第十二轮至第十五轮部署都没有新的数据库迁移，也没有接入 R2。第十六轮执行了迁移 `0006_local_accounts.sql`，只新增空的 `local_accounts`、`local_login_throttle` 表及索引，原有表和数据没有变化；R2 仍未接入。
+第十二轮至第十五轮部署都没有新的数据库迁移，也没有接入 R2。第十六轮执行了迁移 `0006_local_accounts.sql`，只新增空的 `local_accounts`、`local_login_throttle` 表及索引，原有表和数据没有变化；R2 仍未接入。第十七轮没有新的数据库迁移，R2 仍未接入。
 
 迁移 0004、0005 和 0006 只新增表和列。所有版本的迁移都向后兼容，回滚 Worker 不需要回退数据库。
 
@@ -94,6 +101,6 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-构建产物为 `dist/worker/index.js`、`dist/public/` 和 `migrations/d1/`。第十六轮部署的 `1f29aae` 构建的 `dist/worker/index.js` sha256 为 `70960d13741a3a3ad4833f9aeb4ffa61e801f010bc5c89f67674647bbd3149c0`。`e989ce4` 在本机用 Node.js 24 和 pnpm 10.33.0 构建的 `dist/worker/index.js` sha256 为 `d6bd66135736d1dccf5b3f138a31703d28190c26d400f3f5aaa5252a6a1bbbb2`，与第十五轮部署的制品一致。第十四轮的 `016ffb5` 构建的 `dist/worker/index.js` sha256 为 `27ad41e94fb556ccec9c45e75375c0ff836590fdbec3934a40cec2e3b97e7ed3`，与第十三轮相同（PR #23、#24 只改了网页资源和文档）。构建产物可能随工具链版本变化，核对时使用同一工具链。
+构建产物为 `dist/worker/index.js`、`dist/public/` 和 `migrations/d1/`。第十六轮部署的 `1f29aae` 构建的 `dist/worker/index.js` sha256 为 `70960d13741a3a3ad4833f9aeb4ffa61e801f010bc5c89f67674647bbd3149c0`。第十七轮部署的 `61008da` 构建的 `dist/worker/index.js` sha256 为 `f985300ccf25679c221a5596f55b481e1d4e1bfb4ddb94eb66aec3419e4832b5`。`e989ce4` 在本机用 Node.js 24 和 pnpm 10.33.0 构建的 `dist/worker/index.js` sha256 为 `d6bd66135736d1dccf5b3f138a31703d28190c26d400f3f5aaa5252a6a1bbbb2`，与第十五轮部署的制品一致。第十四轮的 `016ffb5` 构建的 `dist/worker/index.js` sha256 为 `27ad41e94fb556ccec9c45e75375c0ff836590fdbec3934a40cec2e3b97e7ed3`，与第十三轮相同（PR #23、#24 只改了网页资源和文档）。构建产物可能随工具链版本变化，核对时使用同一工具链。仓库 `package.json` 的 `packageManager` 固定为 `pnpm@10.33.0`；2026-12-23 在构建机上检查，`pnpm -v` 为 10.33.0，第十七轮部署构建和第十七轮离线发行包构建的安装日志也都记录 pnpm v10.33.0，与此一致。
 
 离线内网部署使用单独的发行包，包含构建产物、迁移、运行时和 Node.js，见 [离线内网部署说明](offline-intranet-install.md)。
