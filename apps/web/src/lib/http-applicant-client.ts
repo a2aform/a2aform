@@ -15,6 +15,43 @@ import {
   type UploadFileInput,
 } from "../applicant/types";
 
+
+/**
+ * 通过管理后台发布的表单版本以四语对象保存标题、标签、说明和选项。
+ * 申请人页面需要当前语言的字符串，这里按请求语言（缺失时回退默认语言）取出文字。
+ */
+function localizedString(value: unknown, locale: string, fallback: string): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const map = value as Record<string, unknown>;
+  const pick = map[locale] ?? map[fallback] ?? Object.values(map).find((v) => typeof v === "string" && v);
+  return typeof pick === "string" ? pick : "";
+}
+
+function documentLanguage(): string {
+  return typeof document !== "undefined" && document.documentElement.lang ? document.documentElement.lang : "zh-CN";
+}
+
+export function localizeManifest(manifest: Manifest, locale: string): Manifest {
+  if (!manifest || typeof manifest !== "object") return manifest;
+  const m = structuredClone(manifest) as unknown as Record<string, unknown>;
+  const fallback = typeof m.defaultLanguage === "string" ? m.defaultLanguage : "zh-CN";
+  for (const k of ["title", "recipient", "purpose", "contact", "retention"]) {
+    if (k in m) m[k] = localizedString(m[k], locale, fallback);
+  }
+  if (Array.isArray(m.fields)) {
+    for (const f of m.fields as Record<string, unknown>[]) {
+      if (!f || typeof f !== "object") continue;
+      for (const k of ["label", "help"]) if (k in f) f[k] = localizedString(f[k], locale, fallback);
+      if (Array.isArray(f.options)) {
+        for (const o of f.options as Record<string, unknown>[]) {
+          if (o && typeof o === "object" && "label" in o) o.label = localizedString(o.label, locale, fallback);
+        }
+      }
+    }
+  }
+  return m as unknown as Manifest;
+}
+
 /** Shape returned by GET /api/v1/me/grants. */
 interface GrantSummary {
   grantId: string;
@@ -164,7 +201,7 @@ export function createHttpApplicantClient(
         { locale },
       );
       return {
-        manifest: data,
+        manifest: localizeManifest(data, locale),
         contentLanguage: (response.headers.get("content-language") ?? locale) as SupportedLocale,
       };
     },
@@ -400,7 +437,7 @@ export function createHttpApplicantClient(
         let pending = manifests.get(formSlug);
         if (!pending) {
           pending = requestJson<Manifest>("GET", `/api/v1/forms/${encodeURIComponent(formSlug)}/manifest`)
-            .then((r) => r.data)
+            .then((r) => localizeManifest(r.data, documentLanguage()))
             .catch((err: unknown) => {
               // A grant can outlive its form (unpublished/disabled): keep showing the grant.
               if (err instanceof ApplicantApiError && (err.status === 403 || err.status === 404)) return null;

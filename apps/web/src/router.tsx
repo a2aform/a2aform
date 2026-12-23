@@ -6,6 +6,8 @@ import { createHttpApplicantClient } from "./lib/http-applicant-client.ts";
 import { LOCALE_LABELS, useI18n } from "./lib/i18n.tsx";
 import { matchRoute, type WebRouteMounts } from "./lib/routes.ts";
 import { StaffConsoleApp } from "./staff/StaffConsoleApp.tsx";
+import { AdminFormsList } from "./staff/admin-editor/AdminFormsList.tsx";
+import { AdminFormEditor } from "./staff/admin-editor/AdminFormEditor.tsx";
 import { Button } from "./ui";
 
 function navigate(to: string) {
@@ -171,7 +173,7 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
       content = AdminFormsPage ? (
         <AdminFormsPage />
       ) : (
-        <StaffConsoleApp view="admin-forms" onNavigate={navigate} />
+        <AdminFormsList onNavigate={navigate} />
       );
       break;
     }
@@ -180,7 +182,7 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
       content = AdminFormEditPage ? (
         <AdminFormEditPage slug={route.slug} />
       ) : (
-        <StaffConsoleApp view="admin-form" slug={route.slug} onNavigate={navigate} />
+        <AdminFormEditor slug={route.slug} onNavigate={navigate} />
       );
       break;
     }
