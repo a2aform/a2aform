@@ -101,6 +101,23 @@ import {
   type RecipientDirectory,
 } from "./jobs/index.ts";
 import { createWorkerHandler, type WorkerDeps } from "./router.ts";
+import { isGenericRuleOp, isSigningEvidenceField, resolveManualReviewFieldKey, type ManualReviewManifest } from "../../../packages/forms/src/runtime.ts";
+import { genericIssueCopy } from "./generic-messages.ts";
+
+type GenericDomainOp = "required" | "format" | "length" | "numericRange" | "pattern" | "compare" | "requiredWhen" | "attachmentMatchesField";
+type ManifestRuleLike = {
+  op: string;
+  keys: string[];
+  code: string;
+  format?: "email" | "phone" | "idNumber";
+  minLength?: number;
+  maxLength?: number;
+  min?: number;
+  max?: number;
+  pattern?: string;
+  compare?: "eq" | "neq" | "lt" | "lte" | "gt" | "gte";
+  when?: { key: string; equals: string | number | boolean };
+};
 
 const PRECHECK_MESSAGES: Record<string, { message: string; suggestion: string }> = {
   REPLACEMENT_REQUIRED: {
@@ -189,7 +206,7 @@ export function createDomainPrecheckEvaluator(): PrecheckEvaluator {
 
     const domainFields: FieldDefinition[] = ctx.manifest.fields.map((f) => ({
       key: f.key,
-      type: f.type === "number" ? "text" : f.type,
+      type: f.type,
       required: f.required,
       webOnly: f.webOnly,
       pasteAllowed: f.pasteAllowed,
@@ -219,6 +236,24 @@ export function createDomainPrecheckEvaluator(): PrecheckEvaluator {
           },
         ];
       }
+      if (isGenericRuleOp(r.op)) {
+        const g = r as ManifestRuleLike;
+        return [
+          {
+            op: g.op as GenericDomainOp,
+            keys: [...g.keys],
+            code: g.code,
+            ...(g.format !== undefined ? { format: g.format } : {}),
+            ...(g.minLength !== undefined ? { minLength: g.minLength } : {}),
+            ...(g.maxLength !== undefined ? { maxLength: g.maxLength } : {}),
+            ...(g.min !== undefined ? { min: g.min } : {}),
+            ...(g.max !== undefined ? { max: g.max } : {}),
+            ...(g.pattern !== undefined ? { pattern: g.pattern } : {}),
+            ...(g.compare !== undefined ? { compare: g.compare } : {}),
+            ...(g.when !== undefined ? { requiredWhen: { key: g.when.key, equals: g.when.equals } } : {}),
+          },
+        ];
+      }
       return [];
     });
 
@@ -229,7 +264,7 @@ export function createDomainPrecheckEvaluator(): PrecheckEvaluator {
       fields: domainFields,
       rules: domainRules,
       allowManualReview: Boolean(ctx.manifest.allowManualReview),
-      manualReviewFieldKey: "signedProof",
+      manualReviewFieldKey: resolveManualReviewFieldKey(ctx.manifest as unknown as ManualReviewManifest),
     };
 
     const state: CaseState = {
@@ -276,6 +311,11 @@ export function createDomainPrecheckEvaluator(): PrecheckEvaluator {
         message: `Validation issue: ${issue.code}`,
         suggestion: `Review field "${issue.key}".`,
       };
+      const genericCodes = new Set((ctx.manifest.rules ?? []).filter((r) => isGenericRuleOp(r.op)).map((r) => r.code));
+      const generic = genericIssueCopy(issue.code, ctx.language, genericCodes);
+      if (generic) {
+        return { key: issue.key, code: issue.code, severity: issue.severity, message: generic.message, suggestion: generic.suggestion };
+      }
       if (issue.code === "LEASE_NO_MISMATCH") {
         const leaseAtt = ctx.attachments.leasePages;
         const proofAtt = ctx.attachments.signedProof;
@@ -425,7 +465,26 @@ export async function resolveStaffPrincipal(
  * Wires G07's upload inspection, heuristic scanning, R2 object storage, and deterministic PDF text
  * extraction (no model calls required) into G03's AttachmentIngress port.
  */
-export function createG07AttachmentIngress(objects: ObjectStore): AttachmentIngress {
+/** 读取案件锁定版本的表单定义，供附件提取按定义判断字段角色。 */
+async function loadCaseDefinition(db: D1Database | undefined, tenantId: string, caseId: string): Promise<ManualReviewManifest | null> {
+  if (!db) return null;
+  try {
+    const row = await db
+      .prepare(
+        `SELECT fv.definition_json AS definition_json
+         FROM cases c
+         JOIN form_versions fv ON fv.tenant_id = c.tenant_id AND fv.form_id = c.form_id AND fv.form_version = c.form_version
+         WHERE c.tenant_id = ?1 AND c.case_id = ?2`,
+      )
+      .bind(tenantId, caseId)
+      .first<{ definition_json: string }>();
+    return row ? (JSON.parse(row.definition_json) as ManualReviewManifest) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function createG07AttachmentIngress(objects: ObjectStore, db?: D1Database): AttachmentIngress {
   const scanner = new LocalHeuristicScanner();
   return {
     async ingest({ ctx, caseId, fieldKey, file }): Promise<UploadMetadata> {
@@ -463,7 +522,9 @@ export function createG07AttachmentIngress(objects: ObjectStore): AttachmentIngr
         const pdf = await extractPdfText(bytes);
         const text = pdf.text && pdf.text.trim() ? pdf.text : new TextDecoder("utf-8", { fatal: false }).decode(bytes);
         const combined = `${text} ${file.name || ""}`;
-        const parsed = parseDocumentText(combined, fieldKey);
+        const definition = await loadCaseDefinition(db, ctx.tenantId, caseId);
+        const signingField = isSigningEvidenceField(definition, fieldKey);
+        const parsed = parseDocumentText(combined, signingField && fieldKey !== "signedProof" ? "signedProof" : fieldKey);
         if (text && text.trim()) extracted.sourceExcerpt = text.trim().slice(0, 300);
         if (parsed.documentNo) {
           extracted.documentNumber = parsed.documentNo;
@@ -473,7 +534,7 @@ export function createG07AttachmentIngress(objects: ObjectStore): AttachmentIngr
         }
         if (parsed.evidenceKind) {
           extracted.evidenceKind = parsed.evidenceKind;
-        } else if (fieldKey === "signedProof") {
+        } else if (signingField) {
           extracted.evidenceKind = /receipt|screenshot|draft|收据|截图/i.test(combined)
             ? "other"
             : /electronic|esign|e-sign|电子签/i.test(combined)
@@ -482,7 +543,7 @@ export function createG07AttachmentIngress(objects: ObjectStore): AttachmentIngr
         }
         if (parsed.allPartiesSigned !== null) {
           extracted.allPartiesSigned = parsed.allPartiesSigned;
-        } else if (fieldKey === "signedProof") {
+        } else if (signingField) {
           extracted.allPartiesSigned = /unclear|illegible|unreadable|blurred|模糊|难以辨认|无法辨认/i.test(combined)
             ? null
             : !/unsigned|single[-_ ]?party|未签|单方/i.test(combined);
@@ -532,8 +593,8 @@ export function createR2SubmissionFileReader(db: D1Database, objects: ObjectStor
 /**
  * Backs G06's AgentCaseService with G03's D1CaseRepository + G07's R2/PDF ingress.
  */
-export function createD1AgentCaseService(repo: D1CaseRepository, objects: ObjectStore): AgentCaseService {
-  const ingress = createG07AttachmentIngress(objects);
+export function createD1AgentCaseService(repo: D1CaseRepository, objects: ObjectStore, db?: D1Database): AgentCaseService {
+  const ingress = createG07AttachmentIngress(objects, db);
   const toTenantCtx = (ctx: AgentPrincipalContext): TenantContext => {
     const ch: D1Channel = ctx.channel === "mcp" ? "MCP" : ctx.channel === "a2a" ? "A2A" : "WEB";
     return {
@@ -663,7 +724,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
 
     async precheckCase(ctx, caseId, version, locale, idempotencyKey) {
       try {
-        const p = await repo.precheckCase(toTenantCtx(ctx), caseId, { version }, idempotencyKey);
+        const p = await repo.precheckCase(toTenantCtx(ctx), caseId, { version, language: locale }, idempotencyKey);
         return {
           precheck: p as unknown as AgentPrecheckResult,
           locale,
@@ -980,7 +1041,7 @@ export function createIntegratedWorkerHandler(
       const { resolver } = buildIdentityStack(rc.env, rc.url);
       const authResolver = opts.authOverride ?? createG02AuthResolver(resolver, isLocalDevMode(rc.env, rc.url));
       const repo = new D1CaseRepository(db, { precheckEvaluator });
-      const attachments = createG07AttachmentIngress(objects);
+      const attachments = createG07AttachmentIngress(objects, db);
       const handleCases = createCasesRouter({ repo, auth: authResolver, attachments });
       return handleCases(rc.request);
     },
@@ -1046,7 +1107,7 @@ export function createIntegratedWorkerHandler(
       const agentDeps: AgentWorkerDeps = {
         domains: domainRegistry,
         auth: oauthHook,
-        cases: createD1AgentCaseService(repo, objects),
+        cases: createD1AgentCaseService(repo, objects, db),
       };
 
       if (pathname === "/mcp" || pathname.startsWith("/mcp/")) {

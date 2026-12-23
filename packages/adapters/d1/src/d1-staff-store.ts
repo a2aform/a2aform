@@ -176,6 +176,23 @@ export class D1StaffStore implements StaffStore {
         .prepare("UPDATE forms SET enabled = 1, mcp_enabled = ?3, a2a_enabled = ?4 WHERE tenant_id = ?1 AND form_id = ?2")
         .bind(tenantId, form.formId, channels.mcp ? 1 : 0, channels.a2a ? 1 : 0),
     ]);
+    // 发布时把定义中的审核组登记为该表单的 REVIEWER / SPECIALIST 角色，
+    // 否则新建表单提交后的案件分配会因 form_roles 外键失败。只新增，不删除既有角色。
+    const group = version.definition.reviewGroup;
+    const roleRows: Array<[string, string]> = [];
+    if (group?.defaultReviewerId) roleRows.push([group.defaultReviewerId, "REVIEWER"]);
+    if (group?.specialistId) roleRows.push([group.specialistId, "REVIEWER"], [group.specialistId, "SPECIALIST"]);
+    for (const [principalId, role] of roleRows) {
+      const exists = await this.#db
+        .prepare("SELECT 1 AS ok FROM principals WHERE tenant_id = ?1 AND principal_id = ?2")
+        .bind(tenantId, principalId)
+        .first<{ ok: number }>();
+      if (!exists) continue;
+      await this.#db
+        .prepare("INSERT OR IGNORE INTO form_roles (tenant_id, form_id, principal_id, role) VALUES (?1, ?2, ?3, ?4)")
+        .bind(tenantId, form.formId, principalId, role)
+        .run();
+    }
     return true;
   }
 

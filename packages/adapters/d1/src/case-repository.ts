@@ -1,6 +1,7 @@
 import type { D1Database, D1PreparedStatement } from "./d1-client.ts";
 import { computeRequestRef, computeSnapshotRef } from "./snapshot.ts";
 import { defaultPrecheckEvaluator } from "./default-precheck.ts";
+import { resolveManualReviewFieldKey } from "../../../forms/src/runtime.ts";
 import {
   RepositoryError,
   type AttachmentView,
@@ -874,8 +875,9 @@ export class D1CaseRepository {
       }
       if (input.manualReviewReason === "alternativeUnavailable") {
         const attachments = await this.#loadCaseAttachments(row.tenant_id, row.case_id);
-        const signedProofAllowed = !correctionKeys || correctionKeys.has("signedProof");
-        if (!manifest.allowManualReview || attachments["signedProof"] || !signedProofAllowed) {
+        const manualKey = resolveManualReviewFieldKey(manifest);
+        const signedProofAllowed = !correctionKeys || correctionKeys.has(manualKey);
+        if (!manifest.allowManualReview || attachments[manualKey] || !signedProofAllowed) {
           throw new RepositoryError(
             "EXCEPTION_NOT_ALLOWED",
             422,
@@ -1095,7 +1097,7 @@ export class D1CaseRepository {
     const nextVersion = row.version + 1;
     const cmdId = this.#id("cmd");
     const nextManual: ManualReviewReason =
-      input.key === "signedProof" ? null : (row.manual_review_reason ?? null);
+      input.key === resolveManualReviewFieldKey(manifest) ? null : (row.manual_review_reason ?? null);
 
     // Prepare updated view for idempotency storage
     const updatedRow: CaseRow = {
@@ -1681,16 +1683,23 @@ export class D1CaseRepository {
       activeCorrection !== null &&
       activeCorrection.state === "OPEN" &&
       initialRow.manual_review_reason === "alternativeUnavailable" &&
-      correctionKeys.includes("signedProof");
+      correctionKeys.includes(resolveManualReviewFieldKey(manifest));
 
-    if (!existingAssignment && !routingPolicy) {
+    // 新建表单没有单独的路由策略行时，使用锁定版本定义中的 reviewGroup（发布检查已要求配置默认审核人）。
+    const definedGroup = (manifest as unknown as { reviewGroup?: { defaultReviewerId?: string | null; specialistId?: string | null } } | null)?.reviewGroup;
+    const effectiveRouting: { default_reviewer_id: string; default_specialist_id: string | null } | null = routingPolicy
+      ? routingPolicy
+      : definedGroup?.defaultReviewerId
+        ? { default_reviewer_id: definedGroup.defaultReviewerId, default_specialist_id: definedGroup.specialistId ?? null }
+        : null;
+    if (!existingAssignment && !effectiveRouting) {
       throw new RepositoryError(
         "ROUTING_NOT_CONFIGURED",
         503,
         "Form default reviewer routing policy is not configured.",
       );
     }
-    if (shouldEscalate && !routingPolicy?.default_specialist_id) {
+    if (shouldEscalate && !effectiveRouting?.default_specialist_id) {
       throw new RepositoryError(
         "ROUTING_NOT_CONFIGURED",
         503,
@@ -1806,7 +1815,7 @@ export class D1CaseRepository {
     ];
 
     // 5. Reviewer assignment / correction closure or specialist escalation
-    if (!existingAssignment && routingPolicy) {
+    if (!existingAssignment && effectiveRouting) {
       stmts.push(
         this.#db
           .prepare(
@@ -1818,7 +1827,7 @@ export class D1CaseRepository {
             initialRow.tenant_id,
             initialRow.case_id,
             initialRow.form_id,
-            routingPolicy.default_reviewer_id,
+            effectiveRouting.default_reviewer_id,
             submittedVersion,
             now,
           ),
@@ -1826,7 +1835,7 @@ export class D1CaseRepository {
     }
 
     if (activeCorrection && activeCorrection.state === "OPEN") {
-      if (shouldEscalate && routingPolicy) {
+      if (shouldEscalate && effectiveRouting) {
         stmts.push(
           this.#db
             .prepare(
@@ -1835,7 +1844,7 @@ export class D1CaseRepository {
                WHERE tenant_id = ?3 AND case_id = ?4 AND correction_id = ?5 AND state = 'OPEN'`,
             )
             .bind(
-              routingPolicy.default_specialist_id,
+              effectiveRouting.default_specialist_id,
               now,
               initialRow.tenant_id,
               initialRow.case_id,
@@ -1848,7 +1857,7 @@ export class D1CaseRepository {
                WHERE tenant_id = ?4 AND case_id = ?5`,
             )
             .bind(
-              routingPolicy.default_specialist_id,
+              effectiveRouting.default_specialist_id,
               submittedVersion,
               now,
               initialRow.tenant_id,
@@ -2425,7 +2434,7 @@ export class D1CaseRepository {
     const nextVersion = caseRow.version + 1;
     const cmdId = this.#id("cmd");
     const correctionId = this.#id("cor");
-    const nextManual: ManualReviewReason = uniqueKeys.includes("signedProof")
+    const nextManual: ManualReviewReason = uniqueKeys.includes(resolveManualReviewFieldKey(manifest))
       ? null
       : (caseRow.manual_review_reason ?? null);
 
