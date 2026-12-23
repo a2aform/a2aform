@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased] — `integration/round18` (2026-12-23)
+### Fixed
+- Confirmation page keeps the case's own form when the default-form load finishes first; non-relocation forms use generic accepted wording on a reopened confirmation (#36).
+- Reopened confirmation links show the round of their own submission; used, invalidated and expired links show a localized notice instead of the deadline and enabled buttons (#38).
+- Confirmation round no longer depends on `created_at` and the random confirmation id, so a correction confirmation created in the same second as the first one keeps round 2 (integration fix).
+- Staff console header buttons wrap so Spanish pages fit a 390 px screen; admin editor shows localized built-in rule names and rule codes; MCP and A2A channel-disabled messages are localized in zh-CN, en, ja and es (#38).
+### Changed
+- Staff and admin pages use the workspace width; inbox headers stay on one line (#36).
+- Round 17 delivery docs refresh (#37).
+
 ## [Unreleased] — `docs/delivery-refresh-r17` Round 17 (2026-12-23)
 ### Changed
 - Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, `cloudflare.md`) refreshed: round 17 (`61008da`, PR #35 integrating #31 to #34) deployed 15:41 CST with no migrations; staff console localized in four languages; inbox applicant column shows the applicant ID; round 18 gaps audit PR #36 recorded as an open follow-up; R2 still unavailable. Corrected the migration range in `cloudflare.md` to `0001`–`0006` and stale gap text in checklist items 13 and 14. Removed the duplicate old H1 in `TEST-REPORT.md`; recorded the later A2A client retests in `integrations/README.md`. Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.

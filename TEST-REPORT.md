@@ -1,3 +1,12 @@
+# Test & Verification Report — Round 18 integration (2026-12-23)
+
+## Summary
+- Branch `integration/round18`, from `integration/round17` 61008da. Merged `origin/fix/low-gaps-r18` 77d351e (PR #38, contains PR #36 `a0b4bec`) and `origin/docs/delivery-refresh-r17` 72909c1 (PR #37) with merge commits; no conflicts.
+- `pnpm verify` failed intermittently before the integration fix: the round 18 worker test saw the correction confirmation report round 1 when both confirmations were created in the same second (created_at has second precision; ties were broken by the random confirmation id). Fixed by ordering on the submission version against the confirmation's `awaiting_version`; a regression test forces the same-second case. After the fix `pnpm verify` passed 6 of 6 runs.
+- Full Playwright, four projects, fresh seeded local worker, after the fix: 348 passed, 32 failed, all 32 the explicit NOT_RUN placeholders, 0 real failures (348 = round 17 integration 332 + 16 new round 18 spec runs).
+- Earlier full runs on this branch before the fix, while other jobs loaded the machine: 296 passed / 51 failed / 1 blocked / 32 placeholders (timeouts under high load); one run aborted mid-way; 347 passed / 1 timeout (`generic-forms-r17` mobile-webkit, which also fails on the round 17 code when the local DB has accumulated data and 4 projects run in parallel); 345 passed / 3 failed (mobile-webkit: connection terminated, two timeouts).
+- Acceptance unchanged: 49 PASS, 7 NOT_RUN.
+
 # Test & Verification Report — Round 17 delivery refresh (2026-12-23)
 
 ## Summary
