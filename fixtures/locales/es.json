@@ -389,5 +389,7 @@
   "admin.issue.ATTACHMENT_MAX_BYTES_INVALID": "Límite de tamaño de adjunto no válido (máximo 10 MB).",
   "admin.issue.ATTACHMENT_MEDIA_TYPES_INVALID": "Tipos de archivo adjunto no válidos. Seleccione al menos uno.",
   "admin.issue.SELECT_OPTIONS_INVALID": "Un campo de opción única necesita al menos una opción, y los valores deben ser únicos.",
-  "admin.issue.other": "Hay un problema con la definición."
+  "admin.issue.other": "Hay un problema con la definición.",
+  "admin.cards.expandAll": "Expandir todo",
+  "admin.cards.collapseAll": "Contraer todo"
 }

@@ -389,5 +389,7 @@
   "admin.issue.ATTACHMENT_MAX_BYTES_INVALID": "添付サイズの上限が無効です（最大 10 MB）。",
   "admin.issue.ATTACHMENT_MEDIA_TYPES_INVALID": "添付ファイル形式が無効です。少なくとも 1 つ選択してください。",
   "admin.issue.SELECT_OPTIONS_INVALID": "単一選択の項目には少なくとも 1 つの選択肢が必要で、値は重複できません。",
-  "admin.issue.other": "定義に問題があります。"
+  "admin.issue.other": "定義に問題があります。",
+  "admin.cards.expandAll": "すべて展開",
+  "admin.cards.collapseAll": "すべて折りたたむ"
 }

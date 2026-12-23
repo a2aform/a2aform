@@ -389,5 +389,7 @@
   "admin.issue.ATTACHMENT_MAX_BYTES_INVALID": "附件大小上限无效（最多 10 MB）。",
   "admin.issue.ATTACHMENT_MEDIA_TYPES_INVALID": "附件文件类型无效，请至少选择一种。",
   "admin.issue.SELECT_OPTIONS_INVALID": "单选字段需要至少一个选项，且选项值不能重复。",
-  "admin.issue.other": "定义存在问题。"
+  "admin.issue.other": "定义存在问题。",
+  "admin.cards.expandAll": "全部展开",
+  "admin.cards.collapseAll": "全部收起"
 }

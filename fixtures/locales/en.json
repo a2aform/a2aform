@@ -389,5 +389,7 @@
   "admin.issue.ATTACHMENT_MAX_BYTES_INVALID": "Invalid attachment size limit (at most 10 MB).",
   "admin.issue.ATTACHMENT_MEDIA_TYPES_INVALID": "Invalid attachment file types. Select at least one.",
   "admin.issue.SELECT_OPTIONS_INVALID": "A single-choice field needs at least one option, and option values must be unique.",
-  "admin.issue.other": "There is a problem with the definition."
+  "admin.issue.other": "There is a problem with the definition.",
+  "admin.cards.expandAll": "Expand all",
+  "admin.cards.collapseAll": "Collapse all"
 }
