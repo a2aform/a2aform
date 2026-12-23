@@ -9,7 +9,7 @@ import {
   type UiAttachmentPreview,
 } from "../../ui";
 import type { Case, Confirmation, Manifest } from "../types";
-import { displayFieldValue } from "../form-kind";
+import { displayFieldValue, isRelocationForm } from "../form-kind";
 
 export interface ConfirmationViewProps {
   manifest: Manifest;
@@ -70,7 +70,10 @@ export function ConfirmationView({
       <Card>
         <div className="a2a-stack">
           <div className="a2a-row">
-            <StatusBadge status={caseData.status} />
+            <StatusBadge
+              status={caseData.status}
+              label={caseData.status === "ACCEPTED" && !isRelocationForm(manifest) ? t("status.ACCEPTED.generic") : undefined}
+            />
             <span className="a2a-small">
               {isCorrection
                 ? t("confirm.roundCorrection", { round: roundNumber })
