@@ -34,7 +34,20 @@ interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
+/** A supported ?lang= query value wins over the saved preference and the browser language. */
+export function queryLocale(): Locale | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const q = new URLSearchParams(window.location.search).get("lang");
+    return q && isSupportedLocale(q) ? q : null;
+  } catch {
+    return null;
+  }
+}
+
 function detectInitialLocale(): Locale {
+  const fromQuery = queryLocale();
+  if (fromQuery) return fromQuery;
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved && isSupportedLocale(saved)) {
