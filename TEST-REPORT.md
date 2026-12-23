@@ -1,5 +1,15 @@
 # Test & Verification Report — `integration/round9` after rounds 9b–12 (2026-12-23)
 
+# Test & Verification Report — Round 13 cost estimate and acceptance gap recheck (2026-12-23)
+
+## Summary
+- Branch `docs/cost-acceptance-r13`, based on `integration/round9` 74a8128 (after #18 and #19). Documentation only; no product code changed, so no test suite rerun was required.
+- AF-032 local offline drill (network namespace without external network, port 8932): all checks true; case c_4224e0fa89fd4c2b ACCEPTED with two receipts; attachment hashes identical after restart; 213 browser requests all to 127.0.0.1:8932; no non-local sockets.
+- AF-053 local customer domain drill (port 8933, simulated DNS and certificate): same results as the PR #8 fix round.
+- AF-051 local run with @h1deya/mcp-client-cli 0.4.4 (gemini-2.5-flash): case c_e8e5d7e5d2a44d56, SUBMITTED after browser confirmation, correction of signedProof, resumed from the same link in new client processes, SUBMITTED with receipts rcpt_2dfca0e13c5e4b42 and rcpt_df181a33b3df41a2.
+- AF-003 local run with the same client: both cross-origin test addresses failed to connect; other-origin collector recorded 0 requests during those scenarios; sensitivity probe recorded.
+- Acceptance unchanged: 49 PASS, 7 NOT_RUN (`python3 qa/results/summarize.py`).
+
 ## Summary
 - Integration head `db4c459`: merge of #17 `fix/ci-flake-upload-status` (`c3efecf`) into `6aedf2c` with merge commit `db4c459`. No conflicts.
 - `pnpm verify`: PASS.

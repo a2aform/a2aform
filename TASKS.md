@@ -100,3 +100,13 @@
 
 ### Still open
 - NOT_RUN: AF-003 (real assistant client cross-origin run), AF-032 (P1 offline), AF-034 (hosted SaaS tenant vs self-hosted on staging), AF-043 (customer Cloudflare account), AF-050 (staging rollback drill), AF-051 (real assistant install/resume), AF-053 (P1 external domain).
+
+## Round 13 Status (2026-12-23, `docs/cost-acceptance-r13`, based on `integration/round9` 74a8128)
+| Item | Status |
+| --- | --- |
+| Cost estimate amounts | Done: official prices checked 2026-12-23, sources cited, scenarios computed |
+| AF-032 offline deployment | NOT_RUN: local drill passes on loopback with test login; no local accounts, no offline release package |
+| AF-053 customer domain | NOT_RUN: local simulated drill passes; no real DNS/certificate verifier, no customer-domain login |
+| AF-003 / AF-051 real assistant | NOT_RUN: LLM-driven MCP client evidence recorded; approved assistant still needed |
+| AF-034 / AF-043 / AF-050 | NOT_RUN: deployed self-hosted instance, separate customer Cloudflare account, and R2 still missing |
+| Acceptance results | 49 PASS / 7 NOT_RUN |

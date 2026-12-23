@@ -1,5 +1,11 @@
 # A2A Form Progress Log
 
+## 2026-12-23 — Round 13 cost estimate and acceptance gap recheck (`docs/cost-acceptance-r13`, based on `integration/round9` 74a8128)
+- Cost estimate filled with amounts from the official Cloudflare pricing pages fetched on 2026-12-23 (Workers, D1, R2, Queues, Observability). Small pilot about $5.00/month; 20 concurrent users during working hours about $242.15/month; 20 concurrent users around the clock about $1,183.01/month. D1 writes per request and CPU per request are assumptions.
+- AF-032 and AF-053 local drills rerun on 44b6c2a with the scripts from PR #8. Results match the PR #8 fix round. AF-032 still has no local accounts and no offline release package. AF-053 still has no real DNS/certificate verifier outside local mode, no customer-hostname onboarding and no login on customer domains.
+- Non-Inspector clients: @wong2/mcp-cli 2.0.0 lists tools from the ordinary form link but crashes client-side when a tool needing authorization is selected. @h1deya/mcp-client-cli 0.4.4 with gemini-2.5-flash, configured with the ordinary form link and a pre-issued delegated token, completed first filling and correction resume on the same caseId with two receipts, asked only for the missing signedProof, and did not claim receipt before browser confirmation. From the two AF-003 cross-origin test addresses it failed to connect and the other origin received 0 requests. It does not perform OAuth itself and is not an approved assistant.
+- Acceptance unchanged: 49 PASS / 7 NOT_RUN. Evidence: repository-external `evidence/cost-acceptance-r13/SUMMARY.md`. Docs only; not merged, not deployed.
+
 ## 2026-12-23 — Integration Round 9 (`integration/round9`, based on `integration/round8` bd9002c)
 - Combined `feature/generic-forms` (PR #7, 17f7b5b), `test/p1-offline-domain` (PR #8, b0920fa) and `test/formurl-origin` (PR #10, 796dc7f) into `integration/round8` (PR #9, includes round 7 OIDC verifier) with normal merge commits 30cfa17, d3db3f6, cf4df1c.
 - One conflict, in `tools/run-lane-tests.mjs`: both #8 and #10 added a test file to the G00 suite; both files kept. `wiring.ts` auto-merged; the round 7 OIDC verifier wiring, the generic-forms changes and the formUrl origin check are all present.

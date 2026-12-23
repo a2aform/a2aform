@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased] — `docs/cost-acceptance-r13` Round 13 (2026-12-23)
+### Changed
+- Cost estimate: `docs/delivery/cost-estimate.md` now lists Cloudflare unit prices checked on 2026-12-23 with source URLs, and monthly amounts with the arithmetic for a small pilot and for the 20-concurrent-user load target. Assumptions (CPU time per request, D1 rows per request, log size) are labelled; email and customer-hostname prices were not checked.
+- Known issues and the delivery checklist record the round 13 recheck of AF-032, AF-053, AF-003 and AF-051. Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.
+
 ## [Unreleased] — `integration/round9` (2026-12-23)
 ### Added
 - Standard MCP authorization for generic clients: RFC 8414 authorization server metadata, RFC 9728 path-specific protected resource metadata, RFC 7591 dynamic client registration with rate limits and validation, browser `GET /oauth/authorize` with organization login and a four-language applicant consent page, and form-encoded token requests (#13). Migrations `0004` and `0005`.

@@ -28,7 +28,7 @@
 | 12 | 已知问题 | partial | [known-issues.md](known-issues.md) | 内容停在第七轮：仍写预发布运行第六轮；AF-034、AF-050 的说明早于第十轮预发布演练；没有列出上传缺陷修复、CI 偶发失败、管理端只能列表、通用表单中的租赁字段残留 | 是，已更新 |
 | 13 | 自建手册 | partial | [cloudflare.md](cloudflare.md)、[self-host-operations.md](self-host-operations.md) | cloudflare.md 开头仍写“仓库没有生产 Worker、正式迁移”；客户自有账号独立交付（AF-043）仍需另一个 Cloudflare 账号验证 | 文档部分可以，已更新开头说明；AF-043 不能 |
 | 14 | SaaS 运维与回滚手册 | partial | [saas-operations.md](saas-operations.md)、[rollback-drill.md](rollback-drill.md)、[environment-separation.md](environment-separation.md) | 回滚手册没有记录第十轮在预发布环境的演练结果 | 是，已补演练结果摘要 |
-| 15 | 费用估算 | present | [cost-estimate.md](cost-estimate.md) | 只有估算方法，没有按当前官方单价算出的金额；单价需部署前按官方价格页核对 | 可以补金额，但需引用当日官方价格，本轮未补 |
+| 15 | 费用估算 | present | [cost-estimate.md](cost-estimate.md) | 无：第十三轮已按 2026-12-23 核对的 Cloudflare 官方价格页补上单价、来源链接和两个场景的月费用及计算过程；D1 每次请求写入行数和每次请求 CPU 时间仍是假设值 | 已补 |
 | 16 | 发布记录 | missing → partial | [release-record.md](release-record.md)（本轮新增） | 公开仓库此前没有发布记录；完整记录（资源 ID、恢复点）保存在仓库外的受控位置 | 是，已补公开摘要 |
 | 17 | 演示证据 | partial | `scripts/local/run-demo-evidence.mjs`；截图和日志在仓库外 `evidence/` | 公开仓库没有证据索引 | 是，已补[演示与证据索引](demo-evidence.md) |
 | 18 | 可复现制品 | partial | `pnpm build`、`pnpm verify` 中的构建检查 | 公开仓库没有记录制品哈希；各版本制品包和 sha256 在仓库外 | 是，已在发布记录中写明构建命令和当前构建哈希 |

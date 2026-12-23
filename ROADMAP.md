@@ -43,3 +43,9 @@
 - Provision isolated staging D1, R2, Queues + DLQ, Cron, OIDC, and Mail secrets via private `a2aform/saas`
 - Execute live `pnpm smoke`, full 56-case acceptance run (54 P0 + 2 P1), and AF-056 20-VU 15-minute load test
 - Promote verified artifact SHA to production
+
+## Round 13 — Cost estimate amounts and acceptance gap recheck (`docs/cost-acceptance-r13`)
+- Cost estimate now includes unit prices with sources (checked 2026-12-23) and monthly amounts for a small pilot and the 20-concurrent-user load target
+- AF-032 and AF-053 local drills rerun; both remain NOT_RUN (no local accounts or offline package; no real DNS/certificate verification or customer-domain login)
+- LLM-driven MCP client run recorded for AF-051 and AF-003 as client evidence; both remain NOT_RUN pending an approved assistant
+- Acceptance 49 PASS / 7 NOT_RUN
