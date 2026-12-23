@@ -441,5 +441,10 @@
   "domains.err.SERVICE_UNCONFIGURED": "Domain verification is not configured, so the domain cannot be verified now. Contact the service operator.",
   "domains.err.SERVICE_UNAVAILABLE": "The domain verification service is temporarily unavailable. Try again later.",
   "domains.login.title": "Signing in on a custom domain",
-  "domains.login.help": "Once the domain is active, users can sign in on it. Register https://<custom domain>/auth/callback as an allowed redirect URL with your organization's identity provider."
+  "domains.login.help": "Once the domain is active, users can sign in on it. Register https://<custom domain>/auth/callback as an allowed redirect URL with your organization's identity provider.",
+  "common.yes": "Yes",
+  "common.no": "No",
+  "status.ACCEPTED.generic": "Documents complete. Further review pending.",
+  "status.acceptedNote.generic": "The reviewer has confirmed all documents are complete. The recipient will notify you separately of any further decision.",
+  "correction.items": "Please update only the items the reviewer asked for. Your other information is saved."
 }

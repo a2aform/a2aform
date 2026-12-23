@@ -12,6 +12,7 @@ import {
   type UiIssue,
 } from "../../ui";
 import { ApplicantApiError, type Case, type FieldsMap, type Manifest, type Precheck, type UploadFileInput } from "../types";
+import { displayFieldValue, isRelocationForm } from "../form-kind";
 
 export interface CorrectionViewProps {
   manifest: Manifest;
@@ -169,7 +170,7 @@ export function CorrectionView({
         {correction ? (
           <AlertBanner tone="attention" title={t("correction.reasonTitle")}>
             <p data-testid="correction-reason">{correction.reason}</p>
-            <p className="a2a-small">{t("correction.proof")}</p>
+            <p className="a2a-small">{t(isRelocationForm(manifest) ? "correction.proof" : "correction.items")}</p>
           </AlertBanner>
         ) : null}
 
@@ -299,19 +300,51 @@ export function CorrectionView({
                 <label className="a2a-label" htmlFor={`cor-${field.key}`}>
                   {field.label}
                 </label>
-                <input
-                  id={`cor-${field.key}`}
-                  type={field.type === "date" ? "date" : "text"}
-                  className="a2a-input"
-                  value={
-                    editableValues[field.key] === null || editableValues[field.key] === undefined
-                      ? ""
-                      : String(editableValues[field.key])
-                  }
-                  onChange={(e) =>
-                    setEditableValues((prev) => ({ ...prev, [field.key]: e.target.value }))
-                  }
-                />
+                {field.type === "select" && field.options ? (
+                  <select
+                    id={`cor-${field.key}`}
+                    className="a2a-select"
+                    value={
+                      editableValues[field.key] === null || editableValues[field.key] === undefined
+                        ? ""
+                        : String(editableValues[field.key])
+                    }
+                    onChange={(e) =>
+                      setEditableValues((prev) => ({ ...prev, [field.key]: e.target.value }))
+                    }
+                  >
+                    <option value="">{t("common.none")}</option>
+                    {field.options.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : field.type === "boolean" ? (
+                  <input
+                    id={`cor-${field.key}`}
+                    type="checkbox"
+                    checked={editableValues[field.key] === true || editableValues[field.key] === "true"}
+                    onChange={(e) =>
+                      setEditableValues((prev) => ({ ...prev, [field.key]: e.target.checked }))
+                    }
+                    style={{ width: "22px", height: "22px" }}
+                  />
+                ) : (
+                  <input
+                    id={`cor-${field.key}`}
+                    type={field.type === "date" ? "date" : field.type === "number" ? "number" : "text"}
+                    className="a2a-input"
+                    value={
+                      editableValues[field.key] === null || editableValues[field.key] === undefined
+                        ? ""
+                        : String(editableValues[field.key])
+                    }
+                    onChange={(e) =>
+                      setEditableValues((prev) => ({ ...prev, [field.key]: e.target.value }))
+                    }
+                  />
+                )}
               </div>
             );
           })}
@@ -379,16 +412,14 @@ export function CorrectionView({
                     {field.label} ({t("common.readOnly")})
                   </dt>
                   <dd className="a2a-dd">
-                    {caseData.fields[field.key] !== undefined && caseData.fields[field.key] !== null
-                      ? String(caseData.fields[field.key])
-                      : t("common.none")}
+                    {displayFieldValue(field, caseData.fields[field.key], t)}
                   </dd>
                 </React.Fragment>
               );
             })}
           </dl>
         ) : (
-          <p className="a2a-small">{t("correction.proof")}</p>
+          <p className="a2a-small">{t(isRelocationForm(manifest) ? "correction.proof" : "correction.items")}</p>
         )}
       </Card>
 

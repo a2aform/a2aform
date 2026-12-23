@@ -441,5 +441,10 @@
   "domains.err.SERVICE_UNCONFIGURED": "域名验证服务尚未配置，暂时无法校验。请联系服务运维人员。",
   "domains.err.SERVICE_UNAVAILABLE": "域名验证服务暂时不可用，请稍后重试。",
   "domains.login.title": "在自定义域名上登录",
-  "domains.login.help": "域名生效后，用户可以在该域名上登录。请在本机构的身份提供方中，把 https://<自定义域名>/auth/callback 登记为允许的回调地址。"
+  "domains.login.help": "域名生效后，用户可以在该域名上登录。请在本机构的身份提供方中，把 https://<自定义域名>/auth/callback 登记为允许的回调地址。",
+  "common.yes": "是",
+  "common.no": "否",
+  "status.ACCEPTED.generic": "材料已收齐，后续审批待处理",
+  "status.acceptedNote.generic": "经办人已确认全部材料收齐。后续审批结果由收件机构另行通知。",
+  "correction.items": "请只修改或补交经办人指出的项目。其他内容已保留。"
 }

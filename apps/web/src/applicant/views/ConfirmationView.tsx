@@ -9,6 +9,7 @@ import {
   type UiAttachmentPreview,
 } from "../../ui";
 import type { Case, Confirmation, Manifest } from "../types";
+import { displayFieldValue } from "../form-kind";
 
 export interface ConfirmationViewProps {
   manifest: Manifest;
@@ -172,10 +173,7 @@ export function ConfirmationView({
             <dl className="a2a-dl">
               {nonAttachmentFields.map((field) => {
                 const rawVal = caseData.fields[field.key];
-                const displayVal =
-                  rawVal === undefined || rawVal === null || String(rawVal) === ""
-                    ? t("common.none")
-                    : String(rawVal);
+                const displayVal = displayFieldValue(field, rawVal, t);
                 return (
                   <React.Fragment key={field.key}>
                     <dt className="a2a-dt">

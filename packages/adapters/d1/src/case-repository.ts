@@ -1480,6 +1480,8 @@ export class D1CaseRepository {
     recipient: string;
     purpose: string;
     title: string;
+    /** 案件所属表单的 slug；确认页据此加载正确的表单定义。 */
+    slug: string;
     caseView: CaseView;
   }> {
     if (ctx.channel !== "WEB") {
@@ -1519,6 +1521,7 @@ export class D1CaseRepository {
       recipient: manifest.recipient,
       purpose: manifest.purpose,
       title: manifest.title,
+      slug: manifest.slug,
       caseView,
     };
   }
