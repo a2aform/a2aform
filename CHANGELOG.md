@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased] — `docs/delivery-refresh-r13` Round 13 (2026-12-23)
+### Changed
+- Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`) refreshed: admin form editor UI (PR #19) deployed in staging round 12; editor layout PR #20, cost amounts PR #21 and applicant not-found fix PR #22 merged and deployed in staging round 13 (`31974ed`); the missing-form endless-loading issue is fixed; R2 still unavailable.
+- Known issues and the evidence index record the round 13 AF-034 recheck. Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.
+
 ## [Unreleased] — `docs/cost-acceptance-r13` Round 13 (2026-12-23)
 ### Changed
 - Cost estimate: `docs/delivery/cost-estimate.md` now lists Cloudflare unit prices checked on 2026-12-23 with source URLs, and monthly amounts with the arithmetic for a small pilot and for the 20-concurrent-user load target. Assumptions (CPU time per request, D1 rows per request, log size) are labelled; email and customer-hostname prices were not checked.

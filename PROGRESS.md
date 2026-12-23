@@ -1,5 +1,11 @@
 # A2A Form Progress Log
 
+## 2026-12-23 — Round 13 delivery refresh and AF-034 recheck (`docs/delivery-refresh-r13`, based on `integration/round9` 31974ed)
+- Delivery docs refreshed to the current state: admin form editor UI (PR #19) deployed in staging round 12 (`74a8128`, Worker `c5db7a4b`, 11:36 CST); editor layout PR #20, cost amounts PR #21 and applicant not-found fix PR #22 merged into `31974ed` and deployed in staging round 13 (Worker `cc953b51`, 11:59 CST). The endless-loading page for missing or unpublished applicant forms is fixed by PR #22 and confirmed on staging in four languages. R2 is still unavailable (`/readyz` 503, uploads 503).
+- Updated: `docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, TEST-REPORT.md, PROGRESS.md, CHANGELOG.md. Documentation only.
+- AF-034 recheck on `31974ed`: the self-host configuration run in production mode (HTTPS, OIDC browser login, no R2) on local `wrangler dev` matched staging in all 9 shared scenarios. The self-hosted side is still not a deployed self-hosted instance, so AF-034 stays NOT_RUN. Evidence: repository-external `evidence/af034-r13/SUMMARY.md`.
+- Acceptance unchanged: 49 PASS / 7 NOT_RUN. Not merged, not deployed.
+
 ## 2026-12-23 — Round 13 cost estimate and acceptance gap recheck (`docs/cost-acceptance-r13`, based on `integration/round9` 74a8128)
 - Cost estimate filled with amounts from the official Cloudflare pricing pages fetched on 2026-12-23 (Workers, D1, R2, Queues, Observability). Small pilot about $5.00/month; 20 concurrent users during working hours about $242.15/month; 20 concurrent users around the clock about $1,183.01/month. D1 writes per request and CPU per request are assumptions.
 - AF-032 and AF-053 local drills rerun on 44b6c2a with the scripts from PR #8. Results match the PR #8 fix round. AF-032 still has no local accounts and no offline release package. AF-053 still has no real DNS/certificate verifier outside local mode, no customer-hostname onboarding and no login on customer domains.

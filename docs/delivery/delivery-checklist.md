@@ -1,6 +1,6 @@
-# 交付清单核对（第十二轮）
+# 交付清单核对（第十三轮更新）
 
-核对日期：2026-12-23。核对对象：`integration/round9` 的 `db4c459`（合并 PR #17 之后）。预发布环境 https://a2aform.com 当时运行 `6aedf2c`。
+核对日期：2026-12-23。本轮更新对象：`integration/round9` 的 `31974ed`（合并 PR #20、#21、#22 之后）。预发布环境 https://a2aform.com 于 11:59（北京时间）部署 `31974ed`（Worker 版本 `cc953b51`），此前第十二轮 11:36 部署的是 `74a8128`（Worker 版本 `c5db7a4b`）。第十二轮核对时的对象是 `db4c459`，当时预发布运行 `6aedf2c`。
 
 状态含义：
 
@@ -23,9 +23,9 @@
 | 7 | MCP 与 A2A 名片 | present | [mcp-a2a.md](mcp-a2a.md)；线上 `POST /mcp`、`GET /.well-known/agent-card.json` | 无 | — |
 | 8 | 客户端指南 | partial | `integrations/README.md`、`integrations/{workbuddy,chatgpt,muse}/`、`integrations/discovery/README.md`、[docs/engineering/clients.md](../engineering/clients.md) | 兼容状态表仍把自有 MCP/A2A 测试端写成“待接真实 Worker 复测”，且没有 MCP Inspector 通过标准 OAuth 完成授权的记录 | 是，已更新状态表 |
 | 9 | 四语演示 | partial | `evidence`（仓库外）；TEST-REPORT.md 零散记录 | 公开仓库没有四语演示的步骤和结果索引 | 是，已补[演示与证据索引](demo-evidence.md) |
-| 10 | 测试报告 | partial | [TEST-REPORT.md](../../TEST-REPORT.md) | 最新一节停在第九轮 `cf4df1c`（264 通过） | 是，已补后续轮次结果 |
+| 10 | 测试报告 | present | [TEST-REPORT.md](../../TEST-REPORT.md) | 无：已补到第十三轮（`74a8128` `74a8128` 全量 Playwright 296 通过、32 个占位失败；`31974ed` 300 通过、32 个占位失败） | — |
 | 11 | 56 条用例结果 | present | `qa/results/acceptance-results.csv`；`python3 qa/results/summarize.py` 输出 49 PASS、7 NOT_RUN | 无（7 条未运行见已知问题） | — |
-| 12 | 已知问题 | partial | [known-issues.md](known-issues.md) | 内容停在第七轮：仍写预发布运行第六轮；AF-034、AF-050 的说明早于第十轮预发布演练；没有列出上传缺陷修复、CI 偶发失败、管理端只能列表、通用表单中的租赁字段残留 | 是，已更新 |
+| 12 | 已知问题 | present | [known-issues.md](known-issues.md) | 无：第十三轮已更新到 `31974ed`，包括管理端表单编辑界面、申请人打开不存在或未发布表单时的提示、R2 仍不可用和第十三轮 AF-034 复查 | — |
 | 13 | 自建手册 | partial | [cloudflare.md](cloudflare.md)、[self-host-operations.md](self-host-operations.md) | cloudflare.md 开头仍写“仓库没有生产 Worker、正式迁移”；客户自有账号独立交付（AF-043）仍需另一个 Cloudflare 账号验证 | 文档部分可以，已更新开头说明；AF-043 不能 |
 | 14 | SaaS 运维与回滚手册 | partial | [saas-operations.md](saas-operations.md)、[rollback-drill.md](rollback-drill.md)、[environment-separation.md](environment-separation.md) | 回滚手册没有记录第十轮在预发布环境的演练结果 | 是，已补演练结果摘要 |
 | 15 | 费用估算 | present | [cost-estimate.md](cost-estimate.md) | 无：第十三轮已按 2026-12-23 核对的 Cloudflare 官方价格页补上单价、来源链接和两个场景的月费用及计算过程；D1 每次请求写入行数和每次请求 CPU 时间仍是假设值 | 已补 |
@@ -54,8 +54,23 @@
 
 ### 管理端能否新建和编辑表单
 
-部署后的 `/admin/forms` 和 `/admin/forms/:slug` 由 `apps/web/src/staff/StaffConsoleApp.tsx` 渲染，**只能列出表单**（slug、是否发布、MCP、A2A、版本），没有新建、编辑、预览、发布、暂停或通道开关。`/admin/forms/:slug` 显示的也是同一张列表。
+第十二轮核对时，部署后的 `/admin/forms` 只能列出表单，新建和编辑只能通过管理接口完成。PR #19（`feature/admin-form-editor`，合并提交 `74a8128`）在管理端单页应用中加入了表单管理界面，第十二轮 11:36 部署到预发布环境：
 
-可以新建和编辑表单的服务端页面 `apps/web/src/staff/app.ts` 与 `admin-views.ts`（路径 `/staff/forms`）只在 G05 的开发服务器 `apps/worker/src/staff/dev-server.ts` 中使用，没有接入部署的 Worker；线上 `/staff/forms` 返回的是单页应用外壳。
+- `/admin/forms`：列出当前登录者可管理的表单，可以新建表单（空白、安家补贴模板，或供应商准入、政务服务、费用报销示例模板）。修正了列表把接口返回的数组当成对象读取、一直显示为空的问题。
+- `/admin/forms/:slug`：编辑草案的基本信息（四语标题、用途等）、字段、校验规则和人工复核设置；保存使用草案版本号做乐观锁；可以预览已保存的草案。
+- 发布前显示发布前检查结果；发布时可以选择开启 MCP/A2A；发布后可以暂停或恢复网页新申请，并单独开关 MCP/A2A。已发布版本只读显示。
+- 界面文字有四种语言。
 
-管理接口本身具备完整能力：`POST /api/v1/admin/forms`、`PATCH /api/v1/admin/forms/{slug}`、预览、发布、暂停、恢复、通道开关（`contracts/openapi.yaml`）。端到端测试中的样例表单就是通过这些接口创建和发布的。因此目前管理员要通过接口新建和编辑表单。本轮只记录这一点，没有实现界面。
+预发布验证（第十二轮，`ed_hr`）：列表显示“新建表单”和模板选项；从费用报销样例新建草案 `zz-r12-staging-test-draft`（POST 201），预览返回 200；申请人 `u_linxia` 打开该草案的编辑页时提示没有权限。预发布环境上还没有从表单编辑界面发布过表单。本地在 `31974ed` 上检查过从编辑界面发布：没有填写审核人和复核专员时发布返回 422 `PUBLISH_CHECK_FAILED`（`SPECIALIST_REQUIRED`）；填好后发布成功，申请人打开该表单可以看到字段。
+
+PR #20（`feature/admin-editor-layout`，合并提交 `8eacb77`）把已保存的字段卡片和规则卡片默认折叠为一行摘要，增加“全部展开”“全部收起”（四种语言），新加的卡片默认展开。本地费用报销草案折叠后页面高 4,927 像素，全部展开后 10,152 像素。已随 `31974ed` 在第十三轮部署到预发布：安家补贴编辑页折叠后 7 个字段、4 条规则都收起，点击摘要可展开，Enter、空格可以切换。
+
+PR #21（`docs/cost-acceptance-r13`，合并提交 `6a02e84`）补上了费用估算的金额，见上表第 15 项。
+
+### 申请人打开不存在或未发布的表单
+
+第十二轮在预发布环境发现：申请人或匿名访问不存在的 `/f/no-such-form-xyz`，或未发布草案的 `/f/zz-r12-staging-test-draft` 时，manifest 返回 404 `NOT_FOUND`，但页面一直停在“正在加载…”。PR #22（`fix/applicant-form-not-found`，合并提交 `31974ed`）改为显示“找不到表单或表单不可用”（四种语言，不存在和未发布使用同一提示，与接口一致），其他加载错误显示加载失败，并提供返回首页的链接。第十三轮部署后，在预发布环境用四种语言检查这两个地址，均显示该提示，不再停在加载中。
+
+### R2 文件存储
+
+R2 仍不可用。第十三轮部署后 `/readyz` 仍返回 503，`files` 检查为缺失；上传附件返回 503 `FILE_STORAGE_UNAVAILABLE`，草稿保留。
