@@ -1,3 +1,4 @@
+import { cleanupRegisteredClients, type OAuthBrowserDeps } from "./identity/oauth-browser.ts";
 import {
   AppError,
   type JobsPort,
@@ -619,8 +620,28 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
     throw new AgentError(500, "INTERNAL_ERROR", "Unexpected repository error.", requestId);
   };
 
+  // A delegated grant is bound to one form (chosen by the applicant on the consent page).
+  // REST enforces this in the permission layer; enforce the same boundary for MCP/A2A calls.
+  const assertGrantFormSlug = (ctx: AgentPrincipalContext, slug: string | null | undefined): void => {
+    if (ctx.channel === "web" || !ctx.grantId) return;
+    const allowed = ctx.allowedFormSlugs;
+    if (!slug || allowed.includes("*") || allowed.includes(slug)) return;
+    throw new AgentError(403, "FORBIDDEN", "Agent grant is not authorized for this form.", ctx.requestId);
+  };
+  const caseFormSlug = async (ctx: AgentPrincipalContext, caseId: string): Promise<string | null> => {
+    if (!db || ctx.channel === "web" || !ctx.grantId) return null;
+    const row = await db
+      .prepare(
+        "SELECT f.slug FROM cases c JOIN forms f ON f.tenant_id = c.tenant_id AND f.form_id = c.form_id WHERE c.tenant_id = ?1 AND c.case_id = ?2",
+      )
+      .bind(ctx.tenantId, caseId)
+      .first<{ slug: string }>();
+    return row?.slug ?? null;
+  };
+
   return {
     async getManifest(ctx, slug, locale) {
+      assertGrantFormSlug(ctx, slug);
       try {
         const res = await repo.getPublishedFormBySlug(ctx.tenantId, slug);
         if (!res) {
@@ -648,6 +669,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
     },
 
     async listMyCases(ctx, slug, cursor) {
+      assertGrantFormSlug(ctx, slug);
       try {
         const list = await repo.listMyCases(toTenantCtx(ctx), slug, { cursor });
         return {
@@ -666,6 +688,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
     },
 
     async getCase(ctx, caseId, locale) {
+      assertGrantFormSlug(ctx, await caseFormSlug(ctx, caseId));
       try {
         const c = await repo.getCase(toTenantCtx(ctx), caseId);
         return {
@@ -678,6 +701,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
     },
 
     async createCase(ctx, slug, formVersion, idempotencyKey) {
+      assertGrantFormSlug(ctx, slug);
       try {
         const c = await repo.createCase(toTenantCtx(ctx), slug, { formVersion }, idempotencyKey);
         return c as unknown as AgentCaseRecord;
@@ -687,6 +711,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
     },
 
     async patchCase(ctx, caseId, version, fields, idempotencyKey) {
+      assertGrantFormSlug(ctx, await caseFormSlug(ctx, caseId));
       try {
         const c = await repo.patchCase(
           toTenantCtx(ctx),
@@ -701,6 +726,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
     },
 
     async uploadAttachment(ctx, caseId, version, key, file, idempotencyKey) {
+      assertGrantFormSlug(ctx, await caseFormSlug(ctx, caseId));
       try {
         const tenantCtx = toTenantCtx(ctx);
         const copy = new Uint8Array(file.bytes.byteLength);
@@ -725,6 +751,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
     },
 
     async precheckCase(ctx, caseId, version, locale, idempotencyKey) {
+      assertGrantFormSlug(ctx, await caseFormSlug(ctx, caseId));
       try {
         const p = await repo.precheckCase(toTenantCtx(ctx), caseId, { version, language: locale }, idempotencyKey);
         return {
@@ -737,6 +764,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
     },
 
     async requestConfirmation(ctx, caseId, version, precheckId, idempotencyKey) {
+      assertGrantFormSlug(ctx, await caseFormSlug(ctx, caseId));
       try {
         const conf = await repo.requestConfirmation(
           toTenantCtx(ctx),
@@ -887,6 +915,7 @@ export function createIntegratedWorkerHandler(
       oauthService,
       resolver,
       auditLogger,
+      oauthBrowser: { db: (db as unknown as OAuthBrowserDeps["db"]) ?? null },
     };
     return { store, domainService, sessionManager, oauthService, resolver, deps };
   };
@@ -1309,6 +1338,19 @@ export function createIntegratedWorkerHandler(
         // Attachment objects are stored under tenants/<tenant>/...; the default "t/" prefix never matched them.
         objectPrefix: "tenants/",
       });
+      // Expire dynamically registered OAuth clients that were never used (or long idle)
+      // and stale registration rate-limit counters. Failures (e.g. migration not yet applied)
+      // are logged and never block the other scheduled jobs.
+      if (db) {
+        try {
+          const removed = await cleanupRegisteredClients({ db: db as unknown as OAuthBrowserDeps["db"] });
+          if (removed.unused || removed.idle) {
+            console.log(JSON.stringify({ level: "info", event: "oauth_clients.cleanup", ...removed }));
+          }
+        } catch {
+          console.warn(JSON.stringify({ level: "warn", event: "oauth_clients.cleanup_failed" }));
+        }
+      }
     },
   };
 

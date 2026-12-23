@@ -36,6 +36,7 @@ tags:
   - {name: 办理}
   - {name: 本人确认}
   - {name: 经办}
+  - {name: 助手授权}
 paths:
   /f/{slug}:
     get:
@@ -861,6 +862,176 @@ paths:
             application/json:
               schema: {type: object}
         default: {$ref: '#/components/responses/Failure'}
+  /.well-known/oauth-protected-resource/mcp:
+    get:
+      operationId: getMcpProtectedResourceMetadata
+      tags: [助手授权]
+      summary: MCP 端点的路径式受保护资源元数据（RFC 9728）
+      description: |
+        与 `/.well-known/oauth-protected-resource` 内容一致，但 `resource` 为 `{origin}/mcp`。
+        通用 MCP 客户端在 401 响应未给出 `resource_metadata` 时，会先请求此路径，再回退到根路径。
+      security: [{}]
+      responses:
+        '200':
+          description: 受保护资源元数据
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProtectedResourceMetadata'}
+  /.well-known/oauth-authorization-server:
+    get:
+      operationId: getAuthorizationServerMetadata
+      tags: [助手授权]
+      summary: 授权服务器元数据（RFC 8414）
+      description: |
+        `issuer` 等于当前已核验机构来源。包含 `authorization_endpoint`、`token_endpoint`、
+        `registration_endpoint`、`code_challenge_methods_supported: [S256]` 和
+        `token_endpoint_auth_methods_supported: [none]`（仅公共客户端）。
+        `/.well-known/openid-configuration` 返回同一文档，供按 OIDC 发现顺序查找的客户端使用。
+      security: [{}]
+      responses:
+        '200':
+          description: 授权服务器元数据
+          content:
+            application/json:
+              schema: {type: object}
+  /oauth/register:
+    post:
+      operationId: registerOAuthClient
+      tags: [助手授权]
+      summary: 动态注册公共 OAuth 客户端（RFC 7591）
+      description: |
+        供没有预注册信息的通用 MCP 客户端取得 `client_id`。只接受公共客户端
+        （`token_endpoint_auth_method` 为 `none`），不签发客户端密钥。
+        `redirect_uris` 为 1 至 5 个，每个不超过 512 个字符，必须是 https 或回环地址上的 http，且不含片段；不接受自定义协议。
+        `client_name` 会去除控制字符和格式字符，并截断到 100 个字符。
+        无需认证，但按客户端 IP 和机构限流（每个 IP 每小时 20 次，每个机构每小时 200 次），超过时返回 429 和 `Retry-After`。
+        每个机构最多保存 1000 个注册；从未完成授权的注册在 7 天未使用后由定时任务清理。客户端按机构保存。
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [redirect_uris]
+              properties:
+                redirect_uris: {type: array, minItems: 1, maxItems: 5, uniqueItems: true, items: {type: string, maxLength: 512}}
+                client_name: {type: string, maxLength: 100}
+                client_uri: {type: string}
+                token_endpoint_auth_method: {type: string, enum: [none]}
+                grant_types: {type: array, items: {type: string}}
+                response_types: {type: array, items: {type: string}}
+      responses:
+        '201':
+          description: 注册成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client_id, redirect_uris]
+                properties:
+                  client_id: {type: string}
+                  client_id_issued_at: {type: integer}
+                  client_name: {type: string}
+                  redirect_uris: {type: array, items: {type: string}}
+                  grant_types: {type: array, items: {type: string}}
+                  response_types: {type: array, items: {type: string}}
+                  token_endpoint_auth_method: {type: string}
+        '400':
+          description: 客户端元数据或 redirect_uris 无效（OAuth 错误格式 `error`、`error_description`）
+          content:
+            application/json:
+              schema: {type: object}
+        '429':
+          description: 注册过于频繁或该机构已达到注册客户端上限（`Retry-After` 给出可重试的秒数）
+          content:
+            application/json:
+              schema: {type: object}
+  /oauth/authorize:
+    get:
+      operationId: authorizeOAuthClientInBrowser
+      tags: [助手授权]
+      summary: 浏览器授权端点：OIDC 登录后由申请人本人选择表单并同意
+      description: |
+        标准授权码流程入口（OAuth 2.1 + PKCE S256）。参数：`response_type=code`、`client_id`、
+        `redirect_uri`、`code_challenge`、`code_challenge_method=S256`、可选 `state`、`scope`、`resource`。
+        未登录时 303 跳转到 `/auth/login?returnTo=...`，登录后回到本请求。
+        已登录时返回申请人本人确认的授权页（zh-CN、en、ja、es），列出客户端、返回地址、表单和权限范围。
+        客户端或 `redirect_uri` 无效时直接返回错误页，不跳转。其他参数错误跳转回已校验的 `redirect_uri`，
+        附 `error`、`state` 和 `iss`（RFC 9207）。
+        授权页只能由申请人本人在浏览器中提交；授权不包含确认、提交或撤回申请的能力。
+      security: [{}, {Session: []}]
+      parameters:
+        - {in: query, name: response_type, required: true, schema: {type: string, enum: [code]}}
+        - {in: query, name: client_id, required: true, schema: {type: string}}
+        - {in: query, name: redirect_uri, required: true, schema: {type: string}}
+        - {in: query, name: code_challenge, required: true, schema: {type: string}}
+        - {in: query, name: code_challenge_method, required: true, schema: {type: string, enum: [S256]}}
+        - {in: query, name: state, schema: {type: string}}
+        - {in: query, name: scope, schema: {type: string}}
+        - {in: query, name: resource, schema: {type: string}}
+        - {in: query, name: lang, schema: {type: string, enum: ['zh-CN', en, ja, es]}}
+      responses:
+        '200':
+          description: 申请人授权页
+          content:
+            text/html:
+              schema: {type: string}
+        '303':
+          description: 跳转到登录页，或带 code/error 跳转回客户端 redirect_uri
+        '400':
+          description: 客户端或 redirect_uri 无效
+          content:
+            text/html:
+              schema: {type: string}
+    post:
+      operationId: submitOAuthConsent
+      tags: [助手授权]
+      summary: 授权页提交（表单编码），或网页应用的 JSON 授权
+      description: |
+        `application/x-www-form-urlencoded`：授权页提交。要求本人受信网页会话、同源 `Origin`
+        和会话 CSRF 令牌（`csrf_token`），`decision=approve` 时须选择 `form_id`。
+        同意后 303 跳转回 `redirect_uri`，附 `code`、`state`、`iss`；拒绝时附 `error=access_denied`。
+        `application/json`：原有网页应用授权接口，返回 201 和 `code`，行为不变。
+      security: [{Session: []}]
+      responses:
+        '201':
+          description: JSON 授权成功，返回授权码
+          content:
+            application/json:
+              schema: {type: object}
+        '303':
+          description: 表单提交后跳转回客户端 redirect_uri
+        default: {$ref: '#/components/responses/Failure'}
+  /oauth/token:
+    post:
+      operationId: exchangeOAuthToken
+      tags: [助手授权]
+      summary: 用授权码和 PKCE code_verifier 换取访问令牌
+      description: |
+        标准客户端发送 `application/x-www-form-urlencoded`（`grant_type=authorization_code`、`code`、
+        `client_id`、`code_verifier`、`redirect_uri`、可选 `resource`），失败时返回 OAuth 错误格式。
+        原有 JSON（camelCase 字段）请求继续支持。授权码只能使用一次，并绑定 client_id、redirect_uri 和 PKCE。
+        不签发刷新令牌。
+      security: [{}]
+      responses:
+        '200':
+          description: 访问令牌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: {type: string}
+                  token_type: {type: string, enum: [Bearer]}
+                  expires_in: {type: integer}
+                  scope: {type: string}
+                  grant_id: {type: string}
+        '400':
+          description: invalid_grant、unsupported_grant_type 或 invalid_target
+          content:
+            application/json:
+              schema: {type: object}
 components:
   securitySchemes:
     Session:
@@ -944,6 +1115,14 @@ components:
           schema: {$ref: '#/components/schemas/Error'}
           example: {code: VERSION_CONFLICT, message: 申请已更新，请重新读取后再操作。, requestId: req_23}
   schemas:
+    ProtectedResourceMetadata:
+      type: object
+      required: [resource, authorization_servers]
+      properties:
+        resource: {type: string}
+        authorization_servers: {type: array, items: {type: string}}
+        scopes_supported: {type: array, items: {type: string}}
+        bearer_methods_supported: {type: array, items: {type: string}}
     Id:
       type: string
       minLength: 1
