@@ -73,6 +73,53 @@ const BY_CODE: Record<string, Record<Lang, Copy>> = {
   },
 };
 
+
+/**
+ * 内置（非通用规则）预检问题的四语提示。此前这些 code 固定返回英文，
+ * 导致中文、日文、西班牙文页面上出现英文的“缺少必填项”等提示。
+ */
+const BUILTIN: Record<string, Record<Lang, Copy>> = {
+  MISSING: {
+    "zh-CN": { message: "请补充这一项。", suggestion: "请填写此项，或上传所需附件。" },
+    en: { message: "Please complete this item.", suggestion: "Provide a value or upload the required file." },
+    ja: { message: "この項目を入力してください。", suggestion: "この項目を入力するか、必要なファイルをアップロードしてください。" },
+    es: { message: "Completa este apartado.", suggestion: "Escribe un valor o sube el archivo requerido." },
+  },
+  REQUIRED: {
+    "zh-CN": { message: "请补充这一项。", suggestion: "请填写此项，或上传所需附件。" },
+    en: { message: "Please complete this item.", suggestion: "Provide a value or upload the required file." },
+    ja: { message: "この項目を入力してください。", suggestion: "この項目を入力するか、必要なファイルをアップロードしてください。" },
+    es: { message: "Completa este apartado.", suggestion: "Escribe un valor o sube el archivo requerido." },
+  },
+  REPLACEMENT_REQUIRED: {
+    "zh-CN": { message: "重新提交前，请先更新经办人要求补交的项目。", suggestion: "请修改或更换经办人指定的字段或附件。" },
+    en: { message: "Requested correction item must be updated before resubmitting.", suggestion: "Replace or update the requested field or attachment." },
+    ja: { message: "再提出する前に、担当者が指定した項目を更新してください。", suggestion: "指定された項目または添付ファイルを修正・差し替えしてください。" },
+    es: { message: "Antes de volver a enviar, actualiza el elemento solicitado por el revisor.", suggestion: "Corrige o sustituye el campo o archivo solicitado." },
+  },
+  INVALID_DATE: {
+    "zh-CN": { message: "日期必须是有效的 YYYY-MM-DD 日期。", suggestion: "请按 YYYY-MM-DD 格式填写日期。" },
+    en: { message: "Date must be a valid YYYY-MM-DD calendar date.", suggestion: "Enter the date in YYYY-MM-DD format." },
+    ja: { message: "日付は有効な YYYY-MM-DD 形式で入力してください。", suggestion: "YYYY-MM-DD 形式で日付を入力してください。" },
+    es: { message: "La fecha debe ser una fecha válida con formato AAAA-MM-DD.", suggestion: "Escribe la fecha con formato AAAA-MM-DD." },
+  },
+  INVALID_RANGE: {
+    "zh-CN": { message: "结束日期不得早于开始日期。", suggestion: "请检查并修正日期范围。" },
+    en: { message: "End date must be on or after the start date.", suggestion: "Check and correct the date range." },
+    ja: { message: "終了日は開始日以降の日付にしてください。", suggestion: "日付の範囲を確認して修正してください。" },
+    es: { message: "La fecha de fin no puede ser anterior a la fecha de inicio.", suggestion: "Revisa y corrige el intervalo de fechas." },
+  },
+};
+
+/** 表单编辑器为 requiredWhen 规则生成的默认 code，与 CONDITIONALLY_REQUIRED 同义。 */
+const CODE_ALIASES: Record<string, string> = { REQUIRED_WHEN: "CONDITIONALLY_REQUIRED" };
+
+/** 内置预检问题的本地化文案；未知 code 返回 null。 */
+export function builtinIssueCopy(code: string, language: string | undefined): Copy | null {
+  const known = BUILTIN[code];
+  return known ? known[lang(language)] : null;
+}
+
 const GENERIC_CODES = new Set(Object.keys(BY_CODE));
 const LEGACY_CODES = new Set(["MISSING", "REPLACEMENT_REQUIRED", "MANUAL_REVIEW_REQUESTED", "REVIEW_REQUIRED", "INVALID_DATE", "INVALID_RANGE", "LEASE_NO_MISMATCH", "DOCUMENT_MISMATCH", "SIGNATURES_INCOMPLETE", "EVIDENCE_NOT_ACCEPTED", "INVALID_ATTACHMENT", "UNSAFE_ATTACHMENT", "INVALID_VALUE"]);
 
@@ -96,7 +143,7 @@ function lang(l: string | undefined): Lang {
  * genericCodes 为本次表单定义中通用规则使用的 code 集合。
  */
 export function genericIssueCopy(code: string, language: string | undefined, genericCodes?: ReadonlySet<string>): Copy | null {
-  const known = BY_CODE[code];
+  const known = BY_CODE[CODE_ALIASES[code] ?? code];
   if (known) return known[lang(language)];
   if (genericCodes?.has(code) && !LEGACY_CODES.has(code)) return GENERIC[lang(language)];
   return null;

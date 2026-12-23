@@ -43,7 +43,7 @@ function makeIdempotencyKey(prefix: string): string {
 }
 
 function ApplicantAppInner({
-  slug = "relocation",
+  slug: initialSlug = "relocation",
   client,
   initialRoute = { name: "entry" },
   initialModelEnabled = true,
@@ -56,7 +56,11 @@ function ApplicantAppInner({
   const { locale, t } = useI18n();
 
   const [route, setRoute] = useState<ApplicantRoute>(initialRoute);
+  // /confirm/:id 不带表单 slug；直接打开或刷新确认页时，由确认预览返回的 slug 决定表单。
+  const [slug, setSlug] = useState<string>(initialSlug);
   const [manifest, setManifest] = useState<Manifest | null>(null);
+  const bootstrapSlugRef = useRef<string>(initialSlug);
+  bootstrapSlugRef.current = slug;
   const [session, setSession] = useState<ApplicantSession>({ signedIn: false });
   const [cases, setCases] = useState<CaseSummary[]>([]);
   const [activeCase, setActiveCaseState] = useState<Case | null>(null);
@@ -88,6 +92,7 @@ function ApplicantAppInner({
   const loadBootstrap = useCallback(async () => {
     setTopError(null);
     let manifestFailure: unknown = null;
+    const requestedSlug = slug;
     try {
       const [mRes, sess, grantList] = await Promise.all([
         client.getManifest(slug, locale, activeCase?.formVersion).catch((err: unknown) => {
@@ -97,6 +102,7 @@ function ApplicantAppInner({
         client.getSession(),
         client.listGrants(),
       ]);
+      if (bootstrapSlugRef.current !== requestedSlug) return;
       setManifest(mRes.manifest);
       setManifestError(null);
       setSession(sess);
@@ -131,6 +137,8 @@ function ApplicantAppInner({
       void client.getConfirmation(route.confirmationId, locale).then((res) => {
         setActiveConfirmation(res.confirmation);
         setActiveCase(res.caseData);
+        if (res.manifest?.slug) setSlug(res.manifest.slug);
+        if (res.manifest) setManifest(res.manifest);
       }).catch((err) => {
         setTopError(err instanceof Error ? err.message : t("error.unknownResult"));
       });

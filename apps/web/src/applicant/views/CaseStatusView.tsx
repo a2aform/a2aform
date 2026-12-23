@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
+import { localizeCorrectionReason } from "../../../../../packages/forms/src/correction-reason.ts";
 import { useI18n } from "../../i18n";
 import {
   AlertBanner,
@@ -11,6 +12,7 @@ import {
   type UiAttachmentPreview,
 } from "../../ui";
 import type { Case, Manifest } from "../types";
+import { displayFieldValue, isRelocationForm } from "../form-kind";
 
 export interface CaseStatusViewProps {
   manifest: Manifest;
@@ -41,7 +43,7 @@ export function CaseStatusView({
   onToggleModel,
   onBack,
 }: CaseStatusViewProps): React.ReactElement {
-  const { t, formatDateTime } = useI18n();
+  const { t, formatDateTime, locale } = useI18n();
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [previewAtt, setPreviewAtt] = useState<UiAttachmentPreview | null>(null);
@@ -65,7 +67,7 @@ export function CaseStatusView({
     <div className="a2a-stack-lg">
       <div className="a2a-row-between">
         <div className="a2a-row">
-          <StatusBadge status={caseData.status} />
+          <StatusBadge status={caseData.status} label={caseData.status === "ACCEPTED" && !isRelocationForm(manifest) ? t("status.ACCEPTED.generic") : undefined} />
           <span className="a2a-mono" style={{ fontWeight: 600 }}>
             {t("case.identifier", { caseId: caseData.caseId })}
           </span>
@@ -87,12 +89,12 @@ export function CaseStatusView({
               </Button>
             }
           >
-            <p>{caseData.correction.reason}</p>
-            <p className="a2a-small">{t("correction.proof")}</p>
+            <p>{localizeCorrectionReason(caseData.correction.reason, locale)}</p>
+            <p className="a2a-small">{t(isRelocationForm(manifest) ? "correction.proof" : "correction.items")}</p>
           </AlertBanner>
         ) : caseData.status === "ACCEPTED" ? (
-          <AlertBanner tone="success" title={t("status.ACCEPTED")}>
-            <p>{t("status.acceptedNote")}</p>
+          <AlertBanner tone="success" title={t(isRelocationForm(manifest) ? "status.ACCEPTED" : "status.ACCEPTED.generic")}>
+            <p>{t(isRelocationForm(manifest) ? "status.acceptedNote" : "status.acceptedNote.generic")}</p>
           </AlertBanner>
         ) : caseData.status === "SUBMITTED" ? (
           <AlertBanner tone="info" title={t("status.SUBMITTED")}>
@@ -164,9 +166,7 @@ export function CaseStatusView({
                       : "a2a-dd"
                   }
                 >
-                  {val === undefined || val === null || String(val) === ""
-                    ? t("common.none")
-                    : String(val)}
+                  {displayFieldValue(field, val, t)}
                 </dd>
               </React.Fragment>
             );

@@ -1,3 +1,4 @@
+
 import { cleanupRegisteredClients, type OAuthBrowserDeps } from "./identity/oauth-browser.ts";
 import {
   AppError,
@@ -72,6 +73,7 @@ import { handleLocalAccountRoutes } from "./local-accounts.ts";
 import type { D1DatabaseLike } from "@a2aform/contracts";
 import { createCasesRouter, type AttachmentIngress, type AuthResolver } from "./cases/router.ts";
 import { createStaffRouter } from "./staff/router.ts";
+import { localizeCaseCorrectionReason } from "../../../packages/forms/src/correction-reason.ts";
 import { MemoryStaffStore } from "./staff/memory-store.ts";
 import { ReviewService } from "./staff/review.ts";
 import { PublishingService } from "./staff/publishing.ts";
@@ -115,7 +117,40 @@ import {
 } from "./jobs/index.ts";
 import { createWorkerHandler, type WorkerDeps } from "./router.ts";
 import { isGenericRuleOp, isSigningEvidenceField, resolveManualReviewFieldKey, type ManualReviewManifest } from "../../../packages/forms/src/runtime.ts";
-import { genericIssueCopy } from "./generic-messages.ts";
+import { builtinIssueCopy, genericIssueCopy } from "./generic-messages.ts";
+
+
+/**
+ * 代理（MCP / A2A）读取表单时按请求语言返回文字。
+ * - 旧版定义把各语言版本放在 locales 中；
+ * - 管理后台发布的定义把标题、标签、说明和选项保存为四语对象。
+ * 返回去掉 locales 的副本，不修改存储的定义。
+ */
+export function localizeManifestForLocale(manifest: unknown, locale: string): Record<string, unknown> {
+  const raw = (manifest ?? {}) as Record<string, unknown>;
+  const localesMap = raw.locales as Record<string, Record<string, unknown>> | undefined;
+  const base = localesMap?.[locale] ?? raw;
+  const out = structuredClone(base) as Record<string, unknown>;
+  delete out.locales;
+  const fallback = typeof out.defaultLanguage === "string" ? out.defaultLanguage : "zh-CN";
+  const pick = (value: unknown): unknown => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+    const map = value as Record<string, unknown>;
+    const chosen = map[locale] ?? map[fallback] ?? Object.values(map).find((v) => typeof v === "string" && v);
+    return typeof chosen === "string" ? chosen : "";
+  };
+  for (const k of ["title", "recipient", "purpose", "contact", "retention"]) if (k in out) out[k] = pick(out[k]);
+  if (Array.isArray(out.fields)) {
+    for (const f of out.fields as Record<string, unknown>[]) {
+      if (!f || typeof f !== "object") continue;
+      for (const k of ["label", "help"]) if (k in f) f[k] = pick(f[k]);
+      if (Array.isArray(f.options)) {
+        for (const o of f.options as Record<string, unknown>[]) if (o && typeof o === "object" && "label" in o) o.label = pick(o.label);
+      }
+    }
+  }
+  return out;
+}
 
 type GenericDomainOp = "required" | "format" | "length" | "numericRange" | "pattern" | "compare" | "requiredWhen" | "attachmentMatchesField";
 type ManifestRuleLike = {
@@ -355,12 +390,13 @@ export function createDomainPrecheckEvaluator(): PrecheckEvaluator {
           suggestion: copy.suggestion,
         };
       }
+      const builtin = builtinIssueCopy(issue.code, ctx.language);
       return {
         key: issue.key,
         code: issue.code,
         severity: issue.severity,
-        message: copy.message,
-        suggestion: copy.suggestion,
+        message: builtin?.message ?? copy.message,
+        suggestion: builtin?.suggestion ?? copy.suggestion,
       };
     });
   };
@@ -681,7 +717,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
           }
         }
         return {
-          manifest: res.manifest as unknown as AgentManifest,
+          manifest: localizeManifestForLocale(res.manifest, locale) as unknown as AgentManifest,
           locale,
           isPrivate,
         };
@@ -714,7 +750,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
       try {
         const c = await repo.getCase(toTenantCtx(ctx), caseId);
         return {
-          record: c as unknown as AgentCaseRecord,
+          record: localizeCaseCorrectionReason(c, locale) as unknown as AgentCaseRecord,
           locale,
         };
       } catch (err) {

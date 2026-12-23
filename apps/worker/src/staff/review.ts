@@ -1,3 +1,4 @@
+import { staffFormInfo } from "../../../../packages/adapters/d1/src/staff-form-info.ts";
 // A2A Form · G05 · 审核工作台：待办筛选、正式快照、受限原件、补件、收齐、转派与专员处置。
 // 经办人只能访问本机构、分配给自己、已正式提交的申请；只看正式快照，不看未提交的修改。
 import { pickText, type Locale } from "../../../../packages/forms/src/model.ts";
@@ -47,6 +48,8 @@ export interface InboxItem {
   escalated: boolean;
   needsManualReview: boolean;
   assignedToMe: boolean;
+  /** Applicant principal id, returned only to reviewers authorized for the case. */
+  applicantId: string;
 }
 
 const FIELD_KEY = /^[a-z][a-zA-Z0-9_]{0,63}$/;
@@ -114,9 +117,14 @@ export class ReviewService {
         const last = c.submissions[c.submissions.length - 1]!;
         const rs = reviewStatus(c) as ReviewStatus;
         const escalated = isEscalated(c);
+        const form = forms.get(c.slug);
+        const locked = form?.versions.find((v) => v.formVersion === c.formVersion) ?? form?.versions[form.versions.length - 1];
         const item: InboxItem & { sortAt: string } = {
           caseId: c.caseId,
           slug: c.slug,
+          // Only cases this reviewer may review reach this list (canReview above).
+          applicantId: c.applicantId,
+          ...(locked ? { form: staffFormInfo(locked.definition, c.slug) } : {}),
           receiptId: last.receiptId,
           round: c.submissions.length,
           submittedAt: last.submittedAt,
