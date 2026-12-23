@@ -17,7 +17,7 @@ const DETAILS_LABEL: L4 = { "zh-CN": "使用说明", en: "Usage details", ja: "�
 const DETAILS_HELP: L4 = { "zh-CN": "可分行填写，例如用途、时间和人数。", en: "You may write several lines, e.g. purpose, time and number of people.", ja: "用途、時間、人数などを複数行で記入できます。", es: "Puedes escribir varias líneas, por ejemplo, uso, horario y número de personas." };
 const NAME_LABEL: L4 = { "zh-CN": "申请人姓名", en: "Applicant name", ja: "申請者氏名", es: "Nombre del solicitante" };
 
-const FIRST = "第一行：社区读书会 <b>每周六</b>\n第二行：下午两点到四点\n第三行：约 12 人 <script>window.__taXss = 1<\/script>";
+const FIRST = "第一行：社区读书会 <b>每周六</b>\n第二行：下午两点到四点\n第三行：约 12 人 <script>window.__taXss = 1</script>";
 const SHORT = "太短\n了";
 const FIXED = "第一行：社区读书会（已补充时段）\n第二行：每周六下午两点到四点\n第三行：约 12 人，需要投影仪 & 幕布";
 

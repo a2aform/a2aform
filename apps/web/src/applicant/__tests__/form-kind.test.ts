@@ -37,7 +37,7 @@ describe("generic form display helpers (round 17)", () => {
 
   it("keeps line breaks and markup characters of textarea values as plain text", () => {
     const area: Field = { key: "usageDetails", type: "textarea", required: true, webOnly: false, label: "Usage details" };
-    const value = "第一行\n第二行 <b>bold</b>\n<script>alert(1)<\/script>";
+    const value = "第一行\n第二行 <b>bold</b>\n<script>alert(1)</script>";
     expect(displayFieldValue(area, value, t("en"))).toBe(value);
     expect(displayFieldValue(area, "", t("en"))).toBe("None");
   });
