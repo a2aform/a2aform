@@ -1,3 +1,4 @@
+import type { StaffFormInfo } from "./staff-form-info.ts";
 /**
  * Shared repository port types for G03 (D1 persistence and applicant/review API).
  * Designed to stay lightweight and adaptable when G00/G01/G02 merge shared packages.
@@ -174,6 +175,9 @@ export interface ReviewerSubmissionSummary {
 
 export interface ReviewerSubmissionDetail extends ReviewerSubmissionSummary {
   snapshot: Record<string, unknown>;
+  /** Form slug and localized label catalog of the locked form version (reviewer console i18n). */
+  slug?: string;
+  form?: StaffFormInfo;
   attachments: AttachmentView[];
   correction?: CorrectionView & { state: string; specialistId?: string | null };
 }

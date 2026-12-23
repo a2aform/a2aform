@@ -1,5 +1,6 @@
 import type { D1Database, D1PreparedStatement } from "./d1-client.ts";
 import { computeRequestRef, computeSnapshotRef } from "./snapshot.ts";
+import { staffFormInfo } from "./staff-form-info.ts";
 import { defaultPrecheckEvaluator } from "./default-precheck.ts";
 import { resolveManualReviewFieldKey } from "../../../forms/src/runtime.ts";
 import {
@@ -2207,6 +2208,27 @@ export class D1CaseRepository {
       this.#loadActiveCorrection(row.tenant_id, row.case_id),
     ]);
 
+    // Locked form definition of this submission, for localized labels in the reviewer console.
+    const snapshotVersion = (JSON.parse(row.snapshot_json) as { formVersion?: unknown }).formVersion;
+    const lockedVersion = typeof snapshotVersion === "number" ? snapshotVersion : undefined;
+    const defRow = await this.#db
+      .prepare(
+        `SELECT fv.definition_json, f.slug
+         FROM forms AS f
+         JOIN form_versions AS fv ON fv.tenant_id = f.tenant_id AND fv.form_id = f.form_id
+         WHERE f.tenant_id = ?1 AND f.form_id = ?2
+         ORDER BY CASE WHEN fv.form_version = ?3 THEN 0 ELSE 1 END, fv.form_version DESC
+         LIMIT 1`,
+      )
+      .bind(row.tenant_id, row.form_id, lockedVersion ?? -1)
+      .first<{ definition_json: string; slug: string }>();
+    let formInfo: ReturnType<typeof staffFormInfo> | undefined;
+    try {
+      formInfo = defRow ? staffFormInfo(JSON.parse(defRow.definition_json), defRow.slug) : undefined;
+    } catch {
+      formInfo = undefined;
+    }
+
     return {
       tenantId: row.tenant_id,
       reviewerId: row.reviewer_id,
@@ -2216,6 +2238,8 @@ export class D1CaseRepository {
       receiptId: row.receipt_id,
       submittedAt: toIso(row.submitted_at),
       reviewStatus: row.review_status,
+      ...(defRow ? { slug: defRow.slug } : {}),
+      ...(formInfo ? { form: formInfo } : {}),
       snapshot: JSON.parse(row.snapshot_json) as Record<string, unknown>,
       attachments: filesRes.results.map((f) => ({
         key: f.field_key,

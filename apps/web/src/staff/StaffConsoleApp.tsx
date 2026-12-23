@@ -1,10 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
+import { LOCALE_DICTIONARIES } from "../i18n";
+import { useI18n } from "../lib/i18n.tsx";
+import {
+  staffCorrectionStateLabel,
+  staffDateTime,
+  staffFieldLabel,
+  staffFieldValue,
+  staffFormTitle,
+  staffStatusLabel,
+  withLangQuery,
+  type StaffFormInfo,
+} from "./staff-labels.ts";
 
 interface StaffCaseSummary {
   caseId: string;
   slug: string;
   applicantId: string;
   status: string;
+  reviewStatus?: string;
+  submittedAt?: string;
+  form?: StaffFormInfo;
   version: number;
   updatedAt: string;
   submissionCount?: number;
@@ -36,6 +51,15 @@ interface StaffCaseDetail {
     state: string;
     reviewerId: string;
   }>;
+  form?: StaffFormInfo;
+}
+
+interface StaffCorrection {
+  correctionId: string;
+  keys: string[];
+  reason: string;
+  state: string;
+  reviewerId: string;
 }
 
 interface AdminFormItem {
@@ -89,6 +113,9 @@ export function StaffConsoleApp({
   slug?: string;
   onNavigate: (to: string) => void;
 }) {
+  const { locale, t } = useI18n();
+  const hasKey = (key: string) => Boolean(LOCALE_DICTIONARIES[locale]?.[key] ?? LOCALE_DICTIONARIES["zh-CN"]?.[key]);
+  const go = (to: string) => onNavigate(withLangQuery(to, typeof window !== "undefined" ? window.location.search : ""));
   const [csrfToken, setCsrfToken] = useState<string>("");
   const [principalId, setPrincipalId] = useState<string>("");
   const [cases, setCases] = useState<StaffCaseSummary[]>([]);
@@ -127,7 +154,8 @@ export function StaffConsoleApp({
       const res = await fetch(`/api/v1/staff/inbox?${qs.toString()}`, { credentials: "same-origin" });
       if (!res.ok) {
         const text = await res.text();
-        setError(`Failed to load staff queue (${res.status}): ${text}`);
+        void text;
+        setError(t("staffConsole.loadQueueFailed", { status: res.status }));
         return;
       }
       const data = (await res.json()) as { items?: StaffCaseSummary[]; cases?: StaffCaseSummary[]; nextCursor?: string | null };
@@ -159,7 +187,9 @@ export function StaffConsoleApp({
         fields?: Record<string, unknown>;
         attachments?: Array<{ key: string; attachmentId: string; fileName: string; mediaType?: string }>;
         receipts?: Array<{ receiptId: string; version: number; submittedAt: string }>;
-        corrections?: Array<{ correctionId: string; keys: string[]; reason: string; state: string; reviewerId: string }>;
+        corrections?: StaffCorrection[];
+        correction?: StaffCorrection;
+        form?: StaffFormInfo;
         snapshot?: {
           fields?: Record<string, unknown>;
           attachments?: Array<{ key: string; attachmentId: string; fileName: string; mediaType?: string }>;
@@ -170,7 +200,7 @@ export function StaffConsoleApp({
       const status = String(raw.status ?? raw.caseStatus ?? raw.reviewStatus ?? "SUBMITTED");
       setDetail({
         caseId: String(raw.caseId ?? id),
-        slug: raw.slug ?? "relocation",
+        slug: raw.slug ?? raw.form?.slug ?? "relocation",
         formVersion: Number(raw.formVersion ?? 3),
         applicantId: String(raw.applicantId ?? ""),
         status,
@@ -179,19 +209,20 @@ export function StaffConsoleApp({
         fields: raw.fields ?? snap.fields ?? {},
         attachments: raw.attachments ?? snap.attachments ?? [],
         receipts: raw.receipts ?? (raw.receiptId ? [{ receiptId: raw.receiptId, version: ver, submittedAt: String(raw.submittedAt ?? "") }] : []),
-        corrections: raw.corrections ?? [],
+        corrections: raw.corrections ?? (raw.correction ? [raw.correction] : []),
+        form: raw.form,
       });
       return;
     }
-    setError(`Failed to load case ${id} (${staffRes.status})`);
+    setError(t("staffConsole.loadCaseFailed", { caseId: id, status: staffRes.status }));
   }, []);
 
   const loadAdminForms = useCallback(async () => {
     setError(null);
     const res = await fetch("/api/v1/admin/forms", { credentials: "same-origin" });
     if (!res.ok) {
-      const text = await res.text();
-      setError(`Failed to load admin forms (${res.status}): ${text}`);
+      await res.text();
+      setError(t("staffConsole.loadQueueFailed", { status: res.status }));
       return;
     }
     const data = (await res.json()) as { items?: AdminFormItem[]; forms?: AdminFormItem[] };
@@ -222,7 +253,7 @@ export function StaffConsoleApp({
   const handleRequestCorrection = async () => {
     if (!detail) return;
     if (selectedKeys.length === 0) {
-      setError("Select at least one key to request correction.");
+      setError(t("staffConsole.selectKey"));
       return;
     }
     setBusy(true);
@@ -245,14 +276,14 @@ export function StaffConsoleApp({
         }),
       });
       if (!res.ok) {
-        const text = await res.text();
-        throw new Error(`Correction request failed (${res.status}): ${text}`);
+        await res.text();
+        throw new Error(t("staffConsole.correctionFailed", { status: res.status }));
       }
-      setMessage("Correction requested (status: NEEDS_INFO).");
+      setMessage(t("staffConsole.correctionRequested", { status: staffStatusLabel("NEEDS_INFO", detail.form, t, hasKey) }));
       setSelectedKeys([]);
       await loadCaseDetail(detail.caseId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err.message : t("staffConsole.actionFailed"));
     } finally {
       setBusy(false);
     }
@@ -276,13 +307,13 @@ export function StaffConsoleApp({
         body: JSON.stringify({ version: detail.version }),
       });
       if (!res.ok) {
-        const text = await res.text();
-        throw new Error(`Accept failed (${res.status}): ${text}`);
+        await res.text();
+        throw new Error(t("staffConsole.acceptFailed", { status: res.status }));
       }
-      setMessage("Materials marked complete (status: ACCEPTED).");
+      setMessage(t("staffConsole.accepted", { status: staffStatusLabel("ACCEPTED", detail.form, t, hasKey) }));
       await loadCaseDetail(detail.caseId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err.message : t("staffConsole.actionFailed"));
     } finally {
       setBusy(false);
     }
@@ -292,15 +323,15 @@ export function StaffConsoleApp({
     <div style={{ maxWidth: 960, margin: "0 auto", padding: "24px 16px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: 22 }}>Staff &amp; Admin Console</h1>
+          <h1 style={{ margin: 0, fontSize: 22 }}>{t("staffConsole.title")}</h1>
           <p style={{ margin: "4px 0 0", fontSize: 13, color: "#666" }}>
-            Signed in as: <code>{principalId || "anonymous"}</code>
+            {t("nav.signedInAs", { name: principalId || t("staffConsole.anonymous") })}
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <button type="button" onClick={() => onNavigate("/staff")}>Review Queue</button>
-          <button type="button" onClick={() => onNavigate("/admin/forms")}>Admin Forms</button>
-          <button type="button" onClick={() => onNavigate("/f/relocation")}>Applicant Form</button>
+          <button type="button" onClick={() => go("/staff")}>{t("staffConsole.reviewQueue")}</button>
+          <button type="button" onClick={() => go("/admin/forms")}>{t("staffConsole.adminForms")}</button>
+          <button type="button" onClick={() => go("/f/relocation")}>{t("staffConsole.applicantForm")}</button>
         </div>
       </div>
 
@@ -318,38 +349,40 @@ export function StaffConsoleApp({
 
       {view === "staff-queue" ? (
         <section>
-          <h2>Assigned Cases ({cases.length})</h2>
+          <h2>{t("staffConsole.assignedCases", { count: cases.length })}</h2>
           {cases.length === 0 ? (
-            <p>No submitted cases in your review queue yet.</p>
+            <p data-testid="staff-queue-empty">{t("staffConsole.emptyQueue")}</p>
           ) : (
             <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
             <table style={{ width: "100%", minWidth: 640, borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid #e5e7eb" }}>
-                  <th style={{ padding: 8 }}>Case ID</th>
-                  <th style={{ padding: 8 }}>Form</th>
-                  <th style={{ padding: 8 }}>Applicant</th>
-                  <th style={{ padding: 8 }}>Status</th>
-                  <th style={{ padding: 8 }}>Version</th>
-                  <th style={{ padding: 8 }}>Action</th>
+                  <th style={{ padding: 8 }}>{t("staffConsole.col.caseId")}</th>
+                  <th style={{ padding: 8 }}>{t("staffConsole.col.form")}</th>
+                  <th style={{ padding: 8 }}>{t("staffConsole.col.applicant")}</th>
+                  <th style={{ padding: 8 }}>{t("staffConsole.col.status")}</th>
+                  <th style={{ padding: 8 }}>{t("staffConsole.col.version")}</th>
+                  <th style={{ padding: 8 }}>{t("staffConsole.col.action")}</th>
                 </tr>
               </thead>
               <tbody>
                 {cases.map((c) => (
                   <tr key={c.caseId} style={{ borderBottom: "1px solid #f3f4f6" }}>
                     <td style={{ padding: 8 }}><code>{c.caseId}</code></td>
-                    <td style={{ padding: 8 }}>{c.slug}</td>
+                    <td style={{ padding: 8 }} data-form-slug={c.slug}>{c.form ? staffFormTitle(c.form, locale, c.slug) : c.slug}</td>
                     <td style={{ padding: 8 }}><code>{c.applicantId}</code></td>
-                    <td style={{ padding: 8 }}><strong>{c.status}</strong></td>
-                    <td style={{ padding: 8 }}>v{c.version}</td>
+                    <td style={{ padding: 8 }} data-testid={`staff-queue-status-${c.caseId}`} data-status={c.status || c.reviewStatus || ""}>
+                      <strong>{staffStatusLabel(c.status || c.reviewStatus || "", c.form, t, hasKey)}</strong>
+                    </td>
+                    <td style={{ padding: 8 }}>{t("common.version", { version: c.version })}</td>
                     <td style={{ padding: 8 }}>
                       <button
                         type="button"
                         style={{ whiteSpace: "nowrap" }}
                         data-testid={`staff-case-${c.caseId}`}
-                        onClick={() => onNavigate(`/staff/cases/${encodeURIComponent(c.caseId)}`)}
+                        onClick={() => go(`/staff/cases/${encodeURIComponent(c.caseId)}`)}
                       >
-                        Review Case
+                        {t("staffConsole.reviewCase")}
                       </button>
                     </td>
                   </tr>
@@ -363,50 +396,78 @@ export function StaffConsoleApp({
 
       {view === "staff-case" && detail ? (
         <section>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+            <div>
             <h2 style={{ margin: 0 }}>
-              Case <code>{detail.caseId}</code>
-            </h2>
+              {t("staffConsole.caseHeading", { caseId: detail.caseId })}
+              </h2>
+              {detail.form ? (
+                <div data-testid="staff-case-form" style={{ fontSize: 14, color: "#555", marginTop: 4 }}>
+                  {staffFormTitle(detail.form, locale, detail.slug ?? "")}
+                </div>
+              ) : null}
+            </div>
             <span data-testid="staff-case-status" data-status={detail.status} style={{ fontWeight: 600 }}>
-              {detail.status} (v{detail.version})
+              {staffStatusLabel(detail.status, detail.form, t, hasKey)} ({t("common.version", { version: detail.version })})
             </span>
           </div>
 
           <div style={{ display: "grid", gap: 16, gridTemplateColumns: "1fr 1fr", marginBottom: 20 }}>
             <div style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: 14 }}>
-              <h3 style={{ marginTop: 0 }}>Submitted Fields</h3>
-              <dl style={{ margin: 0, fontSize: 13 }}>
+              <h3 style={{ marginTop: 0 }}>{t("staffConsole.submittedFields")}</h3>
+              <dl style={{ margin: 0, fontSize: 13 }} data-testid="staff-case-fields">
                 {Object.entries(detail.fields ?? {}).map(([k, v]) => (
-                  <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", borderBottom: "1px solid #f3f4f6" }}>
-                    <dt style={{ fontWeight: 600 }}>{k}</dt>
-                    <dd style={{ margin: 0 }}>{String(v ?? "")}</dd>
+                  <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "4px 0", borderBottom: "1px solid #f3f4f6" }}>
+                    <dt style={{ fontWeight: 600 }} data-field-key={k}>{staffFieldLabel(detail.form, k, locale)}</dt>
+                    <dd style={{ margin: 0 }}>{staffFieldValue(detail.form, k, v, locale, t)}</dd>
                   </div>
                 ))}
+                {Object.keys(detail.fields ?? {}).length === 0 ? <p style={{ margin: 0 }}>{t("staffConsole.noFields")}</p> : null}
               </dl>
             </div>
 
             <div style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: 14 }}>
-              <h3 style={{ marginTop: 0 }}>Attachments &amp; Receipts</h3>
-              <ul style={{ paddingLeft: 18, fontSize: 13 }}>
+              <h3 style={{ marginTop: 0 }}>{t("staffConsole.attachments")}</h3>
+              <ul style={{ paddingLeft: 18, fontSize: 13 }} data-testid="staff-case-attachments">
                 {(detail.attachments ?? []).map((a) => (
-                  <li key={a.attachmentId}>
-                    <strong>{a.key}</strong>: <code>{a.fileName}</code>
+                  <li key={a.attachmentId} data-field-key={a.key}>
+                    <strong>{staffFieldLabel(detail.form, a.key, locale)}</strong>: <code>{a.fileName}</code>
+                    {a.mediaType ? <span style={{ color: "#666" }}> ({a.mediaType})</span> : null}
                   </li>
                 ))}
               </ul>
-              <h4>Receipts ({detail.receipts?.length ?? 0})</h4>
-              <ul style={{ paddingLeft: 18, fontSize: 13 }}>
+              {(detail.attachments ?? []).length === 0 ? <p style={{ fontSize: 13 }}>{t("staffConsole.noAttachments")}</p> : null}
+              <h4>{t("staffConsole.receipts", { count: detail.receipts?.length ?? 0 })}</h4>
+              <ul style={{ paddingLeft: 18, fontSize: 13 }} data-testid="staff-case-receipts">
                 {(detail.receipts ?? []).map((r) => (
                   <li key={r.receiptId}>
-                    <code>{r.receiptId}</code> (v{r.version}, {r.submittedAt})
+                    {t("staffConsole.receiptItem", { receiptId: r.receiptId, version: r.version, time: staffDateTime(r.submittedAt, locale) })}
                   </li>
                 ))}
               </ul>
+              {(detail.receipts ?? []).length === 0 ? <p style={{ fontSize: 13 }}>{t("staffConsole.noReceipts")}</p> : null}
+              {(detail.corrections ?? []).length > 0 ? (
+                <>
+                  <h4>{t("staffConsole.corrections")}</h4>
+                  <ul style={{ paddingLeft: 18, fontSize: 13 }} data-testid="staff-case-corrections">
+                    {(detail.corrections ?? []).map((c) => (
+                      <li key={c.correctionId}>
+                        {t("staffConsole.correctionItem", {
+                          keys: c.keys.map((k) => staffFieldLabel(detail.form, k, locale)).join(", "),
+                          reason: c.reason,
+                        })}
+                        {" "}
+                        <span data-state={c.state}>({staffCorrectionStateLabel(c.state === "CLOSED" ? "RESOLVED" : c.state, t, hasKey)})</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
             </div>
           </div>
 
           <div style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: 16, marginBottom: 16 }}>
-            <h3 style={{ marginTop: 0 }}>Request Single-Item Correction</h3>
+            <h3 style={{ marginTop: 0 }}>{t("staffConsole.requestCorrectionTitle")}</h3>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
               {correctionKeyOptions(detail).map((key) => (
                 <label key={key} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}>
@@ -416,7 +477,7 @@ export function StaffConsoleApp({
                     checked={selectedKeys.includes(key)}
                     onChange={() => toggleKey(key)}
                   />
-                  {key}
+                  <span data-field-key={key}>{staffFieldLabel(detail.form, key, locale)}</span>
                 </label>
               ))}
             </div>
@@ -424,7 +485,8 @@ export function StaffConsoleApp({
               data-testid="staff-correction-reason"
               rows={3}
               style={{ width: "100%", marginBottom: 10, padding: 8 }}
-              placeholder="Explain which item needs replacement..."
+              placeholder={t("staffConsole.reasonPlaceholder")}
+              aria-label={t("review.reason")}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
@@ -435,7 +497,7 @@ export function StaffConsoleApp({
                 disabled={busy || detail.status !== "SUBMITTED"}
                 onClick={() => void handleRequestCorrection()}
               >
-                Request Correction
+                {t("staffConsole.requestCorrection")}
               </button>
               <button
                 type="button"
@@ -444,7 +506,7 @@ export function StaffConsoleApp({
                 onClick={() => void handleAccept()}
                 style={{ fontWeight: 600 }}
               >
-                Mark Complete (ACCEPT)
+                {t("staffConsole.accept")}
               </button>
             </div>
           </div>
@@ -453,27 +515,27 @@ export function StaffConsoleApp({
 
       {(view === "admin-forms" || view === "admin-form") ? (
         <section>
-          <h2>Published &amp; Draft Forms {slug ? `(${slug})` : ""}</h2>
+          <h2>{t("staffConsole.adminFormsHeading")} {slug ? `(${slug})` : ""}</h2>
           {forms.length === 0 ? (
-            <p>No forms returned (requires EDITOR / FORM_ADMIN role).</p>
+            <p>{t("staffConsole.noForms")}</p>
           ) : (
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid #e5e7eb" }}>
-                  <th style={{ padding: 8 }}>Slug</th>
-                  <th style={{ padding: 8 }}>Enabled</th>
+                  <th style={{ padding: 8 }}>{t("staffConsole.col.slug")}</th>
+                  <th style={{ padding: 8 }}>{t("staffConsole.col.enabled")}</th>
                   <th style={{ padding: 8 }}>MCP</th>
                   <th style={{ padding: 8 }}>A2A</th>
-                  <th style={{ padding: 8 }}>Version</th>
+                  <th style={{ padding: 8 }}>{t("staffConsole.col.version")}</th>
                 </tr>
               </thead>
               <tbody>
                 {forms.map((f) => (
                   <tr key={f.formId} style={{ borderBottom: "1px solid #f3f4f6" }}>
                     <td style={{ padding: 8 }}><code>{f.slug}</code></td>
-                    <td style={{ padding: 8 }}>{f.enabled ? "Published" : "Paused"}</td>
-                    <td style={{ padding: 8 }}>{f.mcpEnabled ? "ON" : "OFF"}</td>
-                    <td style={{ padding: 8 }}>{f.a2aEnabled ? "ON" : "OFF"}</td>
+                    <td style={{ padding: 8 }}>{f.enabled ? t("staffConsole.published") : t("staffConsole.paused")}</td>
+                    <td style={{ padding: 8 }}>{f.mcpEnabled ? t("staffConsole.on") : t("staffConsole.off")}</td>
+                    <td style={{ padding: 8 }}>{f.a2aEnabled ? t("staffConsole.on") : t("staffConsole.off")}</td>
                     <td style={{ padding: 8 }}>v{f.latestVersion ?? 1}</td>
                   </tr>
                 ))}
