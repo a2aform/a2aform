@@ -15,6 +15,7 @@ const suites = [
     "packages/adapters/identity/test/identity.test.ts",
     "packages/adapters/identity/test/security-edges.test.ts",
     "packages/adapters/identity/test/remote-oidc-verifier.test.ts",
+    "packages/adapters/identity/test/domain-verification.test.ts",
     "apps/worker/src/identity/routes.test.ts",
     "apps/worker/src/identity/oauth-browser.test.ts",
     "apps/worker/src/identity/oauth-hardening.test.ts",
@@ -51,6 +52,7 @@ const suites = [
     "apps/worker/src/upload-without-storage.test.ts",
     "apps/worker/src/seed-file-concurrency.test.ts",
     "apps/worker/src/spa-html-lang.test.ts",
+    "apps/worker/src/af053-customer-domain.test.ts",
   ]],
 ];
 
