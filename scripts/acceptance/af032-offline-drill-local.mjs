@@ -21,6 +21,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { request as httpRequest } from "node:http";
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,7 +95,7 @@ execFileSync(wrangler, ["d1", "execute", "a2aform-self-db", "--local", "--config
 // Register the intranet-style address as a verified host of the same organization, as an
 // operator would for an intranet deployment.
 const hostSql = path.join(work, "intranet-host.sql");
-writeFileSync(hostSql, "INSERT OR REPLACE INTO tenant_hosts (hostname, tenant_id, state, verified_at, verification_token, https_enabled) VALUES ('" + intranetIp + "', 't_qingyu', 'ACTIVE', 1766390400, 'local-verified', 1);\n");
+writeFileSync(hostSql, "INSERT OR REPLACE INTO tenant_hosts (hostname, tenant_id, state, verified_at, verification_token, https_enabled) VALUES ('" + intranetIp + "', 't_qingyu', 'ACTIVE', 1766390400, 'local-verified', 1), ('forms.intranet.test', 't_qingyu', 'ACTIVE', 1766390400, 'local-verified', 1);\n");
 execFileSync(wrangler, ["d1", "execute", "a2aform-self-db", "--local", "--config", config, "--persist-to", persist, "--file", hostSql], { cwd: root, stdio: "pipe", env });
 
 let proc = null;
@@ -172,6 +173,26 @@ try {
   probe.intranetManifest = await fetch(intranetOrigin + "/api/v1/forms/relocation/manifest").then(async (r) => ({ status: r.status }));
   probe.intranetLocalLogin = await fetch(intranetOrigin + "/auth/local-login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ principalId: "u_linxia", tenantId: "t_qingyu" }) }).then(async (r) => ({ status: r.status, body: (await r.text()).slice(0, 200) }));
   probe.intranetAuthLogin = await fetch(intranetOrigin + "/auth/login?returnTo=/f/relocation", { redirect: "manual" }).then(async (r) => ({ status: r.status, location: r.headers.get("location"), body: (await r.text()).slice(0, 200) }));
+  // Host header with a non-default port on an intranet name or IP (node:http can set Host).
+  const hostProbe = (host, p, method = "GET") => new Promise((resolveProbe) => {
+    const r = httpRequest({ host: intranetIp, port, method, path: p, headers: { host, ...(method === "POST" ? { "content-type": "application/json" } : {}) } }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => { let code = null; try { code = JSON.parse(Buffer.concat(chunks).toString("utf8")).code ?? null; } catch { /* html */ } resolveProbe({ status: res.statusCode, code }); });
+    });
+    r.on("error", (e) => resolveProbe({ error: String(e) }));
+    if (method === "POST") r.write(JSON.stringify({ principalId: "u_linxia", tenantId: "t_qingyu" }));
+    r.end();
+  });
+  probe.hostHeaderWithPort = {};
+  for (const h of ["forms.intranet.test", "forms.intranet.test:" + port, intranetIp, intranetIp + ":" + port, "127.0.0.1:" + port]) {
+    probe.hostHeaderWithPort[h] = {
+      formPage: await hostProbe(h, "/f/relocation"),
+      manifest: await hostProbe(h, "/api/v1/forms/relocation/manifest"),
+      authLogin: await hostProbe(h, "/auth/login?returnTo=/f/relocation"),
+      localLogin: await hostProbe(h, "/auth/local-login", "POST"),
+    };
+  }
   evidence.loginAndIntranetProbes = probe;
   step("login and intranet probes", probe);
 

@@ -461,7 +461,8 @@ async function handleDomains(req: Request, env: WorkerEnv, url: URL, hostname: s
         const body = await readJson(req);
         if (typeof body.hostname !== "string") return err(400, "INVALID_REQUEST", "hostname is required.");
         const rec = await domainService.requestDomainBinding(actor.tenantId, body.hostname);
-        return json(hostView(rec), 201);
+        // AF-053: a same-organization re-request of an ACTIVE binding is idempotent and returns 200.
+        return json(hostView(rec), rec.state === "ACTIVE" ? 200 : 201);
       }
       return err(405, "METHOD_NOT_ALLOWED", "Use GET or POST.");
     }
@@ -473,6 +474,28 @@ async function handleDomains(req: Request, env: WorkerEnv, url: URL, hostname: s
       const rec = await store.getHost(hostname.toLowerCase());
       if (!rec || rec.tenantId !== actor.tenantId) return err(404, "NOT_FOUND", "Hostname binding not found.");
       return json(hostView(rec));
+    }
+    if (!action && m === "DELETE") {
+      // AF-053: organization administrator unbinds its own domain. Same RBAC as the other
+      // domain routes (browser session + tenant/form admin), recorded in config_audit_events.
+      const res = await domainService.unbindDomainBinding(actor.tenantId, hostname);
+      if (res.changed) {
+        await db
+          .prepare(
+            "INSERT INTO config_audit_events (tenant_id, event_id, actor_id, resource_kind, resource_id, action, detail_json, request_id, occurred_at) VALUES (?1, ?2, ?3, 'domain', ?4, 'DOMAIN_UNBOUND', ?5, ?6, ?7)",
+          )
+          .bind(
+            actor.tenantId,
+            "evt_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16),
+            actor.principalId,
+            res.record.hostname,
+            JSON.stringify({ channel: "WEB", outcome: "ALLOW", previousState: res.previousState, state: res.record.state }),
+            req.headers.get("x-request-id"),
+            Math.floor(Date.now() / 1000),
+          )
+          .run();
+      }
+      return json(hostView(res.record));
     }
     return err(404, "NOT_FOUND", "Unknown domain route.");
   } catch (e) {

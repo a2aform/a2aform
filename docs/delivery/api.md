@@ -48,7 +48,7 @@
 | `POST /api/v1/staff/cases/{caseId}/resolve-exception` | 处理人工复核例外。 |
 | `GET/POST /api/v1/admin/forms`、`GET /api/v1/admin/forms/{slug}` | 表单列表、创建草案、读取草案。 |
 | `POST .../preview`、`.../publish`、`.../pause`、`.../resume`、`.../channels`、`GET .../share`、`.../qr.svg` | 预览、发布、暂停、恢复、通道开关和分享。 |
-| `GET/POST /api/v1/admin/domains`、`GET /api/v1/admin/domains/{hostname}`、`POST .../verify` | 自定义域名绑定与验证。 |
+| `GET/POST /api/v1/admin/domains`、`GET /api/v1/admin/domains/{hostname}`、`POST .../verify`、`DELETE /api/v1/admin/domains/{hostname}` | 自定义域名绑定、验证与解绑。同一机构再次申请已生效的域名时幂等返回 ACTIVE。 |
 
 ## 助手通道
 

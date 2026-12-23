@@ -214,6 +214,15 @@ try {
   const reVerify = await req("POST", "/api/v1/admin/domains/" + CUSTOM + "/verify", { cookie: adminA.cookie, csrf: adminA.csrf });
   rec("re-verify after re-request (TXT still published)", brief(reVerify));
 
+  // RBAC on unbind: applicant, another organization and an agent token must not unbind.
+  const rbac = {};
+  rbac.applicant = brief(await req("DELETE", "/api/v1/admin/domains/" + CUSTOM, { cookie: applicant.cookie, csrf: applicant.csrf }));
+  rbac.tenantBAdmin = brief(await req("DELETE", "/api/v1/admin/domains/" + CUSTOM, { cookie: adminB.cookie, csrf: adminB.csrf, host: "other.localhost" }));
+  rbac.agentToken = brief(await req("DELETE", "/api/v1/admin/domains/" + CUSTOM, { bearer: AGENT }));
+  rbac.anonymous = brief(await req("DELETE", "/api/v1/admin/domains/" + CUSTOM, {}));
+  rbac.stateAfterDeniedAttempts = (await req("GET", "/api/v1/admin/domains/" + CUSTOM, { cookie: adminA.cookie })).body?.state ?? null;
+  rec("unbind RBAC: denied callers", rbac);
+
   // unbind through the API
   const del = await req("DELETE", "/api/v1/admin/domains/" + CUSTOM, { cookie: adminA.cookie, csrf: adminA.csrf });
   rec("DELETE /api/v1/admin/domains/{hostname}", { ...brief(del), body: del.text.slice(0, 160) });
@@ -224,16 +233,18 @@ try {
   const patch = await req("PATCH", "/api/v1/admin/domains/" + CUSTOM, { body: { state: "DISABLED" }, cookie: adminA.cookie, csrf: adminA.csrf });
   rec("PATCH /api/v1/admin/domains/{hostname} state DISABLED", { ...brief(patch), body: patch.text.slice(0, 160) });
 
-  // unbind simulated at the database level (no product API): set DISABLED as an operator would
-  await stop();
-  const dis = path.join(work, "disable.sql");
-  writeFileSync(dis, "UPDATE tenant_hosts SET state = 'DISABLED', https_enabled = 0 WHERE hostname = '" + CUSTOM + "';\n");
-  execFileSync(wrangler, ["d1", "execute", "a2aform-self-db", "--local", "--config", config, "--persist-to", persist, "--file", dis], { cwd: root, stdio: "pipe", env });
-  await start();
-  rec("operator sets host DISABLED directly in D1 (no unbind API exists)", {});
-  await probeHost("probe custom host after DISABLED", CUSTOM, applicant, submitted);
+  // unbind through the product API
+  const del2 = await req("DELETE", "/api/v1/admin/domains/" + CUSTOM.toUpperCase(), { cookie: adminA.cookie, csrf: adminA.csrf });
+  rec("tenant A admin unbinds via DELETE /api/v1/admin/domains/{hostname} (uppercase spelling)", { ...brief(del2), body: del2.text.slice(0, 200) });
+  await probeHost("probe custom host after API unbind (DISABLED)", CUSTOM, applicant, submitted);
   const orig = await req("GET", "/api/v1/cases/" + submitted.caseId, { cookie: applicant.cookie });
-  rec("original host still serves the case after custom host DISABLED", { ...brief(orig), status_: orig.body?.status });
+  rec("original host still serves the case after API unbind", { ...brief(orig), status_: orig.body?.status });
+
+  const repeatUnbind = await req("DELETE", "/api/v1/admin/domains/" + CUSTOM, { cookie: adminA.cookie, csrf: adminA.csrf });
+  rec("repeat unbind of already DISABLED binding (idempotent)", brief(repeatUnbind));
+  await req("POST", "/local/test/dns", { body: { name: "_a2aform-verify." + CUSTOM, records: [token1] } });
+  const staleVerify = await req("POST", "/api/v1/admin/domains/" + CUSTOM + "/verify", { cookie: adminA.cookie, csrf: adminA.csrf });
+  rec("verify after unbind without a new request, old TXT still published", brief(staleVerify));
 
   // rejoin by same tenant
   const tokenBefore = token1;
@@ -249,10 +260,9 @@ try {
   rec("rejoin verify with the NEW TXT token", brief(newTok));
   await probeHost("probe custom host after rejoin verified", CUSTOM, applicant, submitted);
 
-  // rejoin by another tenant after DISABLED
-  await stop();
-  execFileSync(wrangler, ["d1", "execute", "a2aform-self-db", "--local", "--config", config, "--persist-to", persist, "--file", dis], { cwd: root, stdio: "pipe", env });
-  await start();
+  // rejoin by another tenant after tenant A unbinds through the API
+  const del3 = await req("DELETE", "/api/v1/admin/domains/" + CUSTOM, { cookie: adminA.cookie, csrf: adminA.csrf });
+  rec("tenant A admin unbinds again via API before tenant B rejoin", brief(del3));
   const bRejoin = await req("POST", "/api/v1/admin/domains", { body: { hostname: CUSTOM }, cookie: adminB.cookie, csrf: adminB.csrf, host: "other.localhost" });
   const tokenB = bRejoin.body?.verificationRecord?.value;
   rec("tenant B requests hostname previously DISABLED by tenant A", { ...brief(bRejoin), tenantId: bRejoin.body?.tenantId });

@@ -50,3 +50,27 @@
 - 客户域名下的登录、OIDC 回调和会话来源没有实现。在自定义主机上调用 /auth/local-login 返回 404。
 
 建议：AF-053 保持 NOT_RUN。所有权验证、证书待签发、激活前不共享数据、租户匹配，以及 DISABLED 后旧授权失效，这些在本地模拟状态下的表现符合预期。但产品没有解绑功能，没有真实的 DNS 和证书校验，也没有客户自有域名的托管接入。另外还发现再次申请会停用已生效域名的缺陷。本地模拟的结果只能作为参考证据。
+
+
+## 修复跟进（P1 第二轮，本地）
+
+本节记录对上一轮发现的三个问题的修复和复测。仍然只在本地运行，没有部署；qa/results/acceptance-results.csv 没有修改。证据目录：evidence/p1/fix2/（仓库外）。
+
+改动：
+- 重复申请缺陷（AF-053）：同一机构再次申请自己已经 ACTIVE 的主机名（包括大写写法）时，现在幂等返回 200，状态保持 ACTIVE，验证令牌不变。其他机构申请仍返回 409 HOST_ALREADY_BOUND。
+- 解绑（AF-053）：新增 DELETE /api/v1/admin/domains/{hostname}。权限与其他域名管理接口相同：必须是浏览器会话，并且是本机构的 TENANT_ADMIN、FORM_ADMIN 或 EDITOR。解绑后状态为 DISABLED，清除验证令牌、verifiedAt 和 httpsEnabled，并写入 config_audit_events（action DOMAIN_UNBOUND，不含令牌）。重复解绑幂等返回 200。解绑后直接验证返回 409 VERIFICATION_TOKEN_MISSING。重新接入需要再次申请，得到新的 TXT 令牌，旧令牌验证返回 409 TXT_RECORD_MISMATCH。其他机构的管理员解绑返回 404。OpenAPI 增加了该操作和重复申请的 200 响应；qa/check_contract.py 的操作数断言从 38 改为 39。
+- 内网 Host 端口（AF-032）：normalizeHostname 现在去掉任意数字端口（1 到 65535），不再只去掉 :443。非数字端口、超出范围的端口和 IPv6 字面量仍然无效。
+
+回归测试：packages/adapters/identity/test/identity.test.ts 新增 3 个用例，apps/worker/src/p1-domain-host.test.ts 新增 3 个本地 Worker 用例（已加入 tools/run-lane-tests.mjs）。在修复前的代码上，这 6 个用例全部失败；修复后全部通过。
+
+复测结果：
+- AF-053 演练（端口 8897，DNS 和证书为本地模拟）：再次申请自己的 ACTIVE 主机名（含大写）返回 200 ACTIVE，之后自定义主机上的 manifest、原会话和代理令牌读取案件都返回 200。解绑权限：申请人 403，机构乙管理员 404，代理令牌 403，匿名 401，尝试后状态仍为 ACTIVE。通过 API 解绑（大写写法）返回 200 DISABLED。解绑后自定义主机上的 manifest、原会话、代理令牌和回执附件都返回 401，原主机仍返回 200。重新接入得到新令牌；旧令牌 409 TXT_RECORD_MISMATCH，新令牌 200 ACTIVE。机构甲通过 API 解绑后，机构乙可以申请并验证该主机名，之后机构甲的会话和代理令牌在该主机上都返回 401。
+- AF-032 演练（unshare -rn，端口 8896）：ZL-2846 流程完成到 ACCEPTED，重启后 caseId、两份回执和附件 sha256 不变。浏览器 185 个请求全部发往 127.0.0.1:8896。Host 为 forms.intranet.test:8896 和 10.77.0.1:8896 时，/f/relocation 和 manifest 都返回 200，/auth/login 返回 503 OIDC_NOT_CONFIGURED（主机已识别，但没有配置登录）。此前这两项分别是 401 和 404 UNKNOWN_HOST。通过内网主机访问时，POST /auth/local-login 仍返回 404，因为本地测试登录只允许回环地址。
+- pnpm verify：全部通过。
+- 全量 Playwright，四个项目，127.0.0.1:8795，设置了 A2AFORM_WORKER_LOG 和 E2E_BASE_URL：244 通过，32 失败。这 32 个失败都是 8 个尚未自动化用例的占位测试在 4 个项目上的结果，真正的失败为 0。
+
+仍然存在的缺口：
+- AF-032：没有本地账号；非 local 环境下非回环主机的 HTTP 请求返回 308（HTTPS 跳转策略未改动）；只有 wrangler dev，没有离线发行包。
+- AF-053：非 local 环境没有真实的 DNS TXT 和证书校验；没有 Cloudflare for SaaS 客户主机名接入；客户域名下的登录未实现；没有管理界面。另外，会话不绑定主机，同一机构的另一个已生效自定义主机仍可使用原主机会话（与上一轮相同）。
+
+建议：AF-032 和 AF-053 都继续保持 NOT_RUN。
