@@ -50,6 +50,7 @@ const suites = [
     "apps/worker/src/form-link-mcp-discovery.test.ts",
     "apps/worker/src/upload-without-storage.test.ts",
     "apps/worker/src/seed-file-concurrency.test.ts",
+    "apps/worker/src/spa-html-lang.test.ts",
   ]],
 ];
 
