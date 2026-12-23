@@ -1518,19 +1518,21 @@ export class D1CaseRepository {
     }
 
     const caseView = await this.#buildCaseView(ctx, row);
-    // Round of this confirmation = 1 + submissions of this case made through confirmations
-    // created before it. Counting receipts + 1 is wrong once this confirmation is consumed.
+    // Round of this confirmation = 1 + submissions of this case made before it. Counting
+    // receipts + 1 is wrong once this confirmation is consumed. Order by case version, not by
+    // created_at: created_at is whole seconds and confirmation ids are random, so two
+    // confirmations in the same second could be ordered wrongly. A submission stores
+    // version = awaiting_version + 1, and every later confirmation has
+    // awaiting_version = checked_version + 1 > that submission version, while this
+    // confirmation's own submission has version = awaiting_version + 1.
     const earlier = await this.#db
       .prepare(
         `SELECT COUNT(*) AS n
          FROM submissions s
-         JOIN confirmations c
-           ON c.tenant_id = s.tenant_id AND c.confirmation_id = s.confirmation_id
          WHERE s.tenant_id = ?1 AND s.case_id = ?2
-           AND (c.created_at < ?3 OR (c.created_at = ?3 AND c.confirmation_id < ?4))
-           AND c.confirmation_id <> ?4`,
+           AND s.version <= ?3`,
       )
-      .bind(ctx.tenantId, conf.case_id, conf.created_at, conf.confirmation_id)
+      .bind(ctx.tenantId, conf.case_id, conf.awaiting_version)
       .first<{ n: number }>();
     return {
       confirmationId: conf.confirmation_id,

@@ -104,6 +104,67 @@ describe("low-severity gaps (round 18)", () => {
     assert.equal(firstAgain.json.round, 1, "initial confirmation keeps round 1 after the correction submission");
   });
 
+  it("confirmation round follows submission order when both confirmations are created in the same second", async () => {
+    const db = seeded();
+    const applicant = await login(db, "u_linxia");
+    const reviewer = await login(db, "r_hr1");
+    const created = await call(db, "POST", "/api/v1/forms/relocation/cases", { session: applicant, body: { formVersion: 3 } });
+    assert.equal(created.status, 201, created.text);
+    const caseId = created.json.caseId as string;
+    let view = await call(db, "GET", "/api/v1/cases/" + caseId, { session: applicant });
+    const patched = await call(db, "PATCH", "/api/v1/cases/" + caseId, { session: applicant, body: { version: view.json.version, fields: { renterName: "林夏", address: "青屿市松月路18号302室", leaseStart: "2026-06-01", leaseEnd: "2027-05-31", leaseNo: "ZL-2846" } } });
+    assert.equal(patched.status, 200, patched.text);
+    for (const [key, name] of [["leasePages", "lease-ZL-2846.pdf"], ["signedProof", "proof-ZL-2846.pdf"]] as const) {
+      view = await call(db, "GET", "/api/v1/cases/" + caseId, { session: applicant });
+      const fd = new FormData();
+      fd.set("key", key);
+      fd.set("version", String(view.json.version));
+      fd.set("file", new Blob([`%PDF-1.4\n% ${name}\n%%EOF\n`], { type: "application/pdf" }), name);
+      const up = await worker.fetch(new Request(ORIGIN + "/api/v1/cases/" + caseId + "/attachments", { method: "POST", headers: { cookie: applicant.cookie, "x-csrf-token": applicant.csrf, origin: ORIGIN, "idempotency-key": "lg18-same-sec-up-" + key + "-" + Date.now() }, body: fd }) as never, envOf(db), ctx);
+      assert.ok(up.status === 200 || up.status === 201, await up.text());
+    }
+    const first = await confirmRound(db, applicant, caseId);
+    const detail = await call(db, "GET", "/api/v1/reviewer/cases/" + caseId, { session: reviewer });
+    const corr = await call(db, "POST", "/api/v1/cases/" + caseId + "/corrections", { session: reviewer, body: { version: detail.json.version, keys: ["renterName"], reason: "请核对姓名（虚构测试）。" } });
+    assert.equal(corr.status, 201, corr.text);
+    view = await call(db, "GET", "/api/v1/cases/" + caseId, { session: applicant });
+    const fix = await call(db, "PATCH", "/api/v1/cases/" + caseId, { session: applicant, body: { version: view.json.version, fields: { renterName: "林夏（已核对）" } } });
+    assert.equal(fix.status, 200, fix.text);
+    const second = await confirmRound(db, applicant, caseId);
+
+    // Force the worst case: both confirmations in the same second, and the correction
+    // confirmation's random id sorting before the initial one.
+    const rows = db.raw.prepare("SELECT confirmation_id, awaiting_version, created_at FROM confirmations WHERE case_id = ? ORDER BY awaiting_version").all(caseId) as Array<{ confirmation_id: string; awaiting_version: number; created_at: number }>;
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0]!.confirmation_id, first.confId);
+    assert.equal(rows[1]!.confirmation_id, second.confId);
+    const sameSecond = Math.min(rows[0]!.created_at, rows[1]!.created_at);
+    db.raw.prepare("UPDATE confirmations SET created_at = ?, expires_at = ? + 600 WHERE case_id = ?").run(sameSecond, sameSecond, caseId);
+    if (!(second.confId < first.confId)) {
+      // Rename ids so the later confirmation sorts first; submissions reference confirmation_id.
+      const [lo, hi] = [second.confId, first.confId].sort();
+      db.raw.exec("PRAGMA foreign_keys = OFF");
+      for (const table of ["confirmations", "submissions"]) {
+        db.raw.prepare(`UPDATE ${table} SET confirmation_id = ? WHERE confirmation_id = ?`).run("cf_swap_tmp", hi);
+        db.raw.prepare(`UPDATE ${table} SET confirmation_id = ? WHERE confirmation_id = ?`).run(hi, lo);
+        db.raw.prepare(`UPDATE ${table} SET confirmation_id = ? WHERE confirmation_id = ?`).run(lo, "cf_swap_tmp");
+      }
+      db.raw.exec("PRAGMA foreign_keys = ON");
+    }
+    const after = db.raw.prepare("SELECT confirmation_id, awaiting_version, created_at FROM confirmations WHERE case_id = ? ORDER BY awaiting_version").all(caseId) as Array<{ confirmation_id: string; awaiting_version: number; created_at: number }>;
+    assert.equal(after[0]!.created_at, after[1]!.created_at, "both confirmations share created_at");
+    assert.ok(after[1]!.confirmation_id < after[0]!.confirmation_id, "correction confirmation id sorts before the initial one");
+    const initialId = after[0]!.confirmation_id;
+    const correctionId = after[1]!.confirmation_id;
+
+    const initial = await call(db, "GET", "/confirm/" + initialId, { session: applicant });
+    assert.equal(initial.status, 200, initial.text);
+    assert.equal(initial.json.round, 1, "initial confirmation keeps round 1 when created_at ties");
+    const correction = await call(db, "GET", "/confirm/" + correctionId, { session: applicant });
+    assert.equal(correction.status, 200, correction.text);
+    assert.equal(correction.json.round, 2, "correction confirmation keeps round 2 when created_at ties");
+  });
+
   it("channel-disabled messages exist in zh-CN, en, ja and es", () => {
     for (const channel of ["mcp", "a2a"] as const) {
       const msgs = ["zh-CN", "en", "ja", "es"].map((l) => channelDisabledMessage(channel, l, "form"));
