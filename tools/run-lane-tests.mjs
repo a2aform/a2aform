@@ -10,6 +10,7 @@ const suites = [
     "packages/domain/src/__tests__/replay.test.ts",
     "packages/domain/src/__tests__/acceptance.test.ts",
     "packages/domain/src/__tests__/generic-rules.test.ts",
+    "packages/domain/src/__tests__/textarea-rules.test.ts",
   ]],
   ["G02 identity", [
     "packages/adapters/identity/test/identity.test.ts",
@@ -28,6 +29,7 @@ const suites = [
   ["G05 forms & staff", [
     "packages/forms/src/forms.test.ts",
     "packages/forms/src/generic-rules.test.ts",
+    "packages/forms/src/textarea.test.ts",
     "apps/worker/src/staff/review.test.ts",
     "apps/web/src/staff/staff-web.test.ts",
   ]],
@@ -57,6 +59,7 @@ const suites = [
     "apps/worker/src/generic-forms-r17.test.ts",
     "apps/worker/src/staff-console-i18n.test.ts",
     "apps/worker/src/low-gaps-r18.test.ts",
+    "apps/worker/src/textarea-r18.test.ts",
   ]],
 ];
 
