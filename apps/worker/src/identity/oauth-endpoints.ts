@@ -11,7 +11,15 @@ import {
   AGENT_SCOPES,
   getRegisteredClient,
   isAcceptableRedirectUri,
+  MAX_CLIENT_NAME_LENGTH,
+  MAX_REDIRECT_URIS,
+  MAX_REDIRECT_URI_LENGTH,
+  checkRegistrationRateLimit,
+  cleanupRegisteredClients,
+  hashRegistrationIp,
   listConsentForms,
+  makeRoomForClient,
+  touchRegisteredClient,
   negotiateOAuthLocale,
   putRegisteredClient,
   redirectUriMatches,
@@ -209,7 +217,7 @@ export async function handleStandardOAuthRoutes(
     });
   }
 
-  const forms = await listConsentForms(deps.browser, tenantId);
+  const forms = await listConsentForms(deps.browser, tenantId, session.principalId);
 
   if (method === "GET") {
     return renderConsentPage({
@@ -264,6 +272,8 @@ export async function handleStandardOAuthRoutes(
       codeChallengeMethod: "S256",
       redirectUri,
     });
+    // The applicant approved: the registration is in use and is kept by the scheduled cleanup.
+    await touchRegisteredClient(deps.browser, tenantId, client.clientId).catch(() => undefined);
     return redirectBack({ code: issued.code });
   } catch (err) {
     if (err instanceof IdentityError) return renderErrorPage(locale, "unavailable", err.status);
@@ -309,13 +319,19 @@ async function registerClient(request: Request, deps: OAuthEndpointDeps, tenantI
     return oauthError("invalid_client_metadata", "Registration request must be a JSON object.");
   }
   const redirectUris = body.redirect_uris;
-  if (!Array.isArray(redirectUris) || redirectUris.length === 0 || redirectUris.length > 10) {
-    return oauthError("invalid_redirect_uri", "redirect_uris must be a non-empty array of at most 10 URIs.");
+  if (!Array.isArray(redirectUris) || redirectUris.length === 0 || redirectUris.length > MAX_REDIRECT_URIS) {
+    return oauthError("invalid_redirect_uri", "redirect_uris must be a non-empty array of at most " + MAX_REDIRECT_URIS + " URIs.");
   }
   for (const u of redirectUris) {
-    if (typeof u !== "string" || !isAcceptableRedirectUri(u)) {
-      return oauthError("invalid_redirect_uri", "Each redirect URI must be https, http on loopback, or a native app scheme, without fragments.");
+    if (typeof u !== "string" || u.length > MAX_REDIRECT_URI_LENGTH || !isAcceptableRedirectUri(u)) {
+      return oauthError("invalid_redirect_uri", "Each redirect URI must be https, or http on a loopback host, at most " + MAX_REDIRECT_URI_LENGTH + " characters, without fragments.");
     }
+  }
+  if (new Set(redirectUris).size !== redirectUris.length) {
+    return oauthError("invalid_redirect_uri", "redirect_uris must not contain duplicates.");
+  }
+  if (body.client_name !== undefined && typeof body.client_name !== "string") {
+    return oauthError("invalid_client_metadata", "client_name must be a string.");
   }
   const authMethod = body.token_endpoint_auth_method;
   if (authMethod !== undefined && authMethod !== "none") {
@@ -331,7 +347,15 @@ async function registerClient(request: Request, deps: OAuthEndpointDeps, tenantI
   }
   const rawName = typeof body.client_name === "string" ? body.client_name : "";
   // Strip control characters; rendered escaped on the consent page.
-  const clientName = [...rawName].filter((ch) => { const c = ch.codePointAt(0) ?? 0; return c >= 0x20 && c !== 0x7f; }).join("").trim().slice(0, 100) || "MCP client";
+  // Strip control and format characters (including bidi overrides); rendered escaped on the consent page.
+  const clientName =
+    [...rawName]
+      .filter((ch) => !/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u.test(ch))
+      .join("")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, MAX_CLIENT_NAME_LENGTH)
+      .trim() || "MCP client";
   let clientUri: string | null = null;
   if (typeof body.client_uri === "string" && body.client_uri.length <= 2048) {
     try {
@@ -341,6 +365,19 @@ async function registerClient(request: Request, deps: OAuthEndpointDeps, tenantI
       clientUri = null;
     }
   }
+  // Unauthenticated endpoint: fixed-window limits per client IP and per organization, and a cap on stored clients.
+  const ipHash = await hashRegistrationIp(clientIp(request));
+  const limit = await checkRegistrationRateLimit(deps.browser, tenantId, ipHash);
+  if (!limit.allowed) {
+    return json(
+      { error: "temporarily_unavailable", error_description: "Too many client registrations. Try again later." },
+      429,
+      { "retry-after": String(limit.retryAfterSeconds) },
+    );
+  }
+  if (!(await makeRoomForClient(deps.browser, tenantId))) {
+    return oauthError("temporarily_unavailable", "This organization has reached its limit of registered clients.", 429);
+  }
   const client: RegisteredOAuthClient = {
     tenantId,
     clientId: `mcp_client_${generateRandomToken(18)}`,
@@ -348,6 +385,7 @@ async function registerClient(request: Request, deps: OAuthEndpointDeps, tenantI
     clientUri,
     redirectUris: redirectUris as string[],
     createdAt: Date.now(),
+    registeredIpHash: ipHash,
   };
   await putRegisteredClient(deps.browser, client);
   return json(
@@ -364,3 +402,12 @@ async function registerClient(request: Request, deps: OAuthEndpointDeps, tenantI
     201,
   );
 }
+
+/** Client address for registration limits: Cloudflare's connecting IP (not client-spoofable), else a shared bucket. */
+export function clientIp(request: Request): string {
+  const cf = request.headers.get("cf-connecting-ip")?.trim();
+  if (cf) return cf.toLowerCase();
+  return "unknown";
+}
+
+export { cleanupRegisteredClients };

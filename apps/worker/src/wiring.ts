@@ -1,4 +1,4 @@
-import type { OAuthBrowserDeps } from "./identity/oauth-browser.ts";
+import { cleanupRegisteredClients, type OAuthBrowserDeps } from "./identity/oauth-browser.ts";
 import {
   AppError,
   type JobsPort,
@@ -1338,6 +1338,19 @@ export function createIntegratedWorkerHandler(
         // Attachment objects are stored under tenants/<tenant>/...; the default "t/" prefix never matched them.
         objectPrefix: "tenants/",
       });
+      // Expire dynamically registered OAuth clients that were never used (or long idle)
+      // and stale registration rate-limit counters. Failures (e.g. migration not yet applied)
+      // are logged and never block the other scheduled jobs.
+      if (db) {
+        try {
+          const removed = await cleanupRegisteredClients({ db: db as unknown as OAuthBrowserDeps["db"] });
+          if (removed.unused || removed.idle) {
+            console.log(JSON.stringify({ level: "info", event: "oauth_clients.cleanup", ...removed }));
+          }
+        } catch {
+          console.warn(JSON.stringify({ level: "warn", event: "oauth_clients.cleanup_failed" }));
+        }
+      }
     },
   };
 

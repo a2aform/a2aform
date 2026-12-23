@@ -15,6 +15,7 @@ Formal Cloudflare D1 (SQLite) migrations owned by lane G03.
   - Additive metadata columns on `cases`, `uploads`, `corrections`, `audit_events`, and `outbox`.
 
 - `0004_oauth_clients.sql`: Adds `oauth_clients` for dynamically registered public OAuth clients (RFC 7591) used by generic MCP assistants. Stores no secrets.
+- `0005_oauth_client_limits.sql`: Adds `oauth_registration_limits` (fixed-window counters for dynamic client registration) and `oauth_clients.last_used_at` / `registered_ip_hash` so unused registrations can expire.
 
 ## Verification
 

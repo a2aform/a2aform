@@ -22,6 +22,10 @@ export interface RegisteredOAuthClient {
   clientUri: string | null;
   redirectUris: string[];
   createdAt: number;
+  /** SHA-256 prefix of the registering IP (never the raw address); used for per-IP quotas. */
+  registeredIpHash?: string | null;
+  /** Last time the client reached the consent page or completed an authorization (ms). */
+  lastUsedAt?: number | null;
 }
 
 export interface ConsentFormOption {
@@ -29,7 +33,32 @@ export interface ConsentFormOption {
   slug: string;
   titles: Partial<Record<OAuthLocale, string>>;
   recipient: Partial<Record<OAuthLocale, string>>;
+  /** In-memory fallback only: mirrors the published definition's visibility rules. */
+  visibility?: "public" | "private";
+  allowedApplicants?: string[] | null;
 }
+
+// ---------------------------------------------------------------------------
+// Dynamic registration limits
+// ---------------------------------------------------------------------------
+
+export const REGISTRATION_LIMITS = {
+  /** Registrations allowed per client IP per window. */
+  perIp: 20,
+  /** Registrations allowed per organization (tenant) per window. */
+  perTenant: 200,
+  windowMs: 60 * 60 * 1000,
+  /** Maximum stored registrations per organization; oldest unused ones are dropped first. */
+  maxClientsPerTenant: 1000,
+  /** Registrations that never completed an authorization expire after this idle period. */
+  unusedTtlMs: 7 * 24 * 60 * 60 * 1000,
+  /** Registrations that completed at least one authorization expire after this idle period. */
+  idleTtlMs: 90 * 24 * 60 * 60 * 1000,
+} as const;
+
+export const MAX_REDIRECT_URIS = 5;
+export const MAX_REDIRECT_URI_LENGTH = 512;
+export const MAX_CLIENT_NAME_LENGTH = 100;
 
 /** Minimal D1 surface used here (kept structural so tests can pass fakes). */
 export interface OAuthDb {
@@ -47,17 +76,174 @@ export interface OAuthBrowserDeps {
   /** In-memory fallback for unit tests / no-D1 isolates. */
   memoryClients?: Map<string, RegisteredOAuthClient>;
   memoryForms?: Map<string, ConsentFormOption[]>;
+  /** In-memory fixed-window counters used when no D1 binding exists. */
+  memoryLimits?: Map<string, { windowStart: number; count: number }>;
+  /** Injectable clock (ms) for tests. */
+  now?: () => number;
 }
 
 const fallbackClients = new Map<string, RegisteredOAuthClient>();
+const fallbackLimits = new Map<string, { windowStart: number; count: number }>();
+
+function nowMs(deps: OAuthBrowserDeps): number {
+  return deps.now ? deps.now() : Date.now();
+}
+
+export async function hashRegistrationIp(ip: string): Promise<string> {
+  const data = new TextEncoder().encode("a2aform-oauth-register:" + ip);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return [...digest.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function bumpCounter(deps: OAuthBrowserDeps, key: string, now: number): Promise<number> {
+  const windowMs = REGISTRATION_LIMITS.windowMs;
+  const windowStart = Math.floor(now / windowMs) * windowMs;
+  if (deps.db) {
+    const row = await deps.db
+      .prepare(
+        "INSERT INTO oauth_registration_limits (bucket_key, window_start, count) VALUES (?1, ?2, 1) " +
+          "ON CONFLICT(bucket_key) DO UPDATE SET count = CASE WHEN window_start = ?2 THEN count + 1 ELSE 1 END, window_start = ?2 " +
+          "RETURNING count",
+      )
+      .bind(key, windowStart)
+      .first<{ count: number }>();
+    return row?.count ?? 1;
+  }
+  const map = deps.memoryLimits ?? fallbackLimits;
+  const cur = map.get(key);
+  const next = cur && cur.windowStart === windowStart ? cur.count + 1 : 1;
+  map.set(key, { windowStart, count: next });
+  return next;
+}
+
+export interface RegistrationLimitResult {
+  allowed: boolean;
+  retryAfterSeconds: number;
+}
+
+/** Fixed-window rate limit for POST /oauth/register: per client IP and per organization. */
+export async function checkRegistrationRateLimit(
+  deps: OAuthBrowserDeps,
+  tenantId: string,
+  ipHash: string,
+): Promise<RegistrationLimitResult> {
+  const now = nowMs(deps);
+  const windowMs = REGISTRATION_LIMITS.windowMs;
+  const retryAfterSeconds = Math.max(1, Math.ceil(((Math.floor(now / windowMs) + 1) * windowMs - now) / 1000));
+  const ipCount = await bumpCounter(deps, "ip:" + tenantId + ":" + ipHash, now);
+  const tenantCount = await bumpCounter(deps, "tenant:" + tenantId, now);
+  const allowed = ipCount <= REGISTRATION_LIMITS.perIp && tenantCount <= REGISTRATION_LIMITS.perTenant;
+  return { allowed, retryAfterSeconds };
+}
+
+async function countTenantClients(deps: OAuthBrowserDeps, tenantId: string): Promise<number> {
+  if (deps.db) {
+    const row = await deps.db
+      .prepare("SELECT COUNT(*) AS n FROM oauth_clients WHERE tenant_id = ?1")
+      .bind(tenantId)
+      .first<{ n: number }>();
+    return row?.n ?? 0;
+  }
+  let n = 0;
+  for (const c of (deps.memoryClients ?? fallbackClients).values()) if (c.tenantId === tenantId) n++;
+  return n;
+}
+
+/**
+ * Keeps stored registrations per organization bounded. When the cap is reached, the
+ * registrations that never completed an authorization are removed oldest first; if
+ * every stored registration has been used, the new registration is refused.
+ */
+export async function makeRoomForClient(deps: OAuthBrowserDeps, tenantId: string): Promise<boolean> {
+  const cap = REGISTRATION_LIMITS.maxClientsPerTenant;
+  if ((await countTenantClients(deps, tenantId)) < cap) return true;
+  if (deps.db) {
+    await deps.db
+      .prepare(
+        "DELETE FROM oauth_clients WHERE tenant_id = ?1 AND client_id IN (" +
+          "SELECT c.client_id FROM oauth_clients c WHERE c.tenant_id = ?1 AND c.last_used_at IS NULL " +
+          "AND NOT EXISTS (SELECT 1 FROM agent_grants g WHERE g.tenant_id = c.tenant_id AND g.client_id = c.client_id) " +
+          "ORDER BY c.created_at ASC LIMIT ?2)",
+      )
+      .bind(tenantId, Math.max(1, Math.ceil(cap / 10)))
+      .run();
+    return (await countTenantClients(deps, tenantId)) < cap;
+  }
+  const map = deps.memoryClients ?? fallbackClients;
+  const unused = [...map.entries()]
+    .filter(([, c]) => c.tenantId === tenantId && !c.lastUsedAt)
+    .sort((a, b) => a[1].createdAt - b[1].createdAt)
+    .slice(0, Math.max(1, Math.ceil(cap / 10)));
+  for (const [k] of unused) map.delete(k);
+  return (await countTenantClients(deps, tenantId)) < cap;
+}
+
+/** Records that a registered client reached consent or completed an authorization. */
+export async function touchRegisteredClient(deps: OAuthBrowserDeps, tenantId: string, clientId: string): Promise<void> {
+  const now = nowMs(deps);
+  if (deps.db) {
+    await deps.db
+      .prepare("UPDATE oauth_clients SET last_used_at = ?3 WHERE tenant_id = ?1 AND client_id = ?2")
+      .bind(tenantId, clientId, now)
+      .run();
+    return;
+  }
+  const c = (deps.memoryClients ?? fallbackClients).get(tenantId + "\u0000" + clientId);
+  if (c) c.lastUsedAt = now;
+}
+
+/**
+ * Scheduled cleanup: removes registrations that never completed an authorization and were
+ * idle for unusedTtlMs, registrations idle for idleTtlMs, and stale rate-limit counters.
+ */
+export async function cleanupRegisteredClients(
+  deps: OAuthBrowserDeps,
+  now = nowMs(deps),
+): Promise<{ unused: number; idle: number }> {
+  const unusedBefore = now - REGISTRATION_LIMITS.unusedTtlMs;
+  const idleBefore = now - REGISTRATION_LIMITS.idleTtlMs;
+  if (deps.db) {
+    const unused = await deps.db
+      .prepare(
+        "DELETE FROM oauth_clients WHERE last_used_at IS NULL AND created_at < ?1 " +
+          "AND NOT EXISTS (SELECT 1 FROM agent_grants g WHERE g.tenant_id = oauth_clients.tenant_id AND g.client_id = oauth_clients.client_id)",
+      )
+      .bind(unusedBefore)
+      .run();
+    const idle = await deps.db
+      .prepare("DELETE FROM oauth_clients WHERE COALESCE(last_used_at, created_at) < ?1")
+      .bind(idleBefore)
+      .run();
+    await deps.db
+      .prepare("DELETE FROM oauth_registration_limits WHERE window_start < ?1")
+      .bind(now - 2 * REGISTRATION_LIMITS.windowMs)
+      .run();
+    const changes = (r: unknown) => Number((r as { meta?: { changes?: number } } | null)?.meta?.changes ?? 0);
+    return { unused: changes(unused), idle: changes(idle) };
+  }
+  let unused = 0;
+  let idle = 0;
+  const map = deps.memoryClients ?? fallbackClients;
+  for (const [k, c] of map) {
+    const last = c.lastUsedAt ?? c.createdAt;
+    if (last < idleBefore) {
+      map.delete(k);
+      idle++;
+    } else if (last < unusedBefore && !c.lastUsedAt) {
+      map.delete(k);
+      unused++;
+    }
+  }
+  return { unused, idle };
+}
 
 export async function putRegisteredClient(deps: OAuthBrowserDeps, client: RegisteredOAuthClient): Promise<void> {
   if (deps.db) {
     await deps.db
       .prepare(
-        "INSERT INTO oauth_clients (tenant_id, client_id, client_name, client_uri, redirect_uris_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO oauth_clients (tenant_id, client_id, client_name, client_uri, redirect_uris_json, created_at, registered_ip_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
       )
-      .bind(client.tenantId, client.clientId, client.clientName, client.clientUri, JSON.stringify(client.redirectUris), client.createdAt)
+      .bind(client.tenantId, client.clientId, client.clientName, client.clientUri, JSON.stringify(client.redirectUris), client.createdAt, client.registeredIpHash ?? null)
       .run();
     return;
   }
@@ -116,18 +302,29 @@ function localizedText(def: Record<string, unknown>, field: "title" | "recipient
   return out;
 }
 
-/** Enabled forms of the tenant with MCP enabled (latest published definition for titles). */
-export async function listConsentForms(deps: OAuthBrowserDeps, tenantId: string): Promise<ConsentFormOption[]> {
-  if (!deps.db) return deps.memoryForms?.get(tenantId) ?? [];
+/**
+ * Forms the applicant can actually use through MCP: enabled, MCP channel enabled, with a
+ * published definition whose capabilities allow MCP, and visible to this applicant under the
+ * same rules the form manifest endpoints apply (a private form with an allowlist is shown only
+ * to listed applicants).
+ */
+export async function listConsentForms(
+  deps: OAuthBrowserDeps,
+  tenantId: string,
+  principalId: string,
+): Promise<ConsentFormOption[]> {
+  if (!deps.db) {
+    return (deps.memoryForms?.get(tenantId) ?? []).filter((f) => applicantMayUseForm(f.visibility === "private", f.allowedApplicants ?? null, principalId));
+  }
   const rows = await deps.db
     .prepare(
-      `SELECT f.form_id, f.slug,
-              (SELECT fv.definition_json FROM form_versions fv
-                WHERE fv.tenant_id = f.tenant_id AND fv.form_id = f.form_id
-                ORDER BY fv.form_version DESC LIMIT 1) AS definition_json
-         FROM forms f
-        WHERE f.tenant_id = ?1 AND f.enabled = 1 AND f.mcp_enabled = 1
-        ORDER BY f.slug ASC`,
+      "SELECT f.form_id, f.slug, " +
+        "(SELECT fv.definition_json FROM form_versions fv " +
+        "WHERE fv.tenant_id = f.tenant_id AND fv.form_id = f.form_id " +
+        "ORDER BY fv.form_version DESC LIMIT 1) AS definition_json " +
+        "FROM forms f JOIN tenants t ON t.tenant_id = f.tenant_id AND t.enabled = 1 " +
+        "WHERE f.tenant_id = ?1 AND f.enabled = 1 AND f.mcp_enabled = 1 " +
+        "ORDER BY f.slug ASC",
     )
     .bind(tenantId)
     .all<{ form_id: string; slug: string; definition_json: string | null }>();
@@ -138,10 +335,15 @@ export async function listConsentForms(deps: OAuthBrowserDeps, tenantId: string)
     try {
       def = JSON.parse(r.definition_json) as Record<string, unknown>;
     } catch {
-      def = {};
+      continue;
     }
     const caps = def.capabilities as { mcp?: boolean } | undefined;
     if (caps && caps.mcp === false) continue;
+    const isPrivate = def.visibility === "private" || def.isPrivate === true;
+    const allowed = Array.isArray(def.allowedApplicants)
+      ? (def.allowedApplicants as unknown[]).filter((x): x is string => typeof x === "string")
+      : null;
+    if (!applicantMayUseForm(isPrivate, allowed, principalId)) continue;
     out.push({
       formId: r.form_id,
       slug: r.slug,
@@ -152,16 +354,27 @@ export async function listConsentForms(deps: OAuthBrowserDeps, tenantId: string)
   return out;
 }
 
+/** Mirrors the manifest access rule: private forms with a non-empty allowlist only list those applicants. */
+export function applicantMayUseForm(isPrivate: boolean, allowedApplicants: readonly string[] | null, principalId: string): boolean {
+  if (!isPrivate) return true;
+  if (!allowedApplicants || allowedApplicants.length === 0) return true; // any signed-in applicant
+  return allowedApplicants.includes(principalId);
+}
+
 export function pickLocalized(map: Partial<Record<OAuthLocale, string>>, locale: OAuthLocale, fallback: string): string {
   return map[locale] ?? map["zh-CN"] ?? map.en ?? fallback;
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
-const BLOCKED_SCHEMES = new Set(["javascript:", "data:", "file:", "blob:", "about:", "vbscript:", "http:", "https:"]);
 
-/** https anywhere; http only on loopback (native clients); private-use schemes for native apps. */
+/** https anywhere, or http only on loopback (native clients, RFC 8252). Other schemes are rejected. */
 export function isAcceptableRedirectUri(value: string): boolean {
-  if (!value || value.length > 2048 || value.includes("#")) return false;
+  if (!value || value.length > MAX_REDIRECT_URI_LENGTH || value.includes("#")) return false;
+  // Reject raw whitespace, control characters and backslashes that URL parsing might normalize away.
+  for (const ch of value) {
+    const c = ch.codePointAt(0) ?? 0;
+    if (c <= 0x20 || c === 0x7f || ch === "\\") return false;
+  }
   let u: URL;
   try {
     u = new URL(value);
@@ -171,7 +384,7 @@ export function isAcceptableRedirectUri(value: string): boolean {
   if (u.username || u.password) return false;
   if (u.protocol === "https:") return Boolean(u.hostname);
   if (u.protocol === "http:") return LOOPBACK_HOSTS.has(u.hostname);
-  return !BLOCKED_SCHEMES.has(u.protocol) && /^[a-z][a-z0-9+.-]*:$/.test(u.protocol);
+  return false;
 }
 
 /** Exact match; loopback redirect ports may vary (RFC 8252 section 7.3). */
@@ -253,6 +466,8 @@ export interface ConsentText {
   language: string;
   errorTitle: string;
   noForms: string;
+  selectForm: string;
+  formCount: string; // {count}
   errors: Record<string, string>;
 }
 
@@ -285,6 +500,8 @@ export const CONSENT_TEXT: Record<OAuthLocale, ConsentText> = {
     language: "语言",
     errorTitle: "无法完成授权请求",
     noForms: "本机构目前没有可通过助手办理的表单。",
+    selectForm: "请选择表单",
+    formCount: "共 {count} 个可授权的表单",
     errors: {
       invalid_client: "未知的客户端。请让助手重新连接并注册。",
       invalid_redirect: "返回地址与客户端注册的地址不一致。",
@@ -327,6 +544,8 @@ export const CONSENT_TEXT: Record<OAuthLocale, ConsentText> = {
     language: "Language",
     errorTitle: "The authorization request cannot be completed",
     noForms: "This organization currently has no forms that can be handled through an assistant.",
+    selectForm: "Choose a form",
+    formCount: "{count} forms available to authorize",
     errors: {
       invalid_client: "Unknown client. Ask the assistant to reconnect and register again.",
       invalid_redirect: "The return address does not match the one registered by the client.",
@@ -369,6 +588,8 @@ export const CONSENT_TEXT: Record<OAuthLocale, ConsentText> = {
     language: "言語",
     errorTitle: "認可リクエストを完了できません",
     noForms: "この組織には現在、アシスタントで手続きできるフォームがありません。",
+    selectForm: "フォームを選択してください",
+    formCount: "許可できるフォーム: {count} 件",
     errors: {
       invalid_client: "不明なクライアントです。アシスタントに再接続と再登録を依頼してください。",
       invalid_redirect: "返送先がクライアントの登録したアドレスと一致しません。",
@@ -411,6 +632,8 @@ export const CONSENT_TEXT: Record<OAuthLocale, ConsentText> = {
     language: "Idioma",
     errorTitle: "No se puede completar la solicitud de autorización",
     noForms: "Esta organización no tiene actualmente formularios que se puedan tramitar mediante un asistente.",
+    selectForm: "Elija un formulario",
+    formCount: "{count} formularios disponibles para autorizar",
     errors: {
       invalid_client: "Cliente desconocido. Pida al asistente que se vuelva a conectar y registrar.",
       invalid_redirect: "La dirección de retorno no coincide con la registrada por el cliente.",
@@ -459,6 +682,8 @@ dd{margin:0;word-break:break-all}fieldset{border:1px solid #dde1e7;border-radius
 button{font:inherit;padding:10px 18px;border-radius:8px;border:1px solid #8a93a6;background:#fff;cursor:pointer}
 button.primary{background:#1f5fbf;border-color:#1f5fbf;color:#fff}nav a{margin-right:8px;font-size:.9rem}
 label.opt{display:block;margin:6px 0}
+.forms{max-height:320px;overflow-y:auto;padding-right:4px}
+.forms select{font:inherit;width:100%;padding:8px;border:1px solid #8a93a6;border-radius:8px;background:#fff}
 </style>`;
 
 function langNav(url: URL, locale: OAuthLocale, label: string): string {
@@ -483,6 +708,9 @@ export function renderErrorPage(locale: OAuthLocale, key: string, status: number
   return new Response(html, { status, headers });
 }
 
+/** Above this many forms the consent page switches from radio buttons to a select list. */
+export const SELECT_THRESHOLD = 8;
+
 export interface ConsentPageInput {
   url: URL;
   locale: OAuthLocale;
@@ -502,14 +730,34 @@ export function renderConsentPage(input: ConsentPageInput): Response {
   const hidden = Object.entries(input.params)
     .map(([k, v]) => `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(v)}">`)
     .join("");
-  const formOptions = input.forms
-    .map((f, i) => {
-      const title = pickLocalized(f.titles, input.locale, f.slug);
-      const recipient = pickLocalized(f.recipient, input.locale, "");
-      const checked = i === 0 && input.forms.length === 1;
-      return `<label class="opt"><input type="radio" name="form_id" value="${escapeHtml(f.formId)}"${checked ? " checked" : ""} required> ${escapeHtml(title)} <span class="muted">(/f/${escapeHtml(f.slug)}${recipient ? " · " + escapeHtml(t.recipient) + ": " + escapeHtml(recipient) : ""})</span></label>`;
-    })
-    .join("");
+  let formOptions: string;
+  if (input.forms.length > SELECT_THRESHOLD) {
+    // Long lists: a native select stays compact and keyboard/screen-reader usable without scripts (CSP forbids them).
+    formOptions =
+      "<p class=\"muted\">" + escapeHtml(t.formCount.replace("{count}", String(input.forms.length))) + "</p>" +
+      "<div class=\"forms\"><select name=\"form_id\" required aria-label=\"" + escapeHtml(t.chooseForm) + "\"><option value=\"\" selected disabled>" + escapeHtml(t.selectForm) + "</option>" +
+      input.forms
+        .map((f) => {
+          const title = pickLocalized(f.titles, input.locale, f.slug);
+          const recipient = pickLocalized(f.recipient, input.locale, "");
+          const label = title + " (/f/" + f.slug + (recipient ? " · " + t.recipient + ": " + recipient : "") + ")";
+          return "<option value=\"" + escapeHtml(f.formId) + "\">" + escapeHtml(label) + "</option>";
+        })
+        .join("") +
+      "</select></div>";
+  } else {
+    formOptions =
+      "<div class=\"forms\">" +
+      input.forms
+        .map((f, i) => {
+          const checked = i === 0 && input.forms.length === 1;
+          const title = pickLocalized(f.titles, input.locale, f.slug);
+          const recipient = pickLocalized(f.recipient, input.locale, "");
+          return "<label class=\"opt\"><input type=\"radio\" name=\"form_id\" value=\"" + escapeHtml(f.formId) + "\"" + (checked ? " checked" : "") + " required> " + escapeHtml(title) + " <span class=\"muted\">(/f/" + escapeHtml(f.slug) + (recipient ? " · " + escapeHtml(t.recipient) + ": " + escapeHtml(recipient) : "") + ")</span></label>";
+        })
+        .join("") +
+      "</div>";
+  }
   const scopeItems = input.scopes
     .map((s) => `<li>${escapeHtml(t.scopes[s as (typeof AGENT_SCOPES)[number]] ?? s)} <span class="muted">(${escapeHtml(s)})</span></li>`)
     .join("");
