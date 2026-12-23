@@ -78,7 +78,7 @@ export async function handleIdentityRoutes(
       const headers = new Headers({
         location: authorizationUrl,
         "cache-control": "no-store",
-        "set-cookie": `${OIDC_STATE_COOKIE}=${state}; Path=/auth/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
+        "set-cookie": `${OIDC_STATE_COOKIE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
       });
       return new Response(null, { status: 302, headers });
     } catch (err) {
@@ -120,7 +120,7 @@ export async function handleIdentityRoutes(
       headers.append("set-cookie", formatSetSessionCookie(session.sessionId, 8 * 3600));
       headers.append(
         "set-cookie",
-        `${OIDC_STATE_COOKIE}=; Path=/auth/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=0`,
+        `${OIDC_STATE_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`,
       );
       return new Response(null, { status: 302, headers });
     } catch (err) {

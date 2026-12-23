@@ -60,6 +60,21 @@ function makeDeps(): { deps: IdentityWorkerDeps; oidcVerifier: MockOidcTokenVeri
   };
 }
 
+/**
+ * Browser cookie-prefix rules (RFC 6265bis): a `__Host-` cookie is rejected unless it is
+ * Secure, has Path=/ and has no Domain attribute; a `__Secure-` cookie is rejected unless Secure.
+ */
+function assertHostCookieBrowserSafe(setCookie: string): void {
+  const [nameValue, ...attrs] = setCookie.split(";").map((p) => p.trim());
+  const name = nameValue!.split("=")[0]!;
+  const attr = (n: string) => attrs.find((a) => a.toLowerCase() === n || a.toLowerCase().startsWith(n + "="));
+  assert.ok(attr("secure"), `${name}: Secure is required for prefixed cookies: ${setCookie}`);
+  if (name.startsWith("__Host-")) {
+    assert.equal(attr("path"), "Path=/", `${name}: __Host- cookies must use Path=/ or browsers drop them: ${setCookie}`);
+    assert.equal(attr("domain"), undefined, `${name}: __Host- cookies must not set Domain: ${setCookie}`);
+  }
+}
+
 describe("Worker Identity Routes", () => {
   it("serves zero-leak /healthz and /readyz", async () => {
     const { deps } = makeDeps();
@@ -261,5 +276,50 @@ describe("Worker Identity Routes", () => {
     const b1 = (await res1!.json()) as { principalId: string };
     const b2 = (await res2!.json()) as { principalId: string };
     assert.notEqual(b1.principalId, b2.principalId);
+  });
+
+  it("sets and clears the __Host- OIDC state cookie with attributes browsers accept (Path=/, Secure, no Domain)", async () => {
+    const { deps, oidcVerifier } = makeDeps();
+
+    const loginRes = await handleIdentityRoutes(
+      new Request("https://alpha.a2aform.test/auth/login?returnTo=%2Fme%2Fcases", {
+        headers: { host: "alpha.a2aform.test" },
+      }),
+      deps,
+    );
+    assert.equal(loginRes?.status, 302);
+    const state = new URL(loginRes!.headers.get("location")!).searchParams.get("state")!;
+    const nonce = new URL(loginRes!.headers.get("location")!).searchParams.get("nonce")!;
+    const loginCookies = loginRes!.headers.getSetCookie();
+    const stateSet = loginCookies.find((c) => c.startsWith("__Host-a2aform-oidc="));
+    assert.ok(stateSet, "GET /auth/login must set the __Host-a2aform-oidc state cookie");
+    assertHostCookieBrowserSafe(stateSet!);
+    assert.ok(stateSet!.startsWith(`__Host-a2aform-oidc=${state};`), "state cookie value must be the login state");
+
+    oidcVerifier.registerCode("oidc_code_cookie", {
+      iss: "https://idp.alpha.test",
+      sub: "emp_01",
+      aud: "client_alpha",
+      nonce,
+      exp: Math.floor(Date.UTC(2026, 11, 22, 12, 10, 0) / 1000),
+    });
+    const cbRes = await handleIdentityRoutes(
+      new Request(`https://alpha.a2aform.test/auth/callback?code=oidc_code_cookie&state=${state}`, {
+        headers: { host: "alpha.a2aform.test", cookie: `__Host-a2aform-oidc=${state}` },
+      }),
+      deps,
+    );
+    assert.equal(cbRes?.status, 302);
+    const cbCookies = cbRes!.headers.getSetCookie();
+    const stateClear = cbCookies.find((c) => c.startsWith("__Host-a2aform-oidc="));
+    assert.ok(stateClear, "GET /auth/callback must clear the __Host-a2aform-oidc state cookie");
+    assertHostCookieBrowserSafe(stateClear!);
+    assert.match(stateClear!, /Max-Age=0/);
+    for (const c of cbCookies) {
+      if (/^__(Host|Secure)-/.test(c)) assertHostCookieBrowserSafe(c);
+    }
+    for (const c of loginCookies) {
+      if (/^__(Host|Secure)-/.test(c)) assertHostCookieBrowserSafe(c);
+    }
   });
 });
