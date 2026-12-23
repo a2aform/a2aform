@@ -139,6 +139,14 @@ export interface WorkerEnv {
   OIDC_CLIENT_ID?: string;
   ENABLE_MCP?: string;
   ENABLE_A2A?: string;
+  /** AF-053: "cloudflare", "google" or an https DNS-over-HTTPS JSON endpoint for custom domain TXT checks. */
+  CUSTOM_DOMAIN_DNS_RESOLVER?: string;
+  /** AF-053: "probe" (default) or "cloudflare-saas" for the certificate readiness check. */
+  CUSTOM_DOMAIN_HTTPS_CHECK?: string;
+  /** AF-053: optional Cloudflare for SaaS zone that holds customer custom hostnames. */
+  CF_SAAS_ZONE_ID?: string;
+  /** AF-053: optional Cloudflare for SaaS API token (secret). */
+  CF_SAAS_API_TOKEN?: string;
 }
 
 /**

@@ -10,6 +10,7 @@ export type MatchedRoute =
   | { kind: "staffCase"; caseId: string }
   | { kind: "adminForms" }
   | { kind: "adminFormEdit"; slug: string }
+  | { kind: "adminDomains" }
   | { kind: "auth"; subPath: string }
   | { kind: "notFound"; pathname: string };
 
@@ -36,6 +37,7 @@ export function matchRoute(pathname: string): MatchedRoute {
   }
 
   if (pathname === "/admin/forms") return { kind: "adminForms" };
+  if (pathname === "/admin/domains") return { kind: "adminDomains" };
 
   const adminFormMatch = pathname.match(/^\/admin\/forms\/([a-z0-9][a-z0-9-]{0,79})$/);
   if (adminFormMatch?.[1]) {

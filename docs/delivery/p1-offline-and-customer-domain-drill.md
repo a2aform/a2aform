@@ -74,3 +74,30 @@
 - AF-053：非 local 环境没有真实的 DNS TXT 和证书校验；没有 Cloudflare for SaaS 客户主机名接入；客户域名下的登录未实现；没有管理界面。另外，会话不绑定主机，同一机构的另一个已生效自定义主机仍可使用原主机会话（与上一轮相同）。
 
 建议：AF-032 和 AF-053 都继续保持 NOT_RUN。
+
+
+## 第十六轮跟进：AF-053 可在代码中完成的产品缺口（feature/customer-domain-verify）
+
+本节基于 origin/integration/round9（e989ce4）。仍然只在本地运行，没有部署，也没有调用任何 Cloudflare 账号；qa/results/acceptance-results.csv 没有修改。所有域名和数据都是虚构样本。
+
+改动：
+- 真实 DNS TXT 校验（非 local 环境）：新增 DNS-over-HTTPS JSON 解析器（packages/adapters/identity/src/domain-verification.ts）。通过 CUSTOM_DOMAIN_DNS_RESOLVER 配置：cloudflare（cloudflare-dns.com）、google（dns.google）或一个 https:// 的 DoH JSON 地址。只统计查询名称本身的 TXT 记录，支持多段引号拼接；NXDOMAIN 和无记录视为“没有 TXT”。HTTP 错误、SERVFAIL、截断（TC）、非 JSON、超时和网络错误一律失败关闭，返回 503 SERVICE_UNAVAILABLE，绑定保持 PENDING。未配置时仍使用 UnconfiguredDnsTxtVerifier，返回 503 SERVICE_UNCONFIGURED。APP_ENV=local 继续使用模拟 DNS。
+- 证书就绪校验：默认对 https://<自定义域名>/ 发起真实 HTTPS 请求，redirect 为 manual。TLS 握手必须成功且证书被运行时信任，主机返回任意 HTTP 状态都算就绪；握手或连接失败视为未就绪。IP 字面量和 .localhost 不探测。配置 CUSTOM_DOMAIN_HTTPS_CHECK=cloudflare-saas 时，改为读取 Cloudflare for SaaS 自定义主机名状态，只有主机名和 ssl 状态都为 active 才算就绪；缺少 SaaS 凭据时整体视为未配置。
+- Cloudflare for SaaS 自定义主机名客户端（可选）：配置 CF_SAAS_ZONE_ID 和 CF_SAAS_API_TOKEN 后启用，local 环境不使用。申请绑定时确保自定义主机名存在（不存在则创建，DV 证书，默认 http 验证）；校验前对 PENDING 绑定再次确保存在；解绑后删除该自定义主机名。创建和删除都是幂等的。失败时返回 503，绑定状态不被错误地激活。只用模拟 fetch 做了单元测试，没有真实账号。
+- 客户域名上的登录：/auth/login 和 /auth/callback 仍然先通过 resolveTenantByHost 确认请求主机是已验证的 ACTIVE 主机，未验证、PENDING、DISABLED 或未知主机返回 404，不设置任何 cookie。登录发生在配置的 redirect_uri 所属主机时，redirect_uri 保持不变；发生在同一机构的其他已生效自定义主机时，redirect_uri 改为该主机的 /auth/callback，回调换取令牌时使用同一个 redirect_uri。状态 cookie 和会话 cookie 仍为 __Host- 前缀、Path=/、Secure、HttpOnly、不带 Domain，因此只属于发起登录的主机。机构需要在身份提供方登记 https://<自定义域名>/auth/callback。
+- 管理界面：新增 /admin/domains（从 /admin/forms 进入），提供申请绑定、显示待配置的 TXT 名称和值、状态（待验证、已生效、已解绑）、HTTPS 就绪和生效时间、校验（显示 TXT 缺失、TXT 不匹配、证书未就绪的原因）、带确认的解绑、对已解绑域名重新接入。当前访问的主机和回环主机不显示解绑按钮。界面提供 zh-CN、en、ja、es 四种语言。
+- /auth/session：此前该接口不检查主机，在未验证、已解绑或其他机构的主机上，只要带上会话 cookie，就返回 200 和 authenticated=true、principalId 以及 CSRF 令牌。现在它先解析主机，主机不是已验证的 ACTIVE 主机，或会话属于其他机构时，返回 authenticated=false，不含 CSRF 令牌。
+
+会话是否绑定主机的判断：AF-053 的预期结果是“仅验证和证书均成功且租户匹配时放行，未完成不分享任何申请数据，解绑后原授权不能跨域继续”。它要求的是：域名未完成验证或已解绑时，旧会话和代理授权在该域名上不能继续使用。这一点由每个请求都按主机状态解析租户来保证：解绑后自定义主机上的原会话、代理令牌、manifest 和附件都返回 401，原主机不受影响；被其他机构接管后，原机构的会话和令牌在该主机上也返回 401。预期结果没有要求同一机构的两个都已生效的主机之间隔离会话。浏览器中的 __Host- cookie 本身只发给设置它的主机，演练中“原会话在自定义主机上可用”是用 node:http 手工带上 cookie 得到的。如果把会话绑定到签发主机，用户在自定义域名上通过 OIDC 登录得到的会话不受影响，但会改变现有行为，而且不能增加解绑后的保护。因此本轮不把会话绑定到主机，只修复了 /auth/session 在未验证主机上泄露会话信息的问题。
+
+验证（本地，证据在仓库外 evidence/af053-r16/）：
+- 单元和 Worker 测试：packages/adapters/identity/test/domain-verification.test.ts 14 个用例（DoH 解析、失败关闭、HTTPS 探测、SaaS 客户端模拟 fetch、配置选择、redirect_uri 选择）；apps/worker/src/af053-customer-domain.test.ts 6 个用例（staging 环境下经 DoH 和 HTTPS 探测完成 TXT 缺失、不匹配、证书未就绪、生效；DoH 失败返回 503；local 环境不访问网络；SaaS 注册、证书状态和解绑删除；通过回环 OIDC 提供方在 ACTIVE 自定义主机上完成登录和回调，PENDING 和解绑后的主机拒绝登录和回调；/auth/session 主机检查）。
+- 真实只读网络检查（real-dns-check.json）：用 Cloudflare 和 Google 的 DoH 查询 cloudflare.com 和 google.com 的公开 TXT 记录，分别返回 30 条和 14 条；不存在的名称返回 0 条。HTTPS 探测：cloudflare.com 和 a2aform.com 就绪；expired、wrong.host、self-signed.badssl.com 和不存在的域名未就绪。1 毫秒超时失败关闭。
+- Playwright 新增 tests/e2e/specs/admin-domains.spec.ts：管理员在界面上申请、校验（TXT 缺失、证书待签发、生效）、解绑、重新接入，四种语言标题正确；申请人打开页面看不到域名列表。
+
+仍未满足 AF-053 的部分：
+- 没有客户的其他 DNS 区域，也没有启用 Cloudflare for SaaS 的托管产品；真实客户域名上的 TXT 发布、证书签发和 HTTPS 访问没有在预发布或 staging 环境验证。
+- 客户域名上的 OIDC 登录只通过本地回环提供方验证；真实身份提供方需要登记自定义域名的回调地址，尚未实测。
+- 验证层要求 staging 加 manual，本地结果只能作为 local-worker 证据。
+
+建议：AF-053 继续保持 NOT_RUN。

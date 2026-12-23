@@ -65,7 +65,7 @@ import type { ObjectStore, UploadMetadataStore } from "../../../packages/adapter
 import { extractPdfText } from "../../../packages/adapters/extract/pdf-text.ts";
 import { parseDocumentText } from "../../../packages/adapters/extract/parse.ts";
 import { DisabledMailProvider, StubMailProvider, type MailProvider } from "../../../packages/adapters/notify/mail.ts";
-import { localControls, localNow, LocalFakeDnsVerifier } from "./round4.ts";
+import { localControls, localNow, LocalFakeDnsVerifier, configuredDomainVerifier } from "./round4.ts";
 import { handleIdentityRoutes, type IdentityWorkerDeps } from "./identity/routes.ts";
 import { createCasesRouter, type AttachmentIngress, type AuthResolver } from "./cases/router.ts";
 import { createStaffRouter } from "./staff/router.ts";
@@ -913,7 +913,10 @@ export function createIntegratedWorkerHandler(
       allowInsecureLocalhost: allowLocal,
       // Local dev only: simulated DNS/certificate state (AF-037) and plain-HTTP access to verified custom hosts.
       // (Keyed on APP_ENV only: a request arriving on a custom Host is not a loopback host.)
-      ...(env.APP_ENV === "local" ? { dnsVerifier: new LocalFakeDnsVerifier(), allowInsecureHttpForVerifiedHosts: true } : {}),
+      ...(env.APP_ENV === "local"
+        ? { dnsVerifier: new LocalFakeDnsVerifier(), allowInsecureHttpForVerifiedHosts: true }
+        : // AF-053: real DNS-over-HTTPS TXT lookup and certificate readiness when configured; otherwise fail closed.
+          configuredDomainVerifier(env)),
     });
     // Real OIDC verifier (discovery + JWKS + RS256/ES256 signature check). The mock verifier is test-only
     // and is never wired here. Plain http is accepted only for loopback issuers when APP_ENV=local.
@@ -960,19 +963,30 @@ export function createIntegratedWorkerHandler(
             headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
           });
         }
+        // AF-053: the session endpoint must only answer on a verified ACTIVE host of the session's
+        // organization. Otherwise an unbound or unverified custom host would reveal the principal and CSRF token.
+        const unauthenticated = () =>
+          new Response(JSON.stringify({ authenticated: false }), {
+            status: 200,
+            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+          });
+        let hostTenantId: string;
+        try {
+          const resolvedHost = await domainService.resolveTenantByHost(rc.request.headers.get("host") ?? rc.url.host, rc.url.protocol, rc.requestId);
+          hostTenantId = resolvedHost.tenant.tenantId;
+        } catch {
+          return unauthenticated();
+        }
         const sessionId = parseSessionCookie(rc.request.headers.get("cookie"));
         if (!sessionId) {
-          return new Response(JSON.stringify({ authenticated: false }), {
-            status: 200,
-            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-          });
+          return unauthenticated();
         }
         const session = await store.getSession(sessionId);
+        if (session && session.tenantId !== hostTenantId) {
+          return unauthenticated();
+        }
         if (!session || session.revokedAt || session.expiresAt <= Date.now()) {
-          return new Response(JSON.stringify({ authenticated: false }), {
-            status: 200,
-            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-          });
+          return unauthenticated();
         }
         const roles = await store.listPrincipalFormRoles(session.tenantId, session.principalId);
         return new Response(

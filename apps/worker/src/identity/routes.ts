@@ -103,11 +103,12 @@ export async function handleIdentityRoutes(
     }
     try {
       const rawHost = request.headers.get("host") ?? url.host;
-      const { tenant } = await deps.domainService.resolveTenantByHost(rawHost, url.protocol);
+      const { tenant, host } = await deps.domainService.resolveTenantByHost(rawHost, url.protocol);
       const returnTo = url.searchParams.get("returnTo");
       const { authorizationUrl, state } = await deps.oidcService.startLogin({
         tenantId: tenant.tenantId,
         returnTo,
+        requestHost: { hostname: host.hostname, hostHeader: rawHost, protocol: url.protocol },
       });
       // Pass a supported UI language on to the identity provider as the standard
       // ui_locales parameter: explicit ?lang= on /auth/login, else ?lang= inside returnTo.
@@ -136,7 +137,7 @@ export async function handleIdentityRoutes(
     }
     try {
       const rawHost = request.headers.get("host") ?? url.host;
-      const { tenant } = await deps.domainService.resolveTenantByHost(rawHost, url.protocol);
+      const { tenant, host } = await deps.domainService.resolveTenantByHost(rawHost, url.protocol);
       const code = url.searchParams.get("code") ?? "";
       const state = url.searchParams.get("state") ?? "";
       const cookies = parseCookies(request.headers.get("cookie"));
@@ -148,6 +149,7 @@ export async function handleIdentityRoutes(
         code,
         state,
         expectedStateCookie,
+        requestHost: { hostname: host.hostname, hostHeader: rawHost, protocol: url.protocol },
       });
 
       const session = await deps.sessionManager.createUserSession(
