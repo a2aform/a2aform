@@ -1,6 +1,6 @@
 # 已知问题与未验证事项
 
-更新日期：2026-12-23。验收结果以 [qa/results/acceptance-results.csv](../../qa/results/acceptance-results.csv) 为准。
+更新日期：2026-12-24。验收结果以 [qa/results/acceptance-results.csv](../../qa/results/acceptance-results.csv) 为准。
 
 ## 尚未通过验收的用例
 
@@ -41,7 +41,7 @@
 - 申请人打开不存在或未发布的表单链接时，第十二轮的预发布页面一直停在“正在加载…”。PR #22 改为显示“找不到表单或表单不可用”，第十三轮部署后已在预发布环境用四种语言确认。
 - 运行后端：目前开源版运行在 Cloudflare Workers 上，数据库为 D1（SQLite），附件存储为 R2；离线内网发行包也用随包的 wrangler 和 workerd 在本机运行 D1 和 R2 的本地运行方式。PostgreSQL 数据库适配和 RustFS/S3 兼容附件存储适配尚未实现。
 - R2 文件存储仍不可用：第十五轮至第十九轮部署后 `/readyz` 仍为 503，上传返回 503 `FILE_STORAGE_UNAVAILABLE`。
-- `<html lang>`：第十三轮用 `?lang=` 切换语言时 `<html lang>` 仍是 `zh-CN`。PR #24 修复了页面加载后的 `<html lang>`，第十四轮部署后在预发布环境确认。PR #25 让 Worker 返回的 HTML 在带受支持的 `?lang=` 时直接使用该语言，第十五轮部署后确认。仍有一处：URL 不带 `?lang=` 时，Worker 返回的 HTML 仍是 `<html lang="zh-CN">`，即使浏览器保存的语言偏好或浏览器语言不是中文；页面加载后会改为实际语言。第二十轮在 `fix/initial-html-lang-r20` 分支上修复：不带 `?lang=` 时，Worker 依次按保存的语言偏好（网页把 localStorage 中的偏好同步到 `a2aform_locale` cookie）、`Accept-Language`、`zh-CN` 选择 `<html lang>`，并按依赖加上 `Vary: Cookie` 或 `Vary: Cookie, Accept-Language`；带 `?lang=` 时行为不变。此前已保存偏好的浏览器要先加载一次页面，cookie 才会写入。该分支尚未合并，也未部署。
+- `<html lang>`：第十三轮用 `?lang=` 切换语言时 `<html lang>` 仍是 `zh-CN`。PR #24 修复了页面加载后的 `<html lang>`，第十四轮部署后在预发布环境确认。PR #25 让 Worker 返回的 HTML 在带受支持的 `?lang=` 时直接使用该语言，第十五轮部署后确认。仍有一处：URL 不带 `?lang=` 时，Worker 返回的 HTML 仍是 `<html lang="zh-CN">`，即使浏览器保存的语言偏好或浏览器语言不是中文；页面加载后会改为实际语言。第二十轮在 `fix/initial-html-lang-r20` 分支上修复：不带 `?lang=` 时，Worker 依次按保存的语言偏好（网页把 localStorage 中的偏好同步到 `a2aform_locale` cookie）、`Accept-Language`、`zh-CN` 选择 `<html lang>`，并按依赖加上 `Vary: Cookie` 或 `Vary: Cookie, Accept-Language`；带 `?lang=` 时行为不变。此前已保存偏好的浏览器要先加载一次页面，cookie 才会写入。PR #45（`de419b9`）已集成到 `integration/round20`，尚未部署。
 - 演示登录页：第十四轮时只有英文。第十五轮更新了预发布演示身份源，并随 PR #26 把界面语言传给它，现在按 zh-CN、en、ja、es 显示。演示身份源不在公开仓库中。
 - `6aedf2c` 的 CI `verify` 第一次运行时，`upload-without-storage.test.ts` 在准备数据阶段出现外键错误，重跑通过。原因是并行测试可能读到正在被重新生成的本地种子文件。已在 `c3efecf` 修复。
 
@@ -59,10 +59,10 @@
 
 ## 第十七轮
 
-- 通用表单：`isRelocationForm` 按旧的安家补贴规则类型判断表单是否为安家补贴。自定义表单如果复用这些规则类型，会显示安家补贴的措辞。
-- 表单模型不支持重复分组（例如多位家庭成员、多条费用明细），支持的字段类型是文本、多行文本（textarea，第十九轮 PR #39 加入，已集成到 `integration/round19`）、日期、数字、是/否、下拉和附件。管理端编辑器没有单独的日期先后规则，可以用比较规则代替。第十八轮（PR #36）评估认为重复分组是需要多个 PR 并考虑迁移的功能。
+- 通用表单：第十九轮之前，`isRelocationForm` 按旧的安家补贴规则类型判断表单是否为安家补贴。自定义表单如果复用这些规则类型，会显示安家补贴的措辞。第二十轮 PR #44（`fix/relocation-wording-r20`，`004cf1f`）改为按表单 slug 判断：只有内置的安家补贴表单（`relocation`、`relocation-webonly`、`relocation-private`）使用安家补贴专用措辞，复用旧规则类型的自定义表单使用通用措辞。已集成到 `integration/round20`，尚未部署。
+- 表单模型：第十九轮之前不支持重复分组（例如多位家庭成员、多条费用明细）。第二十轮 PR #46（`feature/repeated-groups-r20`，`fe7f85c`）加入了重复分组的第一段：表单定义和校验、保存、申请人页面在最少/最多条数内增删、预检指出第几条出错、确认页和状态页显示所有条目，四种语言；没有数据库迁移。管理端编辑器和经办审核页显示（第二段）、MCP 和 A2A 接口（第三段）、只针对某一条的补件（第四段）、分组内附件（第五段）尚未实现，见 [repeated-groups.md](../engineering/repeated-groups.md)。现在支持 `group` 类型的重复分组字段，此前支持的字段类型是文本、多行文本（textarea，第十九轮 PR #39 加入，已集成到 `integration/round19`）、日期、数字、是/否、下拉和附件。管理端编辑器没有单独的日期先后规则，可以用比较规则代替。第十八轮（PR #36）评估认为重复分组是需要多个 PR 并考虑迁移的功能。
 - 默认补件理由：经办人写的理由如果和英文默认句“Please replace the requested item.”或它的 zh-CN、ja、es 译文一字不差，会被当作默认理由按查看者的语言显示。
-- 经办收件箱的“申请人”一栏显示申请人的主体 ID（例如 `u_linxia`），因为系统没有保存申请人的显示名。
+- 经办收件箱的“申请人”一栏：第十九轮之前只显示申请人的主体 ID（例如 `u_linxia`），因为系统没有保存申请人的显示名。第二十轮 PR #43（`fix/inbox-applicant-name-r20`，`39b9f51`）改为在有名字时显示名字，主体 ID 以小字显示在下面。名字依次取：申请人最近一次正式提交（不含草稿）中的姓名字段（按字段键 `applicantName`、`fullName`、`name` 等识别；安家补贴表单按“承租人姓名”等四种语言的标签识别，承租人不一定是申请人本人）；同一机构下的本地账号用户名；都没有时仍显示主体 ID。查询限定在本机构内。已集成到 `integration/round20`，尚未部署。
 - 第十七轮的三项修复在预发布环境上无法验证：`relocation-webonly` 和供应商入驻、政务事项、费用报销样例表单没有发布到预发布；预发布上没有保存默认补件理由的案件。这三项在本地测试中通过。
 - 第十七轮部署后，日文经办收件箱的列太窄，表头和状态文字几乎逐字换行。第十八轮 PR #36 修复了这一点，已集成到 `integration/round18`，并随第十八轮部署到预发布环境；第十八轮和第十九轮部署后的检查中，收件箱表头在四种语言下保持一行。
 
@@ -81,3 +81,8 @@
 - 对已使用的确认链接再次确认时返回的 409 提示，在预发布上用四种语言和没有 `Accept-Language` 的情况检查，12 项通过、0 项失败。
 - 第十七轮检查在第十八轮和第十九轮部署后仍是 24 项通过、8 项失败，8 项都是 `relocation-webonly` 返回 404，因为该表单没有发布到预发布。
 - 申请数在第十九轮部署前后都是 27 条。`/readyz` 仍为 503，R2 仍不可用，上传返回 503。
+
+## 第二十轮（`integration/round20`，未部署）
+
+- 第二十轮从 `integration/round19`（`cb5a095`）集成了五个 PR：#42 交付文档更新到第十九轮（`docs/delivery-refresh-r19`，`345b3f5`）、#43 经办收件箱显示申请人姓名（`39b9f51`）、#44 按 slug 判断安家补贴措辞（`004cf1f`）、#45 不带 `?lang=` 时的初始 `<html lang>`（`de419b9`）、#46 重复分组第一段（`fe7f85c`）。五个 PR 都没有合并，预发布环境仍是第十九轮的 `cb5a095`。
+- 上面“第十七轮”一节中的安家补贴措辞、重复分组、收件箱申请人，以及“产品与运行限制”中的 `<html lang>` 条目，已按第二十轮的改动更新。
