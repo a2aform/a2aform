@@ -5,6 +5,15 @@ import { withSeededRelocationLocales } from "../../../forms/src/seeded-relocatio
 import { defaultPrecheckEvaluator } from "./default-precheck.ts";
 import { resolveManualReviewFieldKey } from "../../../forms/src/runtime.ts";
 import {
+  checkScopedCorrection,
+  findOutOfScopeGroupChange,
+  looksScoped,
+  parseScopedCorrectionKey,
+  scopedTargetValue,
+  sameValue,
+  type CorrectionScope,
+} from "../../../forms/src/correction-scope.ts";
+import {
   RepositoryError,
   type AttachmentView,
   type CaseStatus,
@@ -115,6 +124,29 @@ function validateIdempotencyKey(key: string): void {
  * 重复分组（第三段）：代理（MCP / A2A）读取单据时，去掉分组条目中仅网页（webOnly）子字段的值。
  * 非分组值原样返回。
  */
+type ScopeCopyLocale = "zh-CN" | "en" | "ja" | "es";
+const SCOPED_CORRECTION_COPY: Record<"REPLACEMENT_REQUIRED" | "CORRECTION_SCOPE_VIOLATION", Record<ScopeCopyLocale, { message: string; suggestion: string }>> = {
+  REPLACEMENT_REQUIRED: {
+    "zh-CN": { message: "重新提交前，请先更新经办人要求补交的项目。", suggestion: "请修改或更换经办人指定的字段或附件。" },
+    en: { message: "Requested correction item must be updated before resubmitting.", suggestion: "Replace or update the requested field or attachment." },
+    ja: { message: "再提出する前に、担当者が指定した項目を更新してください。", suggestion: "指定された項目または添付ファイルを修正・差し替えしてください。" },
+    es: { message: "Antes de volver a enviar, actualiza el elemento solicitado por el revisor.", suggestion: "Corrige o sustituye el campo o archivo solicitado." },
+  },
+  CORRECTION_SCOPE_VIOLATION: {
+    "zh-CN": { message: "这里改动了经办人没有要求补交的内容。", suggestion: "请只修改经办人指出的项目，并把其他内容恢复为提交时的值。" },
+    en: { message: "Something the reviewer did not ask to correct was changed.", suggestion: "Change only the requested item and restore everything else to the submitted value." },
+    ja: { message: "担当者が修正を求めていない内容が変更されています。", suggestion: "指定された項目だけを修正し、それ以外は提出時の内容に戻してください。" },
+    es: { message: "Se cambió algo que el revisor no pidió corregir.", suggestion: "Cambia solo el elemento solicitado y restaura todo lo demás al valor enviado." },
+  },
+};
+
+/** Repeated groups (slice 4): localized copy for group/item/child correction precheck issues. */
+function scopedCorrectionCopy(code: "REPLACEMENT_REQUIRED" | "CORRECTION_SCOPE_VIOLATION", language: string | undefined) {
+  const l = (language ?? "").toLowerCase();
+  const locale: ScopeCopyLocale = l.startsWith("zh") ? "zh-CN" : l.startsWith("ja") ? "ja" : l.startsWith("es") ? "es" : l.startsWith("en") ? "en" : "zh-CN";
+  return SCOPED_CORRECTION_COPY[code][locale];
+}
+
 function stripWebOnlyGroupChildren(manifest: FormManifest | null | undefined, key: string, value: FieldValue): FieldValue {
   const def = manifest?.fields?.find((f) => f.key === key);
   if (!def || def.type !== "group" || !Array.isArray(value)) return value;
@@ -826,9 +858,13 @@ export class D1CaseRepository {
       targetStatus === "NEEDS_INFO"
         ? await this.#loadActiveCorrection(row.tenant_id, row.case_id)
         : null;
-    const correctionKeys = activeCorrection
-      ? new Set(JSON.parse(activeCorrection.keys_json) as string[])
-      : null;
+    const correctionKeyList = activeCorrection ? (JSON.parse(activeCorrection.keys_json) as string[]) : null;
+    const correctionKeys = correctionKeyList ? new Set(correctionKeyList) : null;
+    // Repeated groups (slice 4): item/child scopes of the open correction, by group key.
+    const correctionScopes: CorrectionScope[] = (correctionKeyList ?? [])
+      .map((k) => parseScopedCorrectionKey(k))
+      .filter((s): s is CorrectionScope => s !== null);
+    const scopedGroups = new Set(correctionScopes.map((s) => s.groupKey));
 
     const isAgent = ctx.channel === "MCP" || ctx.channel === "A2A";
     const allowedSet = ctx.allowedFields ? new Set(ctx.allowedFields) : null;
@@ -865,7 +901,7 @@ export class D1CaseRepository {
             key,
           );
         }
-        if (correctionKeys && !correctionKeys.has(key)) {
+        if (correctionKeys && !correctionKeys.has(key) && !(def.type === "group" && scopedGroups.has(key))) {
           throw new RepositoryError(
             "FIELD_NOT_ALLOWED",
             403,
@@ -874,6 +910,21 @@ export class D1CaseRepository {
           );
         }
         if (value === null) {
+          if (
+            correctionKeys &&
+            def.type === "group" &&
+            scopedGroups.has(key) &&
+            !correctionKeys.has(key) &&
+            currentFields[key] !== undefined
+          ) {
+            // Repeated groups (slice 4): clearing the whole group is outside an item/child scope.
+            throw new RepositoryError(
+              "FIELD_NOT_ALLOWED",
+              403,
+              `Only the item or child field requested for correction may be changed in group "${key}".`,
+              key,
+            );
+          }
           delete nextFields[key];
           delete nextSources[key];
         } else if (def.type === "group") {
@@ -944,6 +995,24 @@ export class D1CaseRepository {
               }
             }
             normalizedItems.push(cleanItem);
+          }
+          if (correctionKeys && scopedGroups.has(key) && !correctionKeys.has(key)) {
+            const offending = findOutOfScopeGroupChange(
+              key,
+              correctionScopes,
+              false,
+              currentFields[key] ?? null,
+              normalizedItems,
+              (def.fields ?? []).map((c) => c.key),
+            );
+            if (offending) {
+              throw new RepositoryError(
+                "FIELD_NOT_ALLOWED",
+                403,
+                `Only the item or child field requested for correction may be changed in group "${key}" (change at "${offending}").`,
+                offending,
+              );
+            }
           }
           nextFields[key] = normalizedItems;
           nextSources[key] = ctx.channel;
@@ -1378,6 +1447,59 @@ export class D1CaseRepository {
       correctionOriginals,
       language: input.language,
     });
+
+    // Repeated groups (slice 4): whole-group corrections must change the group, and item/child
+    // corrections must change the targeted item/child while leaving everything else as submitted.
+    if (activeCorrection && correctionOriginals) {
+      const corrKeys = JSON.parse(activeCorrection.keys_json) as string[];
+      const scopes = corrKeys
+        .map((k) => parseScopedCorrectionKey(k))
+        .filter((x): x is CorrectionScope => x !== null);
+      const groupKeys = new Set(manifest.fields.filter((f) => f.type === "group").map((f) => f.key));
+      const wholeGroups = corrKeys.filter((k) => groupKeys.has(k));
+      if (scopes.length > 0 || wholeGroups.length > 0) {
+        const srcRow = await this.#db
+          .prepare(
+            `SELECT snapshot_json FROM submissions
+             WHERE tenant_id = ?1 AND case_id = ?2 AND version = ?3`,
+          )
+          .bind(row.tenant_id, row.case_id, activeCorrection.source_version)
+          .first<{ snapshot_json: string }>();
+        const submitted = srcRow
+          ? (((JSON.parse(srcRow.snapshot_json) as { fields?: FieldsMap }).fields ?? {}) as Record<string, unknown>)
+          : {};
+        const groupChildKeys: Record<string, string[]> = {};
+        for (const f of manifest.fields) {
+          if (f.type === "group") groupChildKeys[f.key] = (f.fields ?? []).map((c) => c.key);
+        }
+        const current = fields as Record<string, unknown>;
+        const found = checkScopedCorrection({
+          scopes,
+          keys: corrKeys,
+          originals: correctionOriginals,
+          submitted,
+          current,
+          groupChildKeys,
+        });
+        for (const gk of wholeGroups) {
+          const original = Object.prototype.hasOwnProperty.call(correctionOriginals, gk)
+            ? correctionOriginals[gk]
+            : (submitted[gk] ?? null);
+          if (sameValue(current[gk] ?? null, original)) found.push({ key: gk, code: "REPLACEMENT_REQUIRED" });
+        }
+        for (const f of found) {
+          if (issues.some((i) => i.key === f.key && i.code === f.code)) continue;
+          const copy = scopedCorrectionCopy(f.code, input.language);
+          issues.push({
+            key: f.key,
+            code: f.code,
+            severity: "BLOCKING",
+            message: copy.message,
+            suggestion: copy.suggestion,
+          });
+        }
+      }
+    }
 
     const passed = issues.every((i) => i.severity !== "BLOCKING");
     const precheckId = this.#id("pc");
@@ -2547,7 +2669,43 @@ export class D1CaseRepository {
       throw new RepositoryError("NOT_FOUND", 404, "Locked form version not found.");
     }
     const validKeys = new Set(manifest.fields.map((f) => f.key));
+    // Repeated groups (slice 4): item/child scopes are validated against the latest submission.
+    const scopedRequests = uniqueKeys.filter((k) => looksScoped(k));
+    let submittedFields: FieldsMap = {};
+    if (scopedRequests.length > 0) {
+      const srcRow = await this.#db
+        .prepare(
+          `SELECT snapshot_json FROM submissions
+           WHERE tenant_id = ?1 AND case_id = ?2 AND version = ?3`,
+        )
+        .bind(caseRow.tenant_id, caseRow.case_id, latestSubmissionVersion)
+        .first<{ snapshot_json: string }>();
+      submittedFields = srcRow ? ((JSON.parse(srcRow.snapshot_json) as { fields?: FieldsMap }).fields ?? {}) : {};
+    }
+    for (const k of scopedRequests) {
+      const scope = parseScopedCorrectionKey(k);
+      const def = scope ? manifest.fields.find((f) => f.key === scope.groupKey) : undefined;
+      const items = scope ? submittedFields[scope.groupKey] : undefined;
+      const item = scope && Array.isArray(items) ? items[scope.index!] : undefined;
+      const ok =
+        scope !== null &&
+        def?.type === "group" &&
+        item !== undefined &&
+        item !== null &&
+        typeof item === "object" &&
+        !Array.isArray(item) &&
+        (scope.childKey === undefined || (def.fields ?? []).some((c) => c.key === scope.childKey));
+      if (!ok) {
+        throw new RepositoryError(
+          "FIELD_NOT_ALLOWED",
+          422,
+          `Correction key "${k}" does not target an existing group item or child field in the latest submission.`,
+          k,
+        );
+      }
+    }
     for (const k of uniqueKeys) {
+      if (looksScoped(k)) continue;
       if (!validKeys.has(k)) {
         throw new RepositoryError(
           "FIELD_NOT_ALLOWED",
@@ -2569,6 +2727,12 @@ export class D1CaseRepository {
     const snap = sub ? (JSON.parse(sub.snapshot_json) as { fields?: FieldsMap; attachments?: AttachmentView[] }) : {};
     const originals: Record<string, unknown> = {};
     for (const k of uniqueKeys) {
+      const scope = parseScopedCorrectionKey(k);
+      if (scope) {
+        // Repeated groups (slice 4): store the targeted item or child value at submission time.
+        originals[k] = scopedTargetValue(scope, (snap.fields ?? {}) as Record<string, unknown>);
+        continue;
+      }
       const def = manifest.fields.find((f) => f.key === k);
       if (def?.type === "attachment") {
         const found = (snap.attachments ?? []).find((a) => a.key === k);

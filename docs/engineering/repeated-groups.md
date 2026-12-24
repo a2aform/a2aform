@@ -128,16 +128,50 @@ Validation issues inside a repeated group use a deterministic, parseable key for
 
 ---
 
-## 6. Corrections Scoped to One Item (Deferred — Slice 4)
+## 6. Corrections Scoped to One Item (Slice 4)
 
-In a later slice, staff reviewers will be able to request corrections scoped to:
+Staff reviewers can request a correction scoped to:
 - a whole group (`groupKey`),
 - a single item (`groupKey[index]`), or
 - a single child field within an item (`groupKey[index].childKey`).
 
-`originals_json` will store the canonical JSON of the targeted item/child at submission time, and `patchCase()` + precheck will enforce that only the targeted item/child is edited and that it actually changed before resubmission.
+The index is 0-based and refers to the item position in the latest formal submission, the same format precheck issues use (section 4.1).
 
----
+### 6.1 Reviewer request
+
+- `POST /api/v1/cases/:caseId/corrections` accepts scoped keys in `keys` together with plain field keys. A scoped key must name a group field of the locked form version and an item that exists in the latest submission; a child key must be a declared child of that group. Otherwise the request returns 422 `FIELD_NOT_ALLOWED`.
+- The staff console lists, for every submitted group, the whole group, each item, and each child of each item, with localized labels (for example `Family members · Item #2 · Name`).
+
+### 6.2 Stored originals
+
+`originals_json` stores, for each requested key, the targeted value at submission time: the whole array for `groupKey`, the item object for `groupKey[index]`, and the child value (or `null`) for `groupKey[index].childKey`. Comparisons use a canonical form (object keys sorted; missing, `null` and blank strings treated as empty).
+
+### 6.3 patchCase
+
+- A group that is targeted only by item/child scopes may be patched as a whole array (the existing PATCH shape, also used by MCP/A2A agents), but the server compares the new array with the currently stored array:
+  - the number of items must not change (no adding or removing items, no clearing the group);
+  - items that are not targeted must stay equal;
+  - in an item targeted only by child scopes, every child except the targeted ones must stay equal.
+- A violation returns 403 `FIELD_NOT_ALLOWED` and nothing is written. Other top-level fields stay restricted to the requested keys as before.
+- A whole-group key (`groupKey`) allows editing the whole group, including adding and removing items within min/max.
+- Agents remain unable to write `webOnly` children; their previously saved values are kept by item position. The applicant can always complete the correction on the web.
+
+### 6.4 Precheck
+
+While a correction with group scopes (or a whole-group key) is open, precheck also checks the current data against the submission the correction refers to (`corrections.source_version`):
+- each targeted group, item or child must differ from its submitted value, otherwise `REPLACEMENT_REQUIRED` (BLOCKING) on that key;
+- nothing outside the requested scope may differ, otherwise `CORRECTION_SCOPE_VIOLATION` (BLOCKING) on the changed key.
+Both messages are returned in zh-CN, en, ja or es according to the request language.
+
+### 6.5 Applicant CorrectionView
+
+- A group targeted by item/child scopes is shown with all its items. Only the targeted item, or the targeted child, is editable; other items and children are shown read-only. Add/remove buttons appear only for a whole-group correction.
+- A short note says what may be changed. Precheck issues with scoped keys are labelled with the group label, item number and child label.
+- Groups outside the correction are listed read-only item by item.
+
+### 6.6 Confirmation
+
+As before, only the applicant confirms and submits on the confirmation page. Agents can patch a case under an open correction but cannot confirm or submit.
 
 ## 7. MCP / A2A Contracts (Deferred — Slice 3)
 
@@ -186,5 +220,5 @@ All three columns already accept nested JSON arrays and objects. Existing rows r
 | **Slice 1 (this PR)** | Design doc; `group` field model, definition validation, manifest, translation checks; D1 storage & PATCH validation; precheck with `groupKey[index].childKey` and `TOO_FEW_ITEMS`/`TOO_MANY_ITEMS`; applicant web UI (add/remove within min/max, reload persistence, confirmation & status display); four-locale copy; unit, worker & Playwright tests. | No |
 | **Slice 2** | Admin form editor support for `group` fields and child fields; staff review console display for repeated groups. | No |
 | **Slice 3** | MCP & A2A contracts (`openapi.yaml`, `agent-integration.md`), agent field filtering for group/child `webOnly`, Copy-to-AI paste support. | No |
-| **Slice 4** | Item-scoped corrections (`groupKey[index]` / `groupKey[index].childKey`) in reviewer request, `patchCase`, precheck, and `CorrectionView`. | No |
+| **Slice 4** | Item-scoped corrections (`groupKey`, `groupKey[index]` / `groupKey[index].childKey`) in reviewer request (staff console and API), `patchCase`, precheck, `CorrectionView`, and MCP/A2A patches under an open correction. Leftovers fixed: server-rendered staff pages, admin preview placeholder, legacy locales-map child labels. | No |
 | **Slice 5** | Attachments inside repeated groups (per-item upload, scan, preview, cleanup, snapshot). | TBD |

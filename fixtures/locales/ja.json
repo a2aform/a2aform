@@ -547,5 +547,9 @@
   "admin.issue.NON_GROUP_PROPS": "子項目や最小・最大件数を設定できるのは繰り返しグループだけです。",
   "admin.issue.FIELD_TYPE_INVALID": "不明な項目タイプです。",
   "staffConsole.groupItem": "項目 #{index}",
-  "staffConsole.groupNoItems": "項目なし"
+  "staffConsole.groupNoItems": "項目なし",
+  "staffConsole.correctionWholeGroup": "グループ全体",
+  "correction.scopeWholeGroup": "このグループのすべての項目を修正でき、項目の追加や削除もできます。",
+  "correction.scopeItem": "項目 #{index} だけを修正できます。他の項目や他の内容は変わりません。",
+  "correction.scopeChild": "項目 #{index} の「{child}」だけを修正できます。それ以外の内容は変わりません。"
 }

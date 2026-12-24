@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased] — `feature/repeated-groups-slice4-r23` Repeated groups slice 4
+### Added
+- Corrections scoped to a repeated group: reviewers can request a correction on a whole group (`groupKey`), one item (`groupKey[index]`) or one child of one item (`groupKey[index].childKey`). The staff console offers these targets with localized labels. `originals_json` stores the targeted item or child at submission time. `patchCase` (web and MCP/A2A) rejects changes outside the targeted item or child, and precheck blocks resubmission until the target changed and checks that nothing else changed (`REPLACEMENT_REQUIRED`, `CORRECTION_SCOPE_VIOLATION`, four languages). The applicant correction view shows only the targeted item or child as editable. No D1 migration.
+### Fixed
+- Older server-rendered staff pages (local demo server) show repeated group answers item by item instead of `[object Object]`.
+- Admin editor preview shows sample items for repeated groups instead of the placeholder "示例".
+- Legacy drafts stored in the locales-map format keep non-default-language child labels, help and option labels of repeated groups when loaded in the admin editor.
+
 ## [Unreleased] — `docs/delivery-refresh-r19` Round 19 delivery refresh (2026-12-23)
 ### Changed
 - Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`) and TEST-REPORT.md refreshed: round 18 (`8888af4`, PR #40 integrating #36, #38 and #37, plus round ordering fix d77fe0a) deployed 18:39 CST, Worker `13532ec7`, rollback `ddf960cc`; cases 26 -> 27 (extra draft `c_6b0064e774dd4d08` from the upload check, kept). Round 19 (`cb5a095`, PR #41 integrating #39 textarea field, plus line-break and localized 409 follow-ups) deployed 19:03 CST, Worker `142790d7`, rollback `13532ec7`; localized 409 checks 12 passed, 0 failed; textarea not checkable on staging; cases stayed 27. Corrected statements that round 18 was not deployed. Noted that PostgreSQL and RustFS/S3 backends are not implemented (runtime is Cloudflare Workers with D1 and R2, including the offline bundle). Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.

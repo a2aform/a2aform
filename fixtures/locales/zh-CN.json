@@ -547,5 +547,9 @@
   "admin.issue.NON_GROUP_PROPS": "只有重复分组可以设置子字段或最少/最多项数。",
   "admin.issue.FIELD_TYPE_INVALID": "未知的字段类型。",
   "staffConsole.groupItem": "第 {index} 项",
-  "staffConsole.groupNoItems": "无项目"
+  "staffConsole.groupNoItems": "无项目",
+  "staffConsole.correctionWholeGroup": "整个分组",
+  "correction.scopeWholeGroup": "可以修改这个分组的所有条目，也可以增删条目。",
+  "correction.scopeItem": "只能修改第 {index} 项；其他条目和其他内容保持不变。",
+  "correction.scopeChild": "只能修改第 {index} 项的“{child}”；其他内容保持不变。"
 }

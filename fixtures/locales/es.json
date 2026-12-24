@@ -547,5 +547,9 @@
   "admin.issue.NON_GROUP_PROPS": "Solo los grupos repetibles pueden tener campos secundarios o mínimo/máximo de elementos.",
   "admin.issue.FIELD_TYPE_INVALID": "Tipo de campo desconocido.",
   "staffConsole.groupItem": "Elemento n.º {index}",
-  "staffConsole.groupNoItems": "Sin elementos"
+  "staffConsole.groupNoItems": "Sin elementos",
+  "staffConsole.correctionWholeGroup": "grupo completo",
+  "correction.scopeWholeGroup": "Puedes editar todos los elementos de este grupo y agregar o quitar elementos.",
+  "correction.scopeItem": "Solo se puede modificar el elemento n.º {index}; los demás elementos y el resto de tu información no cambian.",
+  "correction.scopeChild": "Solo se puede modificar «{child}» del elemento n.º {index}; todo lo demás no cambia."
 }

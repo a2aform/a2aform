@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { LOCALE_DICTIONARIES } from "../i18n";
 import { useI18n } from "../lib/i18n.tsx";
 import {
+  pickLocalized,
   staffCorrectionStateLabel,
   staffDateTime,
   staffFieldLabel,
@@ -516,17 +517,42 @@ export function StaffConsoleApp({
           <div style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: 16, marginBottom: 16 }}>
             <h3 style={{ marginTop: 0 }}>{t("staffConsole.requestCorrectionTitle")}</h3>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
-              {correctionKeyOptions(detail).map((key) => (
-                <label key={key} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}>
-                  <input
-                    type="checkbox"
-                    data-testid={`staff-correction-key-${key}`}
-                    checked={selectedKeys.includes(key)}
-                    onChange={() => toggleKey(key)}
-                  />
-                  <span data-field-key={key}>{staffFieldLabel(detail.form, key, locale)}</span>
-                </label>
-              ))}
+              {correctionKeyOptions(detail).map((key) => {
+                const info = staffFieldInfo(detail.form, key);
+                const groupItems = info?.type === "group" && Array.isArray(detail.fields?.[key]) ? (detail.fields![key] as unknown[]) : null;
+                const box = (k: string, label: string, extra?: Record<string, string | number>) => (
+                  <label key={k} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, ...extra }}>
+                    <input
+                      type="checkbox"
+                      data-testid={`staff-correction-key-${k}`}
+                      checked={selectedKeys.includes(k)}
+                      onChange={() => toggleKey(k)}
+                    />
+                    <span data-field-key={k}>{label}</span>
+                  </label>
+                );
+                if (!groupItems) return box(key, staffFieldLabel(detail.form, key, locale));
+                // Repeated groups (slice 4): offer the whole group, each submitted item, and each child of each item.
+                const gLabel = staffFieldLabel(detail.form, key, locale);
+                const children = info?.fields ?? [];
+                return (
+                  <div key={key} data-testid={`staff-correction-group-${key}`} style={{ display: "flex", flexDirection: "column", gap: 4, width: "100%" }}>
+                    {box(key, `${gLabel} (${t("staffConsole.correctionWholeGroup")})`)}
+                    {groupItems.map((_, i) => (
+                      <div key={i} style={{ display: "flex", flexWrap: "wrap", gap: 12, paddingLeft: 20 }}>
+                        {box(`${key}[${i}]`, `${gLabel} · ${t("staffConsole.groupItem", { index: i + 1 })}`)}
+                        {children.map((c) =>
+                          box(
+                            `${key}[${i}].${c.key}`,
+                            `${gLabel} · ${t("staffConsole.groupItem", { index: i + 1 })} · ${pickLocalized(c.label, locale, detail.form?.defaultLanguage ?? "zh-CN") || c.key}`,
+                            { paddingLeft: 16 },
+                          ),
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
             <textarea
               data-testid="staff-correction-reason"
