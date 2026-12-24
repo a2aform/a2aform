@@ -1,6 +1,6 @@
-# 交付清单核对（第十七轮更新）
+# 交付清单核对（第十九轮更新）
 
-核对日期：2026-12-23。本轮更新对象：`integration/round17` 的 `61008da`（PR #35，把 PR #31 至 #34 合并到 `integration/round16` 的 `1f29aae` 之上）。预发布环境 https://a2aform.com 于 15:41（北京时间）部署 `61008da`（第十七轮，Worker 版本 `ddf960cc`），此前第十六轮 13:57 部署的是 `1f29aae`（Worker 版本 `336873b0`），此前第十五轮 13:02 部署的是 `e989ce4`（Worker 版本 `c928d0c2`），此前第十四轮 12:24 部署的是 `016ffb5`（Worker 版本 `0fe4a673`），第十三轮 11:59 部署的是 `31974ed`（Worker 版本 `cc953b51`）。
+核对日期：2026-12-23。本轮更新对象：`integration/round19` 的 `cb5a095`（PR #41，把 PR #39 合并到 `integration/round18` 的 `8888af4` 之上，并加入两处后续修复）；`8888af4`（PR #40）是第十八轮集成，基于 `integration/round17` 的 `61008da`。预发布环境 https://a2aform.com 于 19:03（北京时间）部署 `cb5a095`（第十九轮，Worker 版本 `142790d7`），此前第十八轮 18:39 部署的是 `8888af4`（Worker 版本 `13532ec7`），此前第十七轮 15:41 部署的是 `61008da`（Worker 版本 `ddf960cc`），此前第十六轮 13:57 部署的是 `1f29aae`（Worker 版本 `336873b0`）。
 
 状态含义：
 
@@ -23,9 +23,9 @@
 | 7 | MCP 与 A2A 名片 | present | [mcp-a2a.md](mcp-a2a.md)；线上 `POST /mcp`、`GET /.well-known/agent-card.json` | 无 | — |
 | 8 | 客户端指南 | partial | `integrations/README.md`、`integrations/{workbuddy,chatgpt,muse}/`、`integrations/discovery/README.md`、[docs/engineering/clients.md](../engineering/clients.md) | 无：第十七轮补上了独立 A2A 客户端此后在本地 Worker 和预发布环境的复测情况。`integrations/README.md` 的兼容状态表已更新，自有 MCP 测试端写明“此后已在本地 Worker 和预发布环境复测”，并记录了 MCP Inspector 2.20.0 在本地和预发布环境通过标准 OAuth 完成授权（开发工具，不计入第三方品牌兼容）。此前本栏写“仍把自有 MCP/A2A 测试端写成‘待接真实 Worker 复测’”，已过时。第三方品牌客户端（WorkBuddy、ChatGPT、Muse）仍为 NOT_RUN | — |
 | 9 | 四语演示 | partial | `evidence`（仓库外）；TEST-REPORT.md 零散记录 | 公开仓库没有四语演示的步骤和结果索引 | 是，已补[演示与证据索引](demo-evidence.md) |
-| 10 | 测试报告 | present | [TEST-REPORT.md](../../TEST-REPORT.md) | 无：已补到第十七轮（`1f29aae` 全量 Playwright 320 通过、32 个占位失败；`61008da` 332 通过、32 个占位失败）。已删除正文中间一个重复的旧一级标题 | — |
+| 10 | 测试报告 | present | [TEST-REPORT.md](../../TEST-REPORT.md) | 无：已补到第十九轮（`8888af4` 全量 Playwright 348 通过、32 个占位失败；`cb5a095` 352 通过、32 个占位失败）。已删除正文中间一个重复的旧一级标题 | — |
 | 11 | 56 条用例结果 | present | `qa/results/acceptance-results.csv`；`python3 qa/results/summarize.py` 输出 49 PASS、7 NOT_RUN | 无（7 条未运行见已知问题） | — |
-| 12 | 已知问题 | present | [known-issues.md](known-issues.md) | 无：第十七轮已更新到 `61008da`，包括通用表单和经办控制台的剩余限制，以及第十八轮待合并的修复（PR #36） | — |
+| 12 | 已知问题 | present | [known-issues.md](known-issues.md) | 无：已更新到第十九轮 `cb5a095`，包括通用表单和经办控制台的剩余限制、第十八轮和第十九轮的预发布部署情况，以及 PostgreSQL 和 RustFS/S3 后端尚未实现的说明 | — |
 | 13 | 自建手册 | partial | [cloudflare.md](cloudflare.md)、[self-host-operations.md](self-host-operations.md) | cloudflare.md 开头原来仍写“仓库没有生产 Worker、正式迁移”，已改为列出仓库中的正式迁移；第十七轮把迁移范围从 `0001`–`0005` 更正为 `0001`–`0006`。客户自有账号独立交付（AF-043）仍需另一个 Cloudflare 账号验证。离线内网部署见 [offline-intranet-install.md](offline-intranet-install.md)（第十六轮新增） | 文档部分可以，已更新开头说明；AF-043 不能 |
 | 14 | SaaS 运维与回滚手册 | partial | [saas-operations.md](saas-operations.md)、[rollback-drill.md](rollback-drill.md)、[environment-separation.md](environment-separation.md) | 无：回滚手册已记录第十轮在预发布环境的演练结果。此前本栏写“回滚手册没有记录第十轮在预发布环境的演练结果”，已过时 | — |
 | 15 | 费用估算 | present | [cost-estimate.md](cost-estimate.md) | 无：第十三轮已按 2026-12-23 核对的 Cloudflare 官方价格页补上单价、来源链接和两个场景的月费用及计算过程；D1 每次请求写入行数和每次请求 CPU 时间仍是假设值 | 已补 |
@@ -73,7 +73,7 @@ PR #21（`docs/cost-acceptance-r13`，合并提交 `6a02e84`）补上了费用�
 
 ### R2 文件存储
 
-R2 仍不可用。第十四轮至第十七轮部署后 `/readyz` 仍返回 503，`files` 检查为缺失；上传附件返回 503 `FILE_STORAGE_UNAVAILABLE`（四种语言），草稿保留。
+R2 仍不可用。第十四轮至第十九轮部署后 `/readyz` 仍返回 503，`files` 检查为缺失；上传附件返回 503 `FILE_STORAGE_UNAVAILABLE`（四种语言），草稿保留。
 
 ### 页面语言与登录页语言
 
@@ -132,6 +132,44 @@ PR #35（`integration/round17`，`61008da`）把以下四项合到 `1f29aae` 之
 
 第十七轮部署后发现日文经办收件箱的列太窄，表头和状态文字几乎逐字换行。
 
-### 第十八轮：剩余缺口审计（开放，未部署）
+### 第十八轮：剩余缺口审计、低优先级缺口修复与交付文档
 
-PR #36（`audit/remaining-gaps-r18`，`a0b4bec`，目标分支 `integration/round17`）在本地审计了六个表单，修复了三处：非安家补贴案件的确认页偶尔因为默认安家补贴表单的响应较晚返回而显示成安家补贴表单；重新打开已通过的非安家补贴案件的确认链接时仍显示“补贴待审批”；经办和后台页面使用较窄的表单内容区，日文收件箱表头换行。仍未修复的低优先级问题：提交后重新打开确认链接时轮次多算一轮；390 像素宽时西班牙文收件箱横向溢出；管理端编辑器显示旧规则的内部名称；空白模板的通道关闭提示只有英文。产品缺口：没有多行文本字段；不支持重复分组（例如多位家庭成员、多条费用明细），评估认为这是需要多个 PR 并考虑迁移的功能，本轮没有实现。PR #36 两项 CI 都通过，尚未合并，也没有部署；预发布环境仍是第十七轮的 `61008da`。
+PR #40（`integration/round18`，`8888af4`）把以下内容合到 `61008da` 之上，没有冲突：
+
+- PR #38（`fix/low-gaps-r18`，`77d351e`，合并提交 `fd72865`），其中包含 PR #36（`audit/remaining-gaps-r18`，`a0b4bec`）。PR #36 在本地审计了六个表单，修复了三处：非安家补贴案件的确认页偶尔因为默认安家补贴表单的响应较晚返回而显示成安家补贴表单；重新打开已通过的非安家补贴案件的确认链接时仍显示“补贴待审批”；经办和后台页面较窄，日文收件箱表头换行。
+- PR #38 修复了 PR #36 记录但未修复的四个低优先级问题：提交后重新打开确认链接时轮次多算一轮，页面同时提示确认链接已过期（现在显示该链接对应提交的轮次，已使用、已失效或已过期的链接显示本地化提示）；390 像素宽时西班牙文收件箱横向溢出（经办控制台顶部按钮改为可换行）；管理端编辑器显示旧规则的内部名称（改为本地化的规则名称和规则代码）；空白模板的通道关闭提示只有英文（MCP/A2A 通道关闭提示改为四种语言）。
+- PR #37（`docs/delivery-refresh-r17`，`72909c1`，合并提交 `5373cb9`）：第十七轮交付文档更新。
+- 集成时发现 `pnpm verify` 中新的 Worker 测试偶发失败：两次确认在同一秒创建时，更正后的确认显示为第 1 轮。原因是轮次按 `created_at`（精确到秒）统计更早的确认，同一秒时按随机的确认 ID 决定先后。`d77fe0a` 改为按案件版本统计提交次数，并加了回归测试。没有数据库迁移。
+
+本地在 `8888af4` 上：修复后 `pnpm verify` 6 次全部通过；全量 Playwright 348 通过、32 失败，32 个都是占位测试。PR #40 的两项 CI 都通过，未合并。
+
+第十八轮 18:38:52–18:39:01（北京时间）部署到预发布环境（Worker 版本 `13532ec7`），回滚目标是第十七轮的 `ddf960cc`。部署前备份了数据库；本轮没有数据库迁移。部署后：
+
+- 以前各轮的检查再次通过：加载后的 `<html lang>` 71 项通过、0 项失败；服务器返回的 HTML 语言和登录页语言 73 项通过、0 项失败；本地账号、域名和会话主机 24 项通过、0 项失败。
+- 第十七轮检查 24 项通过、8 项失败，8 项失败都是 `relocation-webonly` 返回 404，该表单没有发布到预发布，与第十七轮相同。
+- 新增的第十八轮检查 88 项通过、0 项失败：经办和后台页面使用工作区宽度（12 项）；收件箱表头在 1280、1024、768 像素宽和四种语言下保持一行（12 项）；390 像素宽时经办控制台四种语言都不横向溢出（12 项）；管理端编辑器显示本地化的内置规则和规则代码（8 项）；重新打开已使用的确认链接时显示该链接对应提交的轮次和本地化的已使用提示，没有确认按钮（44 项，只读取，没有确认）。
+- 本地化的 MCP/A2A 通道关闭提示在预发布上无法验证，因为已发布的表单都开启了 MCP 和 A2A；非安家补贴表单的确认页表单和已通过措辞也无法验证，因为预发布上只有安家补贴案件。这两项在本地测试中通过。
+- 申请数由 26 条变为 27 条：上传检查运行时没有设置复用已有草稿的参数，新建了一条 `u_linxia` 的安家补贴草稿 `c_6b0064e774dd4d08`。该草稿保留，没有删除数据。
+- `/readyz` 仍为 503，R2 仍不可用。
+
+### 第十九轮：多行文本字段与两处后续修复
+
+PR #41（`integration/round19`，`cb5a095`）在 `8888af4` 之上：
+
+- 合并 PR #39（`feature/textarea-field-r18`，`1119c1e`，合并提交 `c83ae64`），没有冲突。新增 `textarea` 多行文本字段：字段定义、OpenAPI 和校验支持该类型；申请人填写页和补件页显示多行输入框；确认页、状态和回执页、经办案件详情保留换行；管理端编辑器可以选择“多行文本 / Multi-line text / 複数行テキスト / Texto multilínea”；MCP/A2A 的 `get_form` 返回 `type: "textarea"`。
+- `c0514e1` 两处后续修复：本地演示用的经办审核页（`apps/web/src/staff/review-views.ts`）保留多行值的换行，转义方式不变；对已使用或已失效的确认链接再次确认时，接口返回的 409 `CONFIRMATION_INVALIDATED` 提示按 `Accept-Language` 显示 zh-CN、en、ja 或 es（没有该请求头时为 zh-CN），状态码、错误码和响应结构不变。`4d8220e` 修正了新测试中导致 lint 失败的正则。
+
+本地在 `cb5a095` 上：`pnpm verify` 通过；全量 Playwright 352 通过、32 失败，32 个都是占位测试，没有真实失败。PR #41 的两项 CI 都通过，未合并。
+
+第十九轮 19:02:51–19:03:05（北京时间）部署到预发布环境（Worker 版本 `142790d7`），回滚目标是第十八轮的 `13532ec7`。部署前备份了数据库；本轮没有数据库迁移。刚部署后的第一次 HTTP/MCP 检查和登录检查仍读到旧版本，保留为传播期间的首次运行，19:18 重跑通过。部署后：
+
+- 加载后的 `<html lang>` 71 项通过、0 项失败；服务器返回的 HTML 语言和登录页语言 73 项通过、0 项失败；本地账号、域名和会话主机 24 项通过、0 项失败。
+- 第十八轮检查 88 项通过、0 项失败。第十七轮检查仍是 24 项通过、8 项失败，8 项都是 `relocation-webonly` 返回 404（该表单没有发布到预发布）。
+- 新增的第十九轮检查 12 项通过、0 项失败：对已使用的确认链接 `cf_90f0a9e1fa754106` 再次确认，返回 409 `CONFIRMATION_INVALIDATED`，提示在 `Accept-Language` 为 zh-CN、en、ja、es 以及没有该请求头时都正确；之后案件版本、ACCEPTED 状态、两份回执和链接的已使用状态都没有变化。
+- 多行文本字段在预发布上无法验证：已发布的表单都没有多行文本字段，新增需要发布新表单。本地演示用的经办审核页不由预发布 Worker 提供。
+- 上传检查复用了已有草稿 `c_b39f9699a34b4f94`，返回 503 `FILE_STORAGE_UNAVAILABLE`，没有新建案件。申请数保持 27 条。
+- `/readyz` 仍为 503，R2 仍不可用。
+
+### 运行后端：PostgreSQL 与 RustFS/S3
+
+目前开源版的运行后端是 Cloudflare Workers，数据库为 D1（SQLite），附件存储为 R2；离线内网发行包也用随包提供的 wrangler 和 workerd 在本机运行，数据保存在本地，同样使用 D1 和 R2 的本地运行方式。仓库中还没有 PostgreSQL 数据库适配，也没有 RustFS 或 S3 兼容的附件存储适配，因此还不能用 Docker Compose 把应用、PostgreSQL 和 RustFS 一起启动。迁移文件只在 `migrations/d1/` 下。

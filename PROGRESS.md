@@ -1,5 +1,13 @@
 # A2A Form Progress Log
 
+## 2026-12-23 — Round 19 delivery refresh (`docs/delivery-refresh-r19`, based on `integration/round19` cb5a095)
+- Round 18 (`8888af4`, PR #40 integrating PR #38 low-severity gaps, which contains PR #36 gaps audit, and PR #37 round 17 delivery docs, plus the confirmation round ordering fix d77fe0a) was deployed to staging at 18:38:52-18:39:01 CST (Worker `13532ec7`, rollback `ddf960cc` = round 17). No migrations. Rendered `<html lang>` 71 passed / 0 failed; server HTML language and demo sign-in language 73 / 0; local accounts, domains and session host 24 / 0; round 18 checks 88 / 0; round 17 checks 24 passed / 8 failed, all 8 `relocation-webonly` 404 (not published on staging). Cases 26 -> 27 because the upload check created draft `c_6b0064e774dd4d08`, kept. Localized channel-disabled messages and the non-relocation confirmation page could not be checked on staging.
+- Round 19 (`cb5a095`, PR #41 integrating PR #39 textarea field, plus c0514e1: demo staff review page keeps line breaks, localized 409 for an already-used confirmation link) was deployed at 19:02:51-19:03:05 CST (Worker `142790d7`, rollback `13532ec7` = round 18). No migrations. Same language and domain checks passed (71 / 0, 73 / 0, 24 / 0); round 18 checks 88 / 0; round 19 localized 409 checks 12 / 0; round 17 checks 24 / 8 as before. The textarea field could not be checked on staging (no published staging form has one). Cases stayed 27.
+- R2 is still unavailable (`/readyz` 503, uploads 503).
+- Fixed stale statements that round 18 was not deployed. Added a note that PostgreSQL and RustFS/S3 backends are not implemented: the open-source runtime is Cloudflare Workers with D1 and R2, including the offline bundle.
+- Updated: `docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, TEST-REPORT.md, PROGRESS.md, CHANGELOG.md. Documentation only.
+- Acceptance unchanged: 49 PASS / 7 NOT_RUN. Not merged, not deployed.
+
 ## 2026-12-23 — Round 19 integration (`integration/round19`, from `integration/round18` 8888af4)
 - Merged `origin/feature/textarea-field-r18` 1119c1e (PR #39) with merge commit c83ae64. No conflicts. The round 18 confirmation round ordering fix d77fe0a is kept.
 - Follow-ups (c0514e1, 4d8220e): the demo-only staff review page (`apps/web/src/staff/review-views.ts`) keeps the line breaks of multi-line field values and change values (`white-space:pre-wrap`), with escaping unchanged; the 409 `CONFIRMATION_INVALIDATED` "This confirmation is no longer valid." returned when confirming an already-used or invalidated link is now returned in zh-CN, en, ja or es according to `Accept-Language` (zh-CN when absent). Status, code and response shape are unchanged.

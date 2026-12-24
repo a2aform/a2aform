@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased] — `docs/delivery-refresh-r19` Round 19 delivery refresh (2026-12-23)
+### Changed
+- Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`) and TEST-REPORT.md refreshed: round 18 (`8888af4`, PR #40 integrating #36, #38 and #37, plus round ordering fix d77fe0a) deployed 18:39 CST, Worker `13532ec7`, rollback `ddf960cc`; cases 26 -> 27 (extra draft `c_6b0064e774dd4d08` from the upload check, kept). Round 19 (`cb5a095`, PR #41 integrating #39 textarea field, plus line-break and localized 409 follow-ups) deployed 19:03 CST, Worker `142790d7`, rollback `13532ec7`; localized 409 checks 12 passed, 0 failed; textarea not checkable on staging; cases stayed 27. Corrected statements that round 18 was not deployed. Noted that PostgreSQL and RustFS/S3 backends are not implemented (runtime is Cloudflare Workers with D1 and R2, including the offline bundle). Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.
+
 ## [Unreleased] — `integration/round19` (2026-12-23)
 ### Added
 - `textarea` multi-line text field type: definitions, OpenAPI, validation, multi-line input in the applicant editor and correction view, line breaks kept in read-only views (#39).
