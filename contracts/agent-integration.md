@@ -70,3 +70,34 @@
 > 请帮我办理 https://forms.example.org/f/relocation 。先看看我是否已经有申请，只使用我选的文件。检查后告诉我还缺什么，等我本人确认再交。
 
 期望从已有草稿继续，已解决项不重复提问，得到正式回执前不宣称“已交”。随后删除测试会话，要求经办人只退签署证明，换设备再发送原链接。通过标准是原申请继续、其他字段不变、两份回执可追溯。
+
+
+## 六、重复分组（第三段）
+
+表单可以包含 `type: "group"` 的重复分组字段（例如多位家庭成员、多条费用明细）。MCP 与 A2A 调用同一业务服务，规则与网页一致。
+
+- **读取表单**（MCP `get_form`、A2A `get_form`）：分组字段带有 `fields`（子字段定义）、可选的 `minItems` 和 `maxItems`。子字段的 `label`、`help` 和选项 `label` 按请求语言（`locale`，zh-CN、en、ja、es）返回字符串。省略 `minItems` 时，`required` 为 true 则最少 1 条，否则最少 0 条。
+- **填写和保存草稿**（MCP `patch_case`、A2A `patch_case` / `prepare_form`）：分组答案是条目对象数组，例如 `"familyMembers": [{"name": "示例甲", "relation": "spouse"}]`。`null` 清空该分组。条目必须是对象，子字段值必须是标量；未知子字段或非标量值返回 400 `INVALID_VALUE`，`key` 为 `groupKey[index].childKey`。超过 100 条返回 400。`get_case` 按同样的数组格式返回分组答案。
+- **仅网页子字段**：分组条目中 `webOnly: true` 的子字段不会出现在代理读取的单据中；代理写入这类子字段返回 403 `FIELD_NOT_ALLOWED`。代理整组替换时，本人此前在网页填写的仅网页子字段值按条目位置保留。仅网页分组本身仍不能由代理读写。
+- **预检**（MCP `precheck_case`、A2A `precheck_case`）：分组条目数不足返回 `TOO_FEW_ITEMS`，超过上限返回 `TOO_MANY_ITEMS`，`key` 为分组键。条目内的问题使用 `groupKey[index].childKey`（index 从 0 开始），例如 `expenses[1].amount`；条目本身不是对象时为 `groupKey[index]`。问题的 `message` 和 `suggestion` 按请求语言返回 zh-CN、en、ja、es。
+- **本人确认**：助手仍然不能确认或提交。`request_confirmation` 只返回本人确认链接，由本人在浏览器确认并提交。
+- 分组的“复制给 AI”回填（`pasteAllowed`）仍为 false，本段不改变。
+
+分组答案对应的 JSON Schema 形状：
+
+```json
+{
+  "type": "array",
+  "minItems": 1,
+  "maxItems": 3,
+  "items": {
+    "type": "object",
+    "properties": {
+      "title": { "type": "string" },
+      "amount": { "type": "number" },
+      "spentOn": { "type": "string", "description": "YYYY-MM-DD" }
+    },
+    "required": ["title", "amount", "spentOn"]
+  }
+}
+```
