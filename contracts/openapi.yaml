@@ -218,7 +218,10 @@ paths:
               required: [version, key, file]
               properties:
                 version: {$ref: '#/components/schemas/Version'}
-                key: {$ref: '#/components/schemas/FieldKey'}
+                key:
+                  type: string
+                  description: 顶层附件字段键（如 signedProof）或重复分组条目附件键（groupKey[index].childKey，0 起始）
+                  pattern: '^([a-zA-Z][a-zA-Z0-9_]{0,63}|[a-zA-Z][a-zA-Z0-9_]{0,63}\[\d+\]\.[a-zA-Z][a-zA-Z0-9_]{0,63})$'
                 file: {type: string, format: binary}
       responses:
         '200': {$ref: '#/components/responses/CaseResult'}
