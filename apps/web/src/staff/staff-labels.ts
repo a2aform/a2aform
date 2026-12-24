@@ -56,6 +56,31 @@ export function staffFieldLabel(form: StaffFormInfo | null | undefined, key: str
   return pickLocalized(f?.label, locale, form?.defaultLanguage) || key;
 }
 
+/**
+ * Round 24: a correction target as the reviewer picked it: a plain field, a whole repeated group,
+ * one item (groupKey[index]) or one child of one item (groupKey[index].childKey), localized.
+ */
+export function staffCorrectionTargetLabel(
+  form: StaffFormInfo | null | undefined,
+  key: string,
+  locale: string,
+  t: Translate,
+): string {
+  const m = /^([^[]+)\[(\d+)\](?:\.(.+))?$/.exec(key);
+  if (m) {
+    const g = staffFieldInfo(form, m[1]!);
+    const gLabel = pickLocalized(g?.label, locale, form?.defaultLanguage) || m[1]!;
+    const item = t("staffConsole.groupItem", { index: Number(m[2]!) + 1 });
+    if (!m[3]) return gLabel + " · " + item;
+    const c = g?.fields?.find((x) => x.key === m[3]);
+    const cLabel = pickLocalized(c?.label, locale, form?.defaultLanguage) || m[3]!;
+    return gLabel + " · " + item + " · " + cLabel;
+  }
+  const label = staffFieldLabel(form, key, locale);
+  const f = staffFieldInfo(form, key);
+  return f?.type === "group" ? label + " (" + t("staffConsole.correctionWholeGroup") + ")" : label;
+}
+
 export function staffFormTitle(form: StaffFormInfo | null | undefined, locale: string, fallback: string): string {
   return pickLocalized(form?.title, locale, form?.defaultLanguage) || fallback;
 }

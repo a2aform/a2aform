@@ -97,6 +97,40 @@ async function mcpCall(db: SqliteD1Database, bearer: string, name: string, args:
 }
 const mcpData = (r: any) => r.result?.structuredContent ?? JSON.parse(r.result.content[0].text);
 
+// Round 24: A2A message/send helper (same envelope as repeated-groups-s3.test.ts).
+async function a2aRpc(db: SqliteD1Database, bearer: string, body: unknown) {
+  const res = await worker.fetch(new Request(ORIGIN + "/a2a", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: "Bearer " + bearer, "a2a-version": "1.0" },
+    body: JSON.stringify(body),
+  }) as never, envOf(db), ctx);
+  const text = await res.text();
+  const line = text.split("\n").find((l) => l.startsWith("data:"));
+  return JSON.parse(line ? line.slice(5) : text);
+}
+let a2aSeq = 0;
+function a2aSend(db: SqliteD1Database, bearer: string, data: Record<string, unknown>) {
+  a2aSeq++;
+  return a2aRpc(db, bearer, {
+    jsonrpc: "2.0",
+    id: "s4-a2a-" + a2aSeq,
+    method: "message/send",
+    params: { message: { messageId: "s4-a2a-msg-" + a2aSeq + "-" + Date.now(), role: "user", parts: [{ kind: "data", data: { profile: "a2a-form/0.1", ...data } }] } },
+  });
+}
+function deepFind(o: any, pred: (x: any) => boolean): any {
+  if (!o || typeof o !== "object") return null;
+  if (!Array.isArray(o) && pred(o)) return o;
+  for (const v of Object.values(o)) {
+    if (typeof v === "string" && v.trim().startsWith("{")) {
+      try { const r = deepFind(JSON.parse(v), pred); if (r) return r; } catch { /* not json */ }
+    }
+    const r = deepFind(v, pred);
+    if (r) return r;
+  }
+  return null;
+}
+
 function draft(slug: string) {
   const d: any = supplierOnboardingSample(slug);
   d.visibility = "public";
@@ -300,6 +334,104 @@ describe("repeated groups slice 4: item-scoped corrections", () => {
     assert.equal(view.json.receipts.length, 1);
   });
 });
+
+  it("an A2A agent patch_case enforces the same item-scoped correction restriction and cannot confirm or submit", async () => {
+    const { db, applicant, reviewer, caseId, slug } = await submittedCase("rg-s4-a2a");
+    const req = await requestCorrection(db, reviewer, caseId, ["members[1].notes"]);
+    assert.equal(req.status, 201, req.text);
+    const bearer = await agentToken(db, applicant, slug);
+    const before = await call(db, "GET", "/api/v1/cases/" + caseId, { session: applicant });
+    assert.equal(before.json.status, "NEEDS_INFO");
+    const v = before.json.version as number;
+
+    // Out-of-scope edits: another item, another child of the targeted item, another field, removing an item.
+    const outOfScope: Record<string, unknown>[] = [
+      { members: [{ ...ITEMS[0], name: "Agent" }, ITEMS[1]] },
+      { members: [ITEMS[0], { ...ITEMS[1], name: "Agent name" }] },
+      { applicantName: "Agent" },
+      { members: [ITEMS[0]] },
+    ];
+    for (const fields of outOfScope) {
+      const bad = await a2aSend(db, bearer, { action: "patch_case", caseId, version: v, fields });
+      const err = deepFind(bad, (x) => x.code === "FIELD_NOT_ALLOWED");
+      assert.ok(err, "A2A out-of-scope patch rejected with FIELD_NOT_ALLOWED: " + JSON.stringify(fields) + " " + JSON.stringify(bad).slice(0, 600));
+    }
+    let view = await call(db, "GET", "/api/v1/cases/" + caseId, { session: applicant });
+    assert.deepEqual(view.json.fields.members, ITEMS, "rejected A2A patches write nothing");
+    assert.equal(view.json.fields.applicantName, "Lin");
+    assert.equal(view.json.version, v);
+
+    // The targeted child can be edited through A2A.
+    const good = await a2aSend(db, bearer, { action: "patch_case", caseId, version: v, fields: { members: [ITEMS[0], { ...ITEMS[1], notes: "Agent note" }] } });
+    assert.equal(deepFind(good, (x) => x.code === "FIELD_NOT_ALLOWED"), null, JSON.stringify(good).slice(0, 600));
+    view = await call(db, "GET", "/api/v1/cases/" + caseId, { session: applicant });
+    assert.deepEqual(view.json.fields.members, [ITEMS[0], { ...ITEMS[1], notes: "Agent note" }]);
+
+    // The agent still cannot confirm or submit on the applicant's behalf.
+    for (const action of ["approveAndSubmit", "approve_confirmation", "submit_case"]) {
+      const denied = await a2aSend(db, bearer, { action, caseId, version: view.json.version });
+      assert.ok(denied.error || deepFind(denied, (x) => typeof x.code === "string" && /FORBIDDEN|INVALID|NOT|UNSUPPORTED|UNKNOWN/.test(x.code)), action + " rejected: " + JSON.stringify(denied).slice(0, 400));
+    }
+    view = await call(db, "GET", "/api/v1/cases/" + caseId, { session: applicant });
+    assert.equal(view.json.status, "NEEDS_INFO", "A2A never submits the correction");
+    assert.equal(view.json.receipts.length, 1);
+    const open = db.raw.prepare("SELECT state FROM corrections WHERE case_id = ?").get(caseId) as { state: string };
+    assert.equal(open.state, "OPEN");
+  });
+
+  it("staff case detail lists every correction, including resolved item-scoped ones, oldest first", async () => {
+    const { db, applicant, reviewer, caseId } = await submittedCase("rg-s4-history");
+    let detail = await call(db, "GET", "/api/v1/reviewer/cases/" + caseId, { session: reviewer });
+    assert.equal(detail.status, 200, detail.text);
+    assert.deepEqual(detail.json.corrections, []);
+    assert.equal(detail.json.correction, undefined);
+
+    const req = await requestCorrection(db, reviewer, caseId, ["members[1].name"]);
+    assert.equal(req.status, 201, req.text);
+    detail = await call(db, "GET", "/api/v1/reviewer/cases/" + caseId, { session: reviewer });
+    assert.equal(detail.json.corrections.length, 1);
+    assert.equal(detail.json.corrections[0].state, "OPEN");
+    assert.deepEqual(detail.json.corrections[0].keys, ["members[1].name"]);
+    assert.equal(detail.json.correction.correctionId, detail.json.corrections[0].correctionId, "open correction field unchanged");
+
+    // Applicant fixes the targeted child and resubmits; the correction closes.
+    const ok = await patch(db, applicant, caseId, { members: [ITEMS[0], { ...ITEMS[1], name: "Cai Lin" }] });
+    assert.equal(ok.status, 200, ok.text);
+    const pc = await precheck(db, applicant, caseId);
+    assert.equal(pc.json.passed, true, pc.text);
+    const conf = await call(db, "POST", "/api/v1/cases/" + caseId + "/confirmations", { session: applicant, body: { version: await caseVersion(db, applicant, caseId), precheckId: pc.json.precheckId } });
+    assert.equal(conf.status, 201, conf.text);
+    const approved = await call(db, "POST", "/api/v1/confirmations/" + String(conf.json.confirmationUrl).split("/confirm/")[1] + "/approve", { session: applicant, body: { version: conf.json.version, approved: true } });
+    assert.equal(approved.status, 200, approved.text);
+
+    detail = await call(db, "GET", "/api/v1/reviewer/cases/" + caseId, { session: reviewer });
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.json.correction, undefined, "no open correction after resubmission");
+    assert.equal(detail.json.corrections.length, 1, detail.text);
+    const c = detail.json.corrections[0];
+    assert.equal(c.state, "CLOSED");
+    assert.deepEqual(c.keys, ["members[1].name"]);
+    assert.equal(c.reason, "Please correct the second family member.");
+    assert.equal(c.closureKind, "RESUBMITTED");
+    assert.ok(!Number.isNaN(Date.parse(c.createdAt)), c.createdAt);
+    assert.ok(!Number.isNaN(Date.parse(c.closedAt)), c.closedAt);
+    assert.ok(Date.parse(c.closedAt) >= Date.parse(c.createdAt));
+
+    // A second correction is listed after the resolved one.
+    const req2 = await requestCorrection(db, reviewer, caseId, ["members[0]"]);
+    assert.equal(req2.status, 201, req2.text);
+    detail = await call(db, "GET", "/api/v1/reviewer/cases/" + caseId, { session: reviewer });
+    assert.deepEqual(detail.json.corrections.map((x: any) => [x.state, x.keys]), [["CLOSED", ["members[1].name"]], ["OPEN", ["members[0]"]]]);
+    assert.equal(detail.json.correction.state, "OPEN");
+    assert.deepEqual(detail.json.correction.keys, ["members[0]"]);
+
+    // Another reviewer who is not assigned cannot read the history.
+    const other = await login(db, "r_hr2").catch(() => null);
+    if (other) {
+      const denied = await call(db, "GET", "/api/v1/reviewer/cases/" + caseId, { session: other });
+      assert.notEqual(denied.status, 200, denied.text);
+    }
+  });
 
 describe("repeated groups leftovers", () => {
   it("legacy locales-map drafts keep non-default child labels and option labels", () => {
