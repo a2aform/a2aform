@@ -2,8 +2,10 @@
 import {
   EVIDENCE_KINDS,
   FIELD_TYPES,
+  GROUP_CHILD_FIELD_TYPES,
   LOCALES,
   MAX_ATTACHMENT_BYTES,
+  MAX_GROUP_ITEMS,
   MEDIA_TYPES,
   COMPARE_OPS,
   LEGACY_RULE_OPS,
@@ -106,6 +108,63 @@ export function validateDefinition(draft: FormDraft): DefinitionIssue[] {
     } else if (f.options !== undefined) {
       issues.push(issue("NON_SELECT_OPTIONS", path + ".options", { key: f.key }));
     }
+    if (f.type === "group") {
+      if (f.pasteAllowed) issues.push(issue("PASTE_NOT_ALLOWED", path + ".pasteAllowed", { key: f.key }));
+      if (f.minItems !== undefined) {
+        if (!Number.isInteger(f.minItems) || f.minItems < 0 || f.minItems > MAX_GROUP_ITEMS || (f.required && f.minItems === 0)) {
+          issues.push(issue("GROUP_MIN_ITEMS_INVALID", path + ".minItems", { key: f.key }));
+        }
+      }
+      if (f.maxItems !== undefined) {
+        if (!Number.isInteger(f.maxItems) || f.maxItems < 1 || f.maxItems > MAX_GROUP_ITEMS) {
+          issues.push(issue("GROUP_MAX_ITEMS_INVALID", path + ".maxItems", { key: f.key }));
+        }
+      }
+      const effMin = f.minItems ?? (f.required ? 1 : 0);
+      if (f.maxItems !== undefined && Number.isInteger(f.maxItems) && effMin > f.maxItems) {
+        issues.push(issue("GROUP_MAX_ITEMS_INVALID", path + ".maxItems", { key: f.key }));
+      }
+      const children = Array.isArray(f.fields) ? f.fields : [];
+      if (children.length === 0) {
+        issues.push(issue("GROUP_FIELDS_EMPTY", path + ".fields", { key: f.key }));
+      } else {
+        const childByKey = new Set<string>();
+        children.forEach((c, j) => {
+          const cPath = path + ".fields[" + j + "]";
+          if (!c || typeof c.key !== "string" || !FIELD_KEY.test(c.key)) {
+            issues.push(issue("FIELD_KEY_INVALID", cPath + ".key", { key: c?.key }));
+            return;
+          }
+          if (childByKey.has(c.key)) issues.push(issue("FIELD_KEY_DUPLICATE", cPath + ".key", { key: c.key }));
+          else childByKey.add(c.key);
+          if (c.type === "group") {
+            issues.push(issue("GROUP_NESTED_NOT_SUPPORTED", cPath + ".type", { key: c.key }));
+          } else if (!(GROUP_CHILD_FIELD_TYPES as readonly string[]).includes(c.type)) {
+            issues.push(issue("GROUP_CHILD_TYPE_INVALID", cPath + ".type", { key: c.key }));
+          }
+          if (typeof c.required !== "boolean") issues.push(issue("FIELD_REQUIRED_INVALID", cPath + ".required", { key: c.key }));
+          if (typeof c.webOnly !== "boolean") issues.push(issue("FIELD_WEBONLY_INVALID", cPath + ".webOnly", { key: c.key }));
+          if (c.acceptedMediaTypes !== undefined) issues.push(issue("NON_ATTACHMENT_MEDIA_TYPES", cPath + ".acceptedMediaTypes", { key: c.key }));
+          if (c.maxBytes !== undefined) issues.push(issue("NON_ATTACHMENT_MAX_BYTES", cPath + ".maxBytes", { key: c.key }));
+          if (c.fields !== undefined || c.minItems !== undefined || c.maxItems !== undefined) {
+            issues.push(issue("NON_GROUP_PROPS", cPath, { key: c.key }));
+          }
+          if (c.visibleWhen !== undefined) {
+            issues.push(issue("GROUP_CHILD_VISIBLE_WHEN_UNSUPPORTED", cPath + ".visibleWhen", { key: c.key }));
+          }
+          if (c.type === "select") {
+            const opts = c.options ?? [];
+            if (opts.length === 0 || new Set(opts.map((o) => o.value)).size !== opts.length) {
+              issues.push(issue("SELECT_OPTIONS_INVALID", cPath + ".options", { key: c.key }));
+            }
+          } else if (c.options !== undefined) {
+            issues.push(issue("NON_SELECT_OPTIONS", cPath + ".options", { key: c.key }));
+          }
+        });
+      }
+    } else if (f.fields !== undefined || f.minItems !== undefined || f.maxItems !== undefined) {
+      issues.push(issue("NON_GROUP_PROPS", path, { key: f.key }));
+    }
   });
 
   // visibleWhen：引用存在、非自身、非附件、类型一致；依赖图无环；不向代理暴露仅网页字段的条件。
@@ -127,6 +186,7 @@ export function validateDefinition(draft: FormDraft): DefinitionIssue[] {
       return;
     }
     if (target.type === "attachment") issues.push(issue("VISIBLE_WHEN_ATTACHMENT", path, { key: f.key, detail: vw.key }));
+    else if (target.type === "group") issues.push(issue("VISIBLE_WHEN_GROUP", path, { key: f.key, detail: vw.key }));
     else if (!constantMatchesType(target, vw.equals)) issues.push(issue("VISIBLE_WHEN_TYPE_MISMATCH", path, { key: f.key, detail: vw.key }));
     if (target.webOnly && !f.webOnly) issues.push(issue("VISIBLE_WHEN_WEB_ONLY_LEAK", path, { key: f.key, detail: vw.key }));
   });
@@ -220,6 +280,7 @@ function validateGenericRule(r: RuleDefinition, i: number, byKey: Map<string, Fi
   const valueTypes = ["text", "textarea", "number", "date", "select", "boolean"];
   switch (r.op) {
     case "required":
+      if (t0 && t0.type === "group") issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
       break;
     case "format":
       if (t0 && !isTextLike(t0.type)) issues.push(issue("RULE_KEY_TYPE_MISMATCH", path + ".keys[0]", { key: t0.key }));
@@ -267,7 +328,7 @@ function validateGenericRule(r: RuleDefinition, i: number, byKey: Map<string, Fi
       }
       const target = byKey.get(w.key);
       if (!target) issues.push(issue("RULE_UNKNOWN_KEY", path + ".when.key", { detail: w.key }));
-      else if (target.type === "attachment") issues.push(issue("RULE_WHEN_INVALID", path + ".when.key", { detail: w.key }));
+      else if (target.type === "attachment" || target.type === "group") issues.push(issue("RULE_WHEN_INVALID", path + ".when.key", { detail: w.key }));
       else if (!constantMatchesType(target, w.equals)) issues.push(issue("RULE_WHEN_TYPE_MISMATCH", path + ".when", { detail: w.key }));
       break;
     }

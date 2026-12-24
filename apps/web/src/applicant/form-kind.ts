@@ -15,6 +15,10 @@ type Translate = (key: string, vars?: Record<string, string | number>) => string
 /** 选项值显示为当前语言的选项文字；布尔值显示为“是/否”。 */
 export function displayFieldValue(field: Field, value: unknown, t: Translate): string {
   if (value === undefined || value === null || (typeof value === "string" && value === "")) return t("common.none");
+  if (field.type === "group" || Array.isArray(value)) {
+    const items = Array.isArray(value) ? value : [];
+    return items.length === 0 ? t("common.none") : String(items.length);
+  }
   if (field.type === "boolean" || typeof value === "boolean") {
     const truthy = value === true || value === "true";
     return t(truthy ? "common.yes" : "common.no");

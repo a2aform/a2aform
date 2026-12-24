@@ -23,7 +23,7 @@ export type OAuthScope =
 
 export type AgentChannel = "mcp" | "a2a";
 
-export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment";
+export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment" | "group";
 
 export interface FieldOption {
   value: string;

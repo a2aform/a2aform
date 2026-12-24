@@ -1,0 +1,190 @@
+# Repeated Groups Design
+
+## 1. Problem & Scope
+
+A2A Form's current form model supports only flat scalar fields (`text`, `textarea`, `date`, `number`, `boolean`, `select`) and top-level `attachment` fields. Real-world forms frequently need repeated groups of related fields (for example: several family members, several expense lines, or prior addresses).
+
+This document defines the full target design for repeated groups and breaks delivery into incremental PR slices. **Slice 1** delivers the narrow end-to-end foundation for simple repeated groups in form definitions, D1 storage, precheck validation, applicant web UI, and confirmation snapshots, without changing existing forms or requiring a D1 schema migration.
+
+---
+
+## 2. Data Model
+
+### 2.1 Field Type & Definition
+
+Add `"group"` to `FieldType`:
+
+```ts
+export type SimpleGroupChildFieldType =
+  | "text"
+  | "textarea"
+  | "number"
+  | "date"
+  | "boolean"
+  | "select";
+
+export interface FieldDefinition {
+  key: string;
+  type: FieldType; // ... | "group"
+  required: boolean;
+  webOnly: boolean;
+  pasteAllowed?: boolean;
+  label: LocalizedText;
+  help?: LocalizedText;
+  visibleWhen?: { key: string; equals: string | number | boolean };
+  // For type === "group":
+  minItems?: number; // integer >= 0; defaults to (required ? 1 : 0)
+  maxItems?: number; // integer >= 1, >= minItems, <= 50 (default cap)
+  fields?: FieldDefinition[]; // non-empty child field definitions
+}
+```
+
+### 2.2 Definition Constraints (Slice 1)
+
+- `type === "group"` **must** define a non-empty `fields` array of child `FieldDefinition` items.
+- Allowed child field types in Slice 1: `text`, `textarea`, `number`, `date`, `boolean`, `select`.
+- Nested groups (`child.type === "group"`) are **rejected** (`GROUP_NESTED_NOT_SUPPORTED`).
+- Attachments inside groups (`child.type === "attachment"`) are **deferred** to Slice 5 and rejected in Slice 1 (`GROUP_CHILD_TYPE_INVALID`).
+- Child field keys must match `FIELD_KEY` and be unique within the group.
+- `minItems`: optional integer `>= 0`. If omitted, effective minimum is `1` when `group.required === true`, else `0`. If `group.required === true` and `minItems === 0`, definition validation rejects it (`GROUP_MIN_ITEMS_INVALID`).
+- `maxItems`: optional integer `>= 1` and `<= 50` (safety bound against unbounded payloads); when both `minItems` and `maxItems` are set, `minItems <= maxItems`.
+- Non-group fields must not set `fields`, `minItems`, or `maxItems`.
+- Top-level `visibleWhen` and top-level `rules` cannot target a `group` field as a scalar operand in Slice 1.
+- `group.pasteAllowed` is `false` in Slice 1 (Copy-to-AI for groups is deferred to Slice 3).
+
+### 2.3 Manifest Representation
+
+`buildManifest()` emits localized child `fields`, `minItems`, and `maxItems` on group `ManifestField` entries. Each child field's `label`, `help`, and `options` are localized using the same `pickText(text, locale, defaultLanguage)` helper.
+
+---
+
+## 3. Storage of Answers
+
+### 3.1 Representation in `cases.fields_json`
+
+Existing cases store a flat JSON object in `cases.fields_json`, e.g.:
+
+```json
+{
+  "fullName": "Alice",
+  "startDate": "2026-05-01"
+}
+```
+
+A repeated group answer is stored under the group's `key` as a JSON array of item objects, where each item maps child field keys to scalar values (`string | number | boolean | null`):
+
+```json
+{
+  "fullName": "Alice",
+  "familyMembers": [
+    { "name": "Bob", "relation": "spouse", "birthDate": "1990-04-12", "dependent": true },
+    { "name": "Carol", "relation": "child", "birthDate": "2018-09-03", "dependent": true }
+  ]
+}
+```
+
+### 3.2 Backward Compatibility & PATCH Validation
+
+- Existing cases without group fields continue to deserialize and validate identically.
+- `PATCH /api/v1/cases/:caseId` validates group payloads server-side in `D1CaseRepository.patchCase()`:
+  - `null` clears the group key (same as scalar fields).
+  - Otherwise the value must be a JSON array of plain objects (not `null`, not nested arrays).
+  - Each item's keys must belong to the group's declared child fields, and each child value must be a scalar (`string | number | boolean | null`). Unknown child keys or non-scalar values return `400 INVALID_VALUE`.
+  - Array length above a hard payload cap (e.g. `maxItems` or 50) is checked: saving a draft allows editing toward valid counts, while an absurdly large array (> 100 items) is rejected at PATCH time to protect storage.
+- `sources_json` records the channel (e.g. `"WEB"`) at the group key level in Slice 1.
+
+---
+
+## 4. Validation & Precheck
+
+### 4.1 Item-Indexed Issue Keys
+
+Validation issues inside a repeated group use a deterministic, parseable key format:
+
+- **Group-level issues** (count or type errors): `key = "<groupKey>"`
+  - `TOO_FEW_ITEMS` (BLOCKING): `items.length < effectiveMinItems` (also emitted as `MISSING` when `items` is absent/empty and `effectiveMinItems === 1` and `minItems` was not explicitly set > 1, or consistently `TOO_FEW_ITEMS` when `minItems > 1`; in Slice 1 we use `TOO_FEW_ITEMS` whenever `items.length < minItems` and `items.length > 0` or `minItems > 1`, and `MISSING` when `items.length === 0` and `effectiveMinItems === 1`, or `TOO_FEW_ITEMS` with localized count message). To keep precheck messages maximally clear across all four locales, Slice 1 emits:
+    - `TOO_FEW_ITEMS` when `items.length < effectiveMinItems` (with `MISSING` if `effectiveMinItems === 1` and `items.length === 0`? Even simpler and more uniform: `TOO_FEW_ITEMS` whenever `items.length < effectiveMinItems`, and `TOO_MANY_ITEMS` whenever `maxItems !== undefined && items.length > maxItems`).
+  - `TOO_MANY_ITEMS` (BLOCKING): `items.length > maxItems`
+  - `INVALID_VALUE` (BLOCKING): stored value is not an array of objects.
+- **Item child-level issues**: `key = "<groupKey>[<index>].<childKey>"` (0-based `index`, e.g. `expenses[1].amount`, `familyMembers[0].birthDate`).
+  - `MISSING`: required child field is missing or blank.
+  - `INVALID_DATE`: child `type === "date"` is not a strict `YYYY-MM-DD` calendar date.
+  - `INVALID_VALUE`: child `type === "number"` is not a finite number, child `type === "boolean"` is not a boolean, or child `type === "select"` is not in `child.options`.
+
+### 4.2 UI Presentation & Focus
+
+- Precheck issue summary formats `<groupKey>[<index>].<childKey>` using the localized group label, 1-based item number, and localized child label (e.g. `Family members #2 · Birth date`).
+- Each child input has `id="field-<groupKey>-<index>-<childKey>"` and `data-testid="field-<groupKey>-<index>-<childKey>"`.
+- Clicking a precheck issue jumps to and focuses the exact item's child input.
+
+---
+
+## 5. Confirmation Snapshots & Receipts
+
+- `computeSnapshotRef()` uses `canonicalJson()`, which already recursively sorts object keys and preserves array element order. Adding `GroupItem[]` to `SnapshotInput["fields"]` produces deterministic SHA-256 `snapshot_ref` hashes without changing the hash for any existing flat form.
+- `submissions.snapshot_json` stores the full `fields` object including repeated group arrays.
+- `ConfirmationView` and `CaseStatusView` render each repeated group as a numbered list of items showing each child field's localized label and formatted value (preserving line breaks via `a2a-prewrap` for `textarea` child fields, localized Yes/No for `boolean`, and localized option labels for `select`).
+- Receipts remain bound to `(caseId, version, snapshotRef)` as before.
+
+---
+
+## 6. Corrections Scoped to One Item (Deferred — Slice 4)
+
+In a later slice, staff reviewers will be able to request corrections scoped to:
+- a whole group (`groupKey`),
+- a single item (`groupKey[index]`), or
+- a single child field within an item (`groupKey[index].childKey`).
+
+`originals_json` will store the canonical JSON of the targeted item/child at submission time, and `patchCase()` + precheck will enforce that only the targeted item/child is edited and that it actually changed before resubmission.
+
+---
+
+## 7. MCP / A2A Contracts (Deferred — Slice 3)
+
+In Slice 3:
+- `contracts/openapi.yaml` and `contracts/agent-integration.md` will document `type: "group"`, `minItems`, `maxItems`, `fields`, and array-of-objects answers.
+- MCP tool schemas and A2A field descriptors will expose group fields as JSON Schema `{ type: "array", minItems, maxItems, items: { type: "object", properties, required } }`.
+- `packages/adapters/identity/src/field-filter.ts` will filter `webOnly` group fields and `webOnly` child fields from agent reads/writes, and support Copy-to-AI serialization in `apps/web/src/applicant/paste.ts`.
+
+---
+
+## 8. Admin Editor (Deferred — Slice 2)
+
+In Slice 2:
+- `AdminFormEditor` will support adding a `group` field, configuring `minItems` / `maxItems`, and adding/reordering/removing child fields with four-locale labels and select options.
+- Staff review console (`StaffConsoleApp.tsx` and `staff-form-info.ts`) will render repeated group items with localized child labels and option values.
+
+---
+
+## 9. Four Locales (`zh-CN`, `en`, `ja`, `es`)
+
+- `checkTranslations()` in `packages/forms/src/translations.ts` validates that every child field's `label`, optional `help`, and `select` option `label` are present for all enabled locales.
+- Applicant web UI dictionaries (`apps/web/src/i18n/dictionaries.ts`) and worker precheck messages (`apps/worker/src/generic-messages.ts`) provide all four locales for:
+  - Add item / Remove item buttons,
+  - Item heading (`#1`, `#2`, ...),
+  - Empty group state and min/max count hints,
+  - `TOO_FEW_ITEMS` and `TOO_MANY_ITEMS` precheck issue messages and suggestions.
+
+---
+
+## 10. Migration Plan
+
+**No D1 schema migration is required for Slice 1 (or Slices 2–4).**
+
+- `form_versions.manifest_json` is `TEXT NOT NULL CHECK (json_valid(manifest_json))`.
+- `cases.fields_json` is `TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(fields_json))`.
+- `submissions.snapshot_json` is `TEXT NOT NULL CHECK (json_valid(snapshot_json))`.
+
+All three columns already accept nested JSON arrays and objects. Existing rows remain untouched and valid. Only Slice 5 (attachments inside repeated groups) may evaluate whether `case_files.field_key` needs a wider convention or additional index, which will be designed if and when Slice 5 starts.
+
+---
+
+## 11. Slice Plan
+
+| Slice | Scope | Migration |
+|---|---|---|
+| **Slice 1 (this PR)** | Design doc; `group` field model, definition validation, manifest, translation checks; D1 storage & PATCH validation; precheck with `groupKey[index].childKey` and `TOO_FEW_ITEMS`/`TOO_MANY_ITEMS`; applicant web UI (add/remove within min/max, reload persistence, confirmation & status display); four-locale copy; unit, worker & Playwright tests. | No |
+| **Slice 2** | Admin form editor support for `group` fields and child fields; staff review console display for repeated groups. | No |
+| **Slice 3** | MCP & A2A contracts (`openapi.yaml`, `agent-integration.md`), agent field filtering for group/child `webOnly`, Copy-to-AI paste support. | No |
+| **Slice 4** | Item-scoped corrections (`groupKey[index]` / `groupKey[index].childKey`) in reviewer request, `patchCase`, precheck, and `CorrectionView`. | No |
+| **Slice 5** | Attachments inside repeated groups (per-item upload, scan, preview, cleanup, snapshot). | TBD |

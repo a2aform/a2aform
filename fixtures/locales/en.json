@@ -521,5 +521,12 @@
   "admin.code.EVIDENCE_NOT_ACCEPTED": "Evidence type not accepted",
   "admin.code.LEASE_NO_MISMATCH": "Number does not match the lease number",
   "admin.code.SIGNATURES_INCOMPLETE": "Signatures incomplete",
-  "staffConsole.applicantAccountId": "Account ID: {id}"
+  "staffConsole.applicantAccountId": "Account ID: {id}",
+  "group.addItem": "Add item",
+  "group.removeItem": "Remove",
+  "group.itemTitle": "Item #{index}",
+  "group.empty": "No items added yet.",
+  "group.rangeHint": "{min}–{max} items",
+  "group.minHint": "At least {min} item(s)",
+  "group.maxHint": "Up to {max} item(s)"
 }

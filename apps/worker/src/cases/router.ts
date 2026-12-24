@@ -338,7 +338,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
             caseId,
             {
               version,
-              fields: body.fields as Record<string, string | number | boolean | null> | undefined,
+              fields: body.fields as Record<string, string | number | boolean | null | Array<Record<string, string | number | boolean | null>>> | undefined,
               manualReviewReason:
                 "manualReviewReason" in body
                   ? (body.manualReviewReason as "alternativeUnavailable" | null)
