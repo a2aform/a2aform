@@ -341,6 +341,21 @@ export function createHttpApplicantClient(
       return data;
     },
 
+    async deleteAttachment(
+      caseId: string,
+      version: number,
+      key: string,
+      idempotencyKey: string,
+      locale: string,
+    ): Promise<Case> {
+      const { data } = await requestJson<Case>(
+        "DELETE",
+        `/api/v1/cases/${encodeURIComponent(caseId)}/attachments/${encodeURIComponent(key)}?version=${encodeURIComponent(String(version))}`,
+        { locale, idempotencyKey },
+      );
+      return data;
+    },
+
     async precheckCase(caseId: string, locale: string): Promise<Precheck> {
       const current = await this.getCase(caseId, locale);
       const { data } = await requestJson<Precheck>(

@@ -626,6 +626,25 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
                           </div>
                           <LocalizedInputs legend={t("admin.field.label")} value={c.label} testId={cp + "-label"} onChange={(v) => setChild(j, (x) => { x.label = v; })} />
                           <LocalizedInputs legend={t("admin.field.help")} value={c.help} testId={cp + "-help"} onChange={(v) => setChild(j, (x) => { if (Object.keys(v).length) x.help = v; else delete x.help; })} />
+                          {c.type === "attachment" ? (
+                            <div className="admin-grid-3" data-testid={cp + "-attachment"}>
+                              <div className="a2a-field">
+                                <label className="a2a-label" htmlFor={cp + "-mb"}>{t("admin.field.maxMb")}</label>
+                                <input id={cp + "-mb"} className="a2a-input" type="number" min={0.1} max={10} step={0.1} data-testid={cp + "-maxmb"} value={c.maxBytes ? Math.round((c.maxBytes / (1024 * 1024)) * 100) / 100 : ""} onChange={(e) => setChild(j, (x) => { x.maxBytes = e.target.value === "" ? 0 : Math.round(Number(e.target.value) * 1024 * 1024); })} />
+                              </div>
+                              <fieldset className="admin-localized">
+                                <legend>{t("admin.field.mediaTypes")}</legend>
+                                <div className="admin-checks">
+                                  {MEDIA_TYPES.map((m) => (
+                                    <label key={m} className="admin-check">
+                                      <input type="checkbox" data-testid={cp + "-media-" + m.split("/")[1]} checked={(c.acceptedMediaTypes ?? []).includes(m)} onChange={(e) => setChild(j, (x) => { const cur = x.acceptedMediaTypes ?? []; x.acceptedMediaTypes = e.target.checked ? [...new Set([...cur, m])] : cur.filter((y) => y !== m); })} />
+                                      {t("admin.media." + m.split("/")[1])}
+                                    </label>
+                                  ))}
+                                </div>
+                              </fieldset>
+                            </div>
+                          ) : null}
                           {c.type === "select" ? (
                             <fieldset className="admin-localized" data-testid={cp + "-options"}>
                               <legend>{t("admin.field.options")}</legend>

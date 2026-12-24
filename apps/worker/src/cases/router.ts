@@ -232,6 +232,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
     const caseSubMatch = pathname.match(
       /^\/api\/v1\/cases\/([^/]+)\/(attachments|prechecks|confirmations|corrections|review|withdraw)$/,
     );
+    const caseAttachKeyMatch = pathname.match(/^\/api\/v1\/cases\/([^/]+)\/attachments\/([^/]+)$/);
     const corrResolveMatch = pathname.match(/^\/api\/v1\/cases\/([^/]+)\/corrections\/resolve$/);
     const confirmPageMatch = pathname.match(/^\/confirm\/([^/]+)$/);
     const confirmApproveMatch = pathname.match(/^\/api\/v1\/confirmations\/([^/]+)\/approve$/);
@@ -243,6 +244,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
       !formCasesMatch &&
       !caseMatch &&
       !caseSubMatch &&
+      !caseAttachKeyMatch &&
       !corrResolveMatch &&
       !confirmPageMatch &&
       !confirmApproveMatch &&
@@ -349,6 +351,24 @@ export function createCasesRouter(deps: CasesRouterDeps) {
           return jsonResponse(updated, 200, reqLang);
         }
         return errorResponse(405, "METHOD_NOT_ALLOWED", "Method not allowed.", requestId, reqLang);
+      }
+
+      // 3b. DELETE /api/v1/cases/:caseId/attachments/:key
+      if (caseAttachKeyMatch) {
+        const caseId = decodeURIComponent(caseAttachKeyMatch[1]!);
+        const attKey = decodeURIComponent(caseAttachKeyMatch[2]!);
+        if (method !== "DELETE") {
+          return errorResponse(405, "METHOD_NOT_ALLOWED", "Method not allowed.", requestId, reqLang);
+        }
+        const idemKey = requireIdempotencyHeader(request);
+        const qVer = url.searchParams.get("version");
+        let version = qVer !== null ? Number(qVer) : NaN;
+        if (!Number.isInteger(version) || version < 1) {
+          const body = await parseJsonObject(request).catch(() => ({}));
+          version = requireVersion(body as Record<string, unknown>);
+        }
+        const view = await repo.deleteAttachment(ctx, caseId, { version, key: attKey }, idemKey);
+        return jsonResponse(view, 200, reqLang);
       }
 
       // 4. Case sub-routes

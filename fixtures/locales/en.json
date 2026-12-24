@@ -24,6 +24,7 @@
   "action.chooseFile": "Choose file",
   "action.replaceProof": "Replace proof of signing",
   "action.openFile": "View full file",
+  "action.removeFile": "Remove file",
   "action.retry": "Try again",
   "action.contact": "Contact the reviewer",
   "action.web": "Continue in browser",

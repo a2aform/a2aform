@@ -22,6 +22,7 @@ import {
   type ConfirmationView,
   type FieldsMap,
   type FieldValue,
+  type FormFieldDef,
   type FormManifest,
   type ManualReviewReason,
   type OutboxRecord,
@@ -160,6 +161,39 @@ function stripWebOnlyGroupChildren(manifest: FormManifest | null | undefined, ke
     }
     return out;
   }) as FieldValue;
+}
+
+
+const GROUP_ATTACHMENT_KEY_RE = /^([a-zA-Z][a-zA-Z0-9_]{0,63})\[(\d+)\]\.([a-zA-Z][a-zA-Z0-9_]{0,63})$/;
+
+export function parseGroupAttachmentKey(
+  key: string,
+): { groupKey: string; index: number; childKey: string } | null {
+  const m = GROUP_ATTACHMENT_KEY_RE.exec(key);
+  if (!m) return null;
+  const index = Number(m[2]!);
+  if (!Number.isInteger(index) || index < 0) return null;
+  return { groupKey: m[1]!, index, childKey: m[3]! };
+}
+
+function resolveAttachmentFieldDef(
+  manifest: FormManifest | null | undefined,
+  key: string,
+): {
+  def: FormFieldDef;
+  groupDef?: FormFieldDef;
+  parsed?: { groupKey: string; index: number; childKey: string };
+} | null {
+  if (!manifest) return null;
+  const flat = manifest.fields.find((f) => f.key === key);
+  if (flat && flat.type === "attachment") return { def: flat };
+  const parsed = parseGroupAttachmentKey(key);
+  if (!parsed) return null;
+  const groupDef = manifest.fields.find((f) => f.key === parsed.groupKey && f.type === "group");
+  if (!groupDef) return null;
+  const childDef = (groupDef.fields ?? []).find((c) => c.key === parsed.childKey && c.type === "attachment");
+  if (!childDef) return null;
+  return { def: childDef, groupDef, parsed };
 }
 
 export class D1CaseRepository {
@@ -543,8 +577,15 @@ export class D1CaseRepository {
 
     const attachments: AttachmentView[] = Object.values(attachmentsMap)
       .filter((a) => {
-        if (isAgent && webOnlyKeys.has(a.fieldKey)) return false;
-        if (isAgent && allowedSet && !allowedSet.has(a.fieldKey)) return false;
+        if (!isAgent) return true;
+        const resolved = resolveAttachmentFieldDef(manifest, a.fieldKey);
+        if (resolved?.parsed) {
+          if (resolved.groupDef?.webOnly || resolved.def.webOnly) return false;
+          if (allowedSet && !allowedSet.has(a.fieldKey) && !allowedSet.has(resolved.parsed.groupKey)) return false;
+          return true;
+        }
+        if (webOnlyKeys.has(a.fieldKey)) return false;
+        if (allowedSet && !allowedSet.has(a.fieldKey)) return false;
         return true;
       })
       .map((a) => ({
@@ -1072,9 +1113,34 @@ export class D1CaseRepository {
       updated_at: now,
     };
 
+    // Repeated groups (slice 5): detect bound attachments whose group was cleared or shortened.
+    const unboundGroupAttachments: Array<{ fieldKey: string; attachmentId: string }> = [];
+    if (hasFields && input.fields) {
+      const patchedGroups = Object.keys(input.fields).filter((k) => {
+        const d = manifest.fields.find((f) => f.key === k);
+        return d?.type === "group";
+      });
+      if (patchedGroups.length > 0) {
+        const currentAtts = await this.#loadCaseAttachments(row.tenant_id, row.case_id);
+        for (const att of Object.values(currentAtts)) {
+          const parsed = parseGroupAttachmentKey(att.fieldKey);
+          if (!parsed || !patchedGroups.includes(parsed.groupKey)) continue;
+          const nextGroupVal = nextFields[parsed.groupKey];
+          const nextLen = Array.isArray(nextGroupVal) ? nextGroupVal.length : 0;
+          if (parsed.index >= nextLen) {
+            unboundGroupAttachments.push({ fieldKey: att.fieldKey, attachmentId: att.attachmentId });
+          }
+        }
+      }
+    }
+
     const preview = await this.#buildCaseView(ctx, updatedRow);
     // If openConf existed, it is being invalidated now, so remove confirmation from preview
     delete preview.confirmation;
+    if (unboundGroupAttachments.length > 0) {
+      const removedKeys = new Set(unboundGroupAttachments.map((u) => u.fieldKey));
+      preview.attachments = preview.attachments.filter((a) => !removedKeys.has(a.key));
+    }
 
     const stmts: D1PreparedStatement[] = [
       this.#db
@@ -1097,6 +1163,26 @@ export class D1CaseRepository {
           row.version,
         ),
     ];
+
+    for (const u of unboundGroupAttachments) {
+      stmts.push(
+        this.#db
+          .prepare(
+            `DELETE FROM case_files
+             WHERE tenant_id = ?1 AND case_id = ?2 AND field_key = ?3`,
+          )
+          .bind(row.tenant_id, row.case_id, u.fieldKey),
+        this.#db
+          .prepare(
+            `UPDATE uploads
+             SET state = 'PURGE_PENDING'
+             WHERE tenant_id = ?1 AND attachment_id = ?2 AND state = 'READY'
+               AND NOT EXISTS (SELECT 1 FROM submission_files WHERE tenant_id = ?1 AND attachment_id = ?2)
+               AND NOT EXISTS (SELECT 1 FROM case_files WHERE tenant_id = ?1 AND attachment_id = ?2)`,
+          )
+          .bind(row.tenant_id, u.attachmentId),
+      );
+    }
 
     if (openConf) {
       stmts.push(
@@ -1188,8 +1274,8 @@ export class D1CaseRepository {
     if (!manifest) {
       throw new RepositoryError("NOT_FOUND", 404, "Locked form version not found.");
     }
-    const def = manifest.fields.find((f) => f.key === input.key);
-    if (!def || def.type !== "attachment") {
+    const resolved = resolveAttachmentFieldDef(manifest, input.key);
+    if (!resolved) {
       throw new RepositoryError(
         "FIELD_NOT_ALLOWED",
         403,
@@ -1197,9 +1283,22 @@ export class D1CaseRepository {
         input.key,
       );
     }
+    const { def, groupDef, parsed } = resolved;
+    if (parsed) {
+      const currentFields = JSON.parse(row.fields_json || "{}") as FieldsMap;
+      const items = currentFields[parsed.groupKey];
+      if (!Array.isArray(items) || parsed.index >= items.length) {
+        throw new RepositoryError(
+          "INVALID_VALUE",
+          400,
+          `Group item "${parsed.groupKey}[${parsed.index}]" does not exist.`,
+          input.key,
+        );
+      }
+    }
 
     const isAgent = ctx.channel === "MCP" || ctx.channel === "A2A";
-    if (isAgent && def.webOnly) {
+    if (isAgent && (def.webOnly || groupDef?.webOnly)) {
       throw new RepositoryError(
         "FIELD_NOT_ALLOWED",
         403,
@@ -1207,7 +1306,12 @@ export class D1CaseRepository {
         input.key,
       );
     }
-    if (isAgent && ctx.allowedFields && !ctx.allowedFields.includes(input.key)) {
+    if (
+      isAgent &&
+      ctx.allowedFields &&
+      !ctx.allowedFields.includes(input.key) &&
+      !(parsed && ctx.allowedFields.includes(parsed.groupKey))
+    ) {
       throw new RepositoryError(
         "FIELD_NOT_ALLOWED",
         403,
@@ -1230,7 +1334,10 @@ export class D1CaseRepository {
       const allowedKeys = activeCorrection
         ? new Set(JSON.parse(activeCorrection.keys_json) as string[])
         : new Set<string>();
-      if (!allowedKeys.has(input.key)) {
+      const permitted =
+        allowedKeys.has(input.key) ||
+        Boolean(parsed && (allowedKeys.has(parsed.groupKey) || allowedKeys.has(`${parsed.groupKey}[${parsed.index}]`)));
+      if (!permitted) {
         throw new RepositoryError(
           "FIELD_NOT_ALLOWED",
           403,
@@ -1373,6 +1480,195 @@ export class D1CaseRepository {
 
     const results = await this.#db.batch(stmts);
     if (results[2]?.meta.changes !== 1) {
+      throw new RepositoryError("VERSION_CONFLICT", 409, "Concurrent modification detected.");
+    }
+
+    return preView;
+  }
+
+  async deleteAttachment(
+    ctx: TenantContext,
+    caseId: string,
+    input: { version: number; key: string },
+    idempotencyKey: string,
+  ): Promise<CaseView> {
+    const now = this.#now();
+    const path = `/api/v1/cases/${caseId}/attachments/${encodeURIComponent(input.key)}#delete`;
+    const initialRow = await this.#requireOwnedCase(ctx, caseId);
+
+    const requestRef = await computeRequestRef({
+      version: input.version,
+      key: input.key,
+    });
+
+    const replay = await this.#checkIdempotency<CaseView>(
+      ctx,
+      "POST",
+      path,
+      idempotencyKey,
+      requestRef,
+      now,
+    );
+    if (replay.hit) return replay.result;
+
+    const row = await this.#expireIfOverdue(initialRow, now);
+    if (row.version !== input.version) {
+      throw new RepositoryError("VERSION_CONFLICT", 409, "Case version mismatch.");
+    }
+    if (
+      row.status !== "DRAFT" &&
+      row.status !== "NEEDS_INFO" &&
+      row.status !== "AWAITING_CONFIRMATION"
+    ) {
+      throw new RepositoryError(
+        "INVALID_STATE",
+        409,
+        `Cannot remove attachment in status ${row.status}.`,
+      );
+    }
+
+    const manifest = await this.getFormVersion(row.tenant_id, row.form_id, row.form_version);
+    if (!manifest) {
+      throw new RepositoryError("NOT_FOUND", 404, "Locked form version not found.");
+    }
+    const resolved = resolveAttachmentFieldDef(manifest, input.key);
+    if (!resolved) {
+      throw new RepositoryError(
+        "FIELD_NOT_ALLOWED",
+        403,
+        `Field "${input.key}" is not an attachment field.`,
+        input.key,
+      );
+    }
+    const { def, groupDef, parsed } = resolved;
+    const isAgent = ctx.channel === "MCP" || ctx.channel === "A2A";
+    if (isAgent && (def.webOnly || groupDef?.webOnly)) {
+      throw new RepositoryError(
+        "FIELD_NOT_ALLOWED",
+        403,
+        `Attachment field "${input.key}" is web-only.`,
+        input.key,
+      );
+    }
+    if (
+      isAgent &&
+      ctx.allowedFields &&
+      !ctx.allowedFields.includes(input.key) &&
+      !(parsed && ctx.allowedFields.includes(parsed.groupKey))
+    ) {
+      throw new RepositoryError(
+        "FIELD_NOT_ALLOWED",
+        403,
+        `Agent grant does not permit modifying "${input.key}".`,
+        input.key,
+      );
+    }
+
+    const openConf =
+      row.status === "AWAITING_CONFIRMATION"
+        ? await this.#loadOpenConfirmation(row.tenant_id, row.case_id)
+        : null;
+    const targetStatus: "DRAFT" | "NEEDS_INFO" =
+      row.status === "AWAITING_CONFIRMATION"
+        ? (openConf?.previous_status ?? "DRAFT")
+        : (row.status as "DRAFT" | "NEEDS_INFO");
+
+    if (targetStatus === "NEEDS_INFO") {
+      const activeCorrection = await this.#loadActiveCorrection(row.tenant_id, row.case_id);
+      const allowedKeys = activeCorrection
+        ? new Set(JSON.parse(activeCorrection.keys_json) as string[])
+        : new Set<string>();
+      const permitted =
+        allowedKeys.has(input.key) ||
+        Boolean(parsed && (allowedKeys.has(parsed.groupKey) || allowedKeys.has(`${parsed.groupKey}[${parsed.index}]`)));
+      if (!permitted) {
+        throw new RepositoryError(
+          "FIELD_NOT_ALLOWED",
+          403,
+          `Attachment field "${input.key}" is not in the requested correction keys.`,
+          input.key,
+        );
+      }
+    }
+
+    const existingAtts = await this.#loadCaseAttachments(row.tenant_id, row.case_id);
+    const existing = existingAtts[input.key];
+
+    const nextVersion = row.version + 1;
+    const cmdId = this.#id("cmd");
+    const updatedRow: CaseRow = {
+      ...row,
+      version: nextVersion,
+      status: targetStatus,
+      last_command_id: cmdId,
+      updated_at: now,
+    };
+
+    const preView = await this.#buildCaseView(ctx, updatedRow);
+    delete preView.confirmation;
+    preView.attachments = preView.attachments.filter((a) => a.key !== input.key);
+
+    const stmts: D1PreparedStatement[] = [
+      this.#db
+        .prepare(
+          `UPDATE cases
+           SET version = ?1, status = ?2, last_command_id = ?3, updated_at = ?4
+           WHERE tenant_id = ?5 AND case_id = ?6 AND version = ?7`,
+        )
+        .bind(nextVersion, targetStatus, cmdId, now, row.tenant_id, row.case_id, row.version),
+    ];
+
+    if (existing) {
+      stmts.push(
+        this.#db
+          .prepare(
+            `DELETE FROM case_files
+             WHERE tenant_id = ?1 AND case_id = ?2 AND field_key = ?3`,
+          )
+          .bind(row.tenant_id, row.case_id, input.key),
+        this.#db
+          .prepare(
+            `UPDATE uploads
+             SET state = 'PURGE_PENDING'
+             WHERE tenant_id = ?1 AND attachment_id = ?2 AND state = 'READY'
+               AND NOT EXISTS (SELECT 1 FROM submission_files WHERE tenant_id = ?1 AND attachment_id = ?2)
+               AND NOT EXISTS (SELECT 1 FROM case_files WHERE tenant_id = ?1 AND attachment_id = ?2)`,
+          )
+          .bind(row.tenant_id, existing.attachmentId),
+      );
+    }
+
+    if (openConf) {
+      stmts.push(
+        this.#db
+          .prepare(
+            `UPDATE confirmations
+             SET state = 'INVALIDATED'
+             WHERE tenant_id = ?1 AND case_id = ?2 AND confirmation_id = ?3 AND state = 'OPEN'`,
+          )
+          .bind(row.tenant_id, row.case_id, openConf.confirmation_id),
+      );
+    }
+
+    stmts.push(
+      this.#insertAuditStmt(ctx, row.case_id, nextVersion, "ATTACHMENT_REMOVED", now, {
+        key: input.key,
+        attachmentId: existing?.attachmentId ?? null,
+      }),
+      this.#insertIdempotencyStmt(
+        ctx,
+        "POST",
+        path,
+        idempotencyKey,
+        requestRef,
+        row.case_id,
+        preView,
+        now,
+      ),
+    );
+
+    const results = await this.#db.batch(stmts);
+    if (results[0]?.meta.changes !== 1) {
       throw new RepositoryError("VERSION_CONFLICT", 409, "Concurrent modification detected.");
     }
 

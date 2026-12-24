@@ -239,6 +239,13 @@ export interface ApplicantClient {
     idempotencyKey: string,
     locale: string
   ): Promise<Case>;
+  deleteAttachment?(
+    caseId: string,
+    version: number,
+    key: string,
+    idempotencyKey: string,
+    locale: string
+  ): Promise<Case>;
   precheckCase(caseId: string, locale: string): Promise<Precheck>;
   requestConfirmation(
     caseId: string,

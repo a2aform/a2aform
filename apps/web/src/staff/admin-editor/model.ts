@@ -179,10 +179,15 @@ export function newField(type: FieldType, key = ""): FieldDefinition {
 export function newGroupChild(type: FieldType, key = ""): FieldDefinition {
   const c: FieldDefinition = { key, type, required: false, webOnly: false, label: {} };
   if (type === "select") c.options = [];
+  if (type === "attachment") {
+    c.maxBytes = MAX_ATTACHMENT_BYTES;
+    c.acceptedMediaTypes = [...MEDIA_TYPES];
+    c.pasteAllowed = false;
+  }
   return c;
 }
 
-export const GROUP_CHILD_TYPES: FieldType[] = ["text", "textarea", "number", "date", "boolean", "select"];
+export const GROUP_CHILD_TYPES: FieldType[] = ["text", "textarea", "number", "date", "boolean", "select", "attachment"];
 export const MAX_GROUP_ITEMS = 50;
 
 export interface GroupEditorIssue {
@@ -215,6 +220,15 @@ export function groupEditorIssues(f: FieldDefinition, allFields: FieldDefinition
     else if (children.filter((x) => x.key === c.key).length > 1) out.push({ code: "FIELD_KEY_DUPLICATE", child: j });
     if (c.type === "group") out.push({ code: "GROUP_NESTED_NOT_SUPPORTED", child: j });
     else if (!GROUP_CHILD_TYPES.includes(c.type)) out.push({ code: "GROUP_CHILD_TYPE_INVALID", child: j });
+    if (c.type === "attachment") {
+      const mt = c.acceptedMediaTypes;
+      if (!Array.isArray(mt) || mt.length === 0 || new Set(mt).size !== mt.length || mt.some((t) => !(MEDIA_TYPES as readonly string[]).includes(t))) {
+        out.push({ code: "ATTACHMENT_MEDIA_TYPES_INVALID", child: j });
+      }
+      if (!Number.isInteger(c.maxBytes) || (c.maxBytes as number) < 1 || (c.maxBytes as number) > MAX_ATTACHMENT_BYTES) {
+        out.push({ code: "ATTACHMENT_MAX_BYTES_INVALID", child: j });
+      }
+    }
     if (c.type === "select") {
       const opts = c.options ?? [];
       if (opts.length === 0 || new Set(opts.map((o) => o.value)).size !== opts.length) out.push({ code: "SELECT_OPTIONS_INVALID", child: j });
@@ -252,6 +266,14 @@ export function changeGroupChildType(c: FieldDefinition, type: FieldType): Field
   const out: FieldDefinition = { ...c, type };
   if (type !== "select") delete out.options;
   else out.options = out.options ?? [];
+  if (type !== "attachment") {
+    delete out.maxBytes;
+    delete out.acceptedMediaTypes;
+  } else {
+    out.maxBytes = out.maxBytes ?? MAX_ATTACHMENT_BYTES;
+    out.acceptedMediaTypes = out.acceptedMediaTypes ?? [...MEDIA_TYPES];
+    out.pasteAllowed = false;
+  }
   return out;
 }
 

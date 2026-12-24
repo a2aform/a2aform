@@ -24,6 +24,7 @@
   "action.chooseFile": "选择文件",
   "action.replaceProof": "更换签署证明",
   "action.openFile": "查看完整文件",
+  "action.removeFile": "移除文件",
   "action.retry": "重试",
   "action.contact": "联系经办人",
   "action.web": "在网页上继续",

@@ -44,7 +44,7 @@ export interface FieldDefinition {
 - `type === "group"` **must** define a non-empty `fields` array of child `FieldDefinition` items.
 - Allowed child field types in Slice 1: `text`, `textarea`, `number`, `date`, `boolean`, `select`.
 - Nested groups (`child.type === "group"`) are **rejected** (`GROUP_NESTED_NOT_SUPPORTED`).
-- Attachments inside groups (`child.type === "attachment"`) are **deferred** to Slice 5 and rejected in Slice 1 (`GROUP_CHILD_TYPE_INVALID`).
+- Attachments inside groups (`child.type === "attachment"`) are **supported** as of Slice 5 (with `acceptedMediaTypes` and `maxBytes` validated identically to top-level attachments, and `pasteAllowed` disallowed).
 - Child field keys must match `FIELD_KEY` and be unique within the group.
 - `minItems`: optional integer `>= 0`. If omitted, effective minimum is `1` when `group.required === true`, else `0`. If `group.required === true` and `minItems === 0`, definition validation rejects it (`GROUP_MIN_ITEMS_INVALID`).
 - `maxItems`: optional integer `>= 1` and `<= 50` (safety bound against unbounded payloads); when both `minItems` and `maxItems` are set, `minItems <= maxItems`.
@@ -221,4 +221,28 @@ All three columns already accept nested JSON arrays and objects. Existing rows r
 | **Slice 2** | Admin form editor support for `group` fields and child fields; staff review console display for repeated groups. | No |
 | **Slice 3** | MCP & A2A contracts (`openapi.yaml`, `agent-integration.md`), agent field filtering for group/child `webOnly`, Copy-to-AI paste support. | No |
 | **Slice 4** | Item-scoped corrections (`groupKey`, `groupKey[index]` / `groupKey[index].childKey`) in reviewer request (staff console and API), `patchCase`, precheck, `CorrectionView`, and MCP/A2A patches under an open correction. Leftovers fixed: server-rendered staff pages, admin preview placeholder, legacy locales-map child labels. | No |
-| **Slice 5** | Attachments inside repeated groups (per-item upload, scan, preview, cleanup, snapshot). | TBD |
+| **Slice 5** | Attachments inside repeated groups (per-item upload, scan, preview, cleanup, snapshot, `DELETE /attachments/:key`, MCP/A2A upload). | No |
+
+---
+
+## 12. Slice 5: Attachments Inside Repeated Groups
+
+### 12.1 `case_files.field_key` Convention (No Migration)
+
+- Group item attachments use the deterministic, item-indexed key format `<groupKey>[<index>].<childKey>` (0-based integer `index`, e.g. `expenses[0].receipt`).
+- This matches the precheck issue key format (Section 4.1) and is strictly disjoint from flat field keys (`/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/`).
+- **No D1 schema migration is required**: `uploads.field_key`, `case_files.field_key`, and `submission_files.field_key` are already `TEXT NOT NULL` with no length or regex `CHECK` constraint, and are already indexed by `PRIMARY KEY (tenant_id, case_id, field_key)`, `PRIMARY KEY (tenant_id, case_id, version, field_key)`, and `uploads_by_case (tenant_id, case_id, field_key, state)`.
+- `DELETE /api/v1/cases/:caseId/attachments/:key` records idempotency in `idempotency` using `method = 'POST'` and `path = '/api/v1/cases/:caseId/attachments/<encodedKey>#delete'` so the existing `CHECK (method IN ('POST','PATCH'))` constraint needs no migration.
+
+### 12.2 Upload, Scan, Authorization, and Snapshots
+
+- `POST /api/v1/cases/:caseId/attachments` and MCP/A2A `upload_attachment` accept `key = "<groupKey>[<index>].<childKey>"`.
+- Server-side validation in `D1CaseRepository.putAttachment()` verifies that `groupKey` is a `group` field, `childKey` is an `attachment` child, the item `index` exists in `cases.fields_json`, and the uploaded file satisfies the child's `acceptedMediaTypes`, `maxBytes`, magic-byte sniff, and heuristic security scan.
+- Authorization remains strictly per tenant, per case, and per applicant. For MCP/A2A agents, a group item attachment is forbidden (`403 FIELD_NOT_ALLOWED`) and omitted from `get_case` if either the parent group or the attachment child has `webOnly: true`, or if neither `groupKey` nor `key` is in `allowedFields`. Agents still cannot confirm or submit.
+- `computeSnapshotRef()` and `submission_files` freeze `<groupKey>[<index>].<childKey>` bindings identically to flat attachments. Confirmation, status, and staff review views render group item attachments inline inside each item and with localized `<Group label> #<n> · <Child label>` labels in attachment lists; staff download uses URL-encoded keys on `GET /api/v1/cases/:caseId/submissions/:receiptId/files/:key`.
+
+### 12.3 Cleanup & Historical Receipt Protection
+
+- **Group shortened or cleared (`PATCH /api/v1/cases/:caseId`)**: any `case_files` binding matching `<groupKey>[idx].*` with `idx >= newItems.length` (or any `idx` when cleared to `null`) is deleted from `case_files` in the same atomic D1 batch.
+- **Explicit file removal (`DELETE /api/v1/cases/:caseId/attachments/:key`)**: removes the `case_files` binding atomically, increments `cases.version`, and invalidates any open confirmation. When removing a non-last item with a bound attachment in the applicant web UI, the UI unbinds that item's attachment before saving the shortened list so a shifted item never inherits the removed item's file.
+- **Safe orphan cleanup**: whenever a `case_files` binding is removed, its `uploads` row is transitioned to `PURGE_PENDING` only when `NOT EXISTS` in `submission_files` and `NOT EXISTS` in `case_files`. Unreferenced `PURGE_PENDING` objects are blocked from further reads immediately and purged from R2 and `uploads` by the G07 `cleanupFiles()` job. Files referenced by any historical `submission_files` row remain `READY` so prior receipts remain intact.
