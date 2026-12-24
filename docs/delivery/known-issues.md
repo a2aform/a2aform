@@ -41,7 +41,7 @@
 - 申请人打开不存在或未发布的表单链接时，第十二轮的预发布页面一直停在“正在加载…”。PR #22 改为显示“找不到表单或表单不可用”，第十三轮部署后已在预发布环境用四种语言确认。
 - 运行后端：目前开源版运行在 Cloudflare Workers 上，数据库为 D1（SQLite），附件存储为 R2；离线内网发行包也用随包的 wrangler 和 workerd 在本机运行 D1 和 R2 的本地运行方式。PostgreSQL 数据库适配和 RustFS/S3 兼容附件存储适配尚未实现。
 - R2 文件存储仍不可用：第十五轮至第十九轮部署后 `/readyz` 仍为 503，上传返回 503 `FILE_STORAGE_UNAVAILABLE`。
-- `<html lang>`：第十三轮用 `?lang=` 切换语言时 `<html lang>` 仍是 `zh-CN`。PR #24 修复了页面加载后的 `<html lang>`，第十四轮部署后在预发布环境确认。PR #25 让 Worker 返回的 HTML 在带受支持的 `?lang=` 时直接使用该语言，第十五轮部署后确认。仍有一处：URL 不带 `?lang=` 时，Worker 返回的 HTML 仍是 `<html lang="zh-CN">`，即使浏览器保存的语言偏好或浏览器语言不是中文；页面加载后会改为实际语言。
+- `<html lang>`：第十三轮用 `?lang=` 切换语言时 `<html lang>` 仍是 `zh-CN`。PR #24 修复了页面加载后的 `<html lang>`，第十四轮部署后在预发布环境确认。PR #25 让 Worker 返回的 HTML 在带受支持的 `?lang=` 时直接使用该语言，第十五轮部署后确认。仍有一处：URL 不带 `?lang=` 时，Worker 返回的 HTML 仍是 `<html lang="zh-CN">`，即使浏览器保存的语言偏好或浏览器语言不是中文；页面加载后会改为实际语言。第二十轮在 `fix/initial-html-lang-r20` 分支上修复：不带 `?lang=` 时，Worker 依次按保存的语言偏好（网页把 localStorage 中的偏好同步到 `a2aform_locale` cookie）、`Accept-Language`、`zh-CN` 选择 `<html lang>`，并按依赖加上 `Vary: Cookie` 或 `Vary: Cookie, Accept-Language`；带 `?lang=` 时行为不变。此前已保存偏好的浏览器要先加载一次页面，cookie 才会写入。该分支尚未合并，也未部署。
 - 演示登录页：第十四轮时只有英文。第十五轮更新了预发布演示身份源，并随 PR #26 把界面语言传给它，现在按 zh-CN、en、ja、es 显示。演示身份源不在公开仓库中。
 - `6aedf2c` 的 CI `verify` 第一次运行时，`upload-without-storage.test.ts` 在准备数据阶段出现外键错误，重跑通过。原因是并行测试可能读到正在被重新生成的本地种子文件。已在 `c3efecf` 修复。
 

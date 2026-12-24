@@ -89,10 +89,80 @@ export function formLinkTags(manifestHref: string): string {
 const SPA_HTML_LANGS = new Set(["zh-CN", "en", "ja", "es"]);
 
 /**
- * Server-rendered SPA shell: when the URL carries a supported ?lang=, put that
- * language on <html lang> so the document language is right before the app loads.
- * Without a supported ?lang= the shell is returned unchanged (default zh-CN);
- * the saved preference lives only in the browser and is applied by the app.
+ * Cookie that mirrors the language saved by the web app in localStorage
+ * ("a2aform.locale"), so the server can see the saved preference. It is only a
+ * display preference and is never used for identity or authorization.
+ */
+export const LOCALE_COOKIE = "a2aform_locale";
+
+export interface SpaHtmlLangChoice {
+  lang: string;
+  /** Request headers the served <html lang> depends on (for Vary). */
+  vary: string[];
+}
+
+function localeCookie(cookieHeader: string | null): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    if (part.slice(0, eq).trim() !== LOCALE_COOKIE) continue;
+    const raw = part.slice(eq + 1).trim().replace(/^"|"$/g, "");
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return null;
+}
+
+/**
+ * Server-rendered SPA shell language, with the same precedence the web app uses
+ * when it loads:
+ * 1. a ?lang= in the URL: a supported value is used as-is; any other value
+ *    (unsupported, empty) keeps the shell default zh-CN, as before;
+ * 2. without ?lang=, the saved preference if the browser sent it as the
+ *    a2aform_locale cookie (localStorage itself is not visible to the server);
+ * 3. otherwise the Accept-Language header (negotiated like the app does with
+ *    navigator.languages);
+ * 4. otherwise zh-CN.
+ */
+export function chooseSpaHtmlLang(url: URL, headers: Headers): SpaHtmlLangChoice {
+  const query = url.searchParams.get("lang");
+  if (query !== null) {
+    return { lang: SPA_HTML_LANGS.has(query) ? query : "zh-CN", vary: [] };
+  }
+  const saved = localeCookie(headers.get("cookie"));
+  if (saved && SPA_HTML_LANGS.has(saved)) {
+    return { lang: saved, vary: ["Cookie"] };
+  }
+  return {
+    lang: negotiateLocale(headers.get("accept-language")),
+    vary: ["Cookie", "Accept-Language"],
+  };
+}
+
+function addVary(headers: Headers, names: string[]): void {
+  if (names.length === 0) return;
+  const current = (headers.get("vary") ?? "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  if (current.includes("*")) return;
+  const lower = new Set(current.map((v) => v.toLowerCase()));
+  for (const n of names) {
+    if (!lower.has(n.toLowerCase())) {
+      current.push(n);
+      lower.add(n.toLowerCase());
+    }
+  }
+  headers.set("vary", current.join(", "));
+}
+
+/**
+ * Server-rendered SPA shell: put the chosen language on <html lang> so the
+ * document language is right before the app loads.
  */
 export function applySpaHtmlLang(html: string, lang: string | null): string {
   if (!lang || !SPA_HTML_LANGS.has(lang)) return html;
@@ -330,10 +400,12 @@ export function createWorkerHandler(
               });
           const assetRes = await env.ASSETS.fetch(assetReq as unknown as Request);
           const headers = new Headers(assetRes.headers);
-          const spaLang = isStaticAssetPath(pathname) ? null : url.searchParams.get("lang");
+          const isShell = !isStaticAssetPath(pathname);
+          const spaChoice = isShell ? chooseSpaHtmlLang(url, request.headers) : null;
+          const spaLang = spaChoice?.lang ?? null;
           const rewriteLang =
             spaLang !== null &&
-            SPA_HTML_LANGS.has(spaLang) &&
+            spaLang !== "zh-CN" &&
             (headers.get("content-type") ?? "").includes("text/html") &&
             assetRes.ok;
           headers.set("x-request-id", requestId);
@@ -346,6 +418,9 @@ export function createWorkerHandler(
             }
           } else {
             headers.set("cache-control", "no-store");
+            if ((headers.get("content-type") ?? "").includes("text/html") && spaChoice) {
+              addVary(headers, spaChoice.vary);
+            }
             const formMatch = pathname.match(/^\/f\/([a-z0-9][a-z0-9-]{0,79})$/);
             if (formMatch?.[1]) {
               const manifestHref = `/api/v1/forms/${formMatch[1]}/manifest`;
