@@ -65,6 +65,7 @@ const suites = [
     "apps/worker/src/inbox-applicant-r20.test.ts",
     "apps/worker/src/relocation-wording-r20.test.ts",
     "apps/worker/src/repeated-groups-r20.test.ts",
+    "apps/worker/src/repeated-groups-s2.test.ts",
   ]],
 ];
 

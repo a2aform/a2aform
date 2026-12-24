@@ -8,6 +8,7 @@ import {
   staffFieldInfo,
   staffFieldValue,
   staffFormTitle,
+  staffGroupItems,
   staffStatusLabel,
   withLangQuery,
   type StaffFormInfo,
@@ -431,12 +432,43 @@ export function StaffConsoleApp({
             <div style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: 14 }}>
               <h3 style={{ marginTop: 0 }}>{t("staffConsole.submittedFields")}</h3>
               <dl style={{ margin: 0, fontSize: 13 }} data-testid="staff-case-fields">
-                {Object.entries(detail.fields ?? {}).map(([k, v]) => (
+                {Object.entries(detail.fields ?? {}).map(([k, v]) => {
+                  const type = staffFieldInfo(detail.form, k)?.type;
+                  const items = type === "group" ? staffGroupItems(detail.form, k, v, locale, t) : null;
+                  if (items) {
+                    // Repeated groups (slice 2): show each item with its localized child labels and values.
+                    return (
+                      <div key={k} style={{ padding: "4px 0", borderBottom: "1px solid #f3f4f6" }} data-field-type="group" data-testid={"staff-group-" + k}>
+                        <dt style={{ fontWeight: 600 }} data-field-key={k}>{staffFieldLabel(detail.form, k, locale)}</dt>
+                        <dd style={{ margin: "4px 0 0" }}>
+                          {items.length === 0 ? <span data-testid={"staff-group-" + k + "-empty"}>{t("staffConsole.groupNoItems")}</span> : (
+                            <ol style={{ margin: 0, paddingLeft: 20 }}>
+                              {items.map((item) => (
+                                <li key={item.index} data-testid={"staff-group-" + k + "-item-" + item.index} style={{ marginBottom: 6 }}>
+                                  <div style={{ fontWeight: 600 }}>{t("staffConsole.groupItem", { index: item.index + 1 })}</div>
+                                  <dl style={{ margin: 0 }}>
+                                    {item.children.map((c) => (
+                                      <div key={c.key} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "2px 0" }}>
+                                        <dt data-child-key={c.key}>{c.label}</dt>
+                                        <dd data-child-type={c.multiline ? "textarea" : undefined} style={c.multiline ? { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", textAlign: "right" } : { margin: 0, textAlign: "right" }}>{c.value}</dd>
+                                      </div>
+                                    ))}
+                                  </dl>
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                        </dd>
+                      </div>
+                    );
+                  }
+                  return (
                   <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "4px 0", borderBottom: "1px solid #f3f4f6" }}>
                     <dt style={{ fontWeight: 600 }} data-field-key={k}>{staffFieldLabel(detail.form, k, locale)}</dt>
-                    <dd style={staffFieldInfo(detail.form, k)?.type === "textarea" ? { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : { margin: 0 }} data-field-type={staffFieldInfo(detail.form, k)?.type}>{staffFieldValue(detail.form, k, v, locale, t)}</dd>
+                    <dd style={type === "textarea" ? { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : { margin: 0 }} data-field-type={type}>{staffFieldValue(detail.form, k, v, locale, t)}</dd>
                   </div>
-                ))}
+                  );
+                })}
                 {Object.keys(detail.fields ?? {}).length === 0 ? <p style={{ margin: 0 }}>{t("staffConsole.noFields")}</p> : null}
               </dl>
             </div>

@@ -11,6 +11,8 @@ export interface StaffFormFieldInfo {
   type: string;
   label: Partial<Record<StaffLocale, string>>;
   options?: Array<{ value: string; label: Partial<Record<StaffLocale, string>> }>;
+  /** Repeated groups (slice 2): child fields of a group, with localized labels and options. */
+  fields?: StaffFormFieldInfo[];
 }
 
 export interface StaffFormInfo {
@@ -80,10 +82,8 @@ export function staffFormInfo(definition: unknown, slug: string): StaffFormInfo 
     const f = fields.find((x) => isObj(x) && x.key === key);
     return isObj(f) ? f : null;
   };
-  const fields: StaffFormFieldInfo[] = [];
-  for (const f of Array.isArray(def.fields) ? (def.fields as unknown[]) : []) {
-    if (!isObj(f) || typeof f.key !== "string") continue;
-    const key = f.key;
+  const fieldInfo = (f: Obj): StaffFormFieldInfo => {
+    const key = f.key as string;
     const info: StaffFormFieldInfo = {
       key,
       type: typeof f.type === "string" ? f.type : "text",
@@ -110,6 +110,16 @@ export function staffFormInfo(definition: unknown, slug: string): StaffFormInfo 
           ),
         });
       }
+    }
+    return info;
+  };
+  const fields: StaffFormFieldInfo[] = [];
+  for (const f of Array.isArray(def.fields) ? (def.fields as unknown[]) : []) {
+    if (!isObj(f) || typeof f.key !== "string") continue;
+    const info = fieldInfo(f);
+    // Repeated groups (slice 2): describe child fields so reviewers see localized child labels.
+    if (f.type === "group" && Array.isArray(f.fields)) {
+      info.fields = (f.fields as unknown[]).filter((c): c is Obj => isObj(c) && typeof c.key === "string").map(fieldInfo);
     }
     fields.push(info);
   }

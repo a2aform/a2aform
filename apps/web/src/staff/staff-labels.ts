@@ -11,6 +11,8 @@ export interface StaffFormFieldInfo {
   type: string;
   label: LocalizedText;
   options?: Array<{ value: string; label: LocalizedText }>;
+  /** Repeated groups (slice 2): child fields of a group. */
+  fields?: StaffFormFieldInfo[];
 }
 
 export interface StaffFormInfo {
@@ -106,4 +108,61 @@ export function withLangQuery(to: string, search: string): string {
   } catch {
     return to;
   }
+}
+
+/** Repeated groups (slice 2): one child value of one item, formatted with the child's own type. */
+export interface StaffGroupChildRow {
+  key: string;
+  label: string;
+  value: string;
+  multiline: boolean;
+}
+
+export interface StaffGroupItemRow {
+  index: number;
+  children: StaffGroupChildRow[];
+}
+
+function childValue(child: StaffFormFieldInfo | undefined, value: unknown, locale: string, defaultLanguage: string, t: Translate): string {
+  if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) return t("common.none");
+  if (typeof value === "boolean" || value === "true" || value === "false") {
+    if (child?.type === "boolean" || typeof value === "boolean") return t(value === true || value === "true" ? "common.yes" : "common.no");
+  }
+  if (child?.options && child.options.length > 0) {
+    const opt = child.options.find((o) => o.value === String(value));
+    const label = pickLocalized(opt?.label, locale, defaultLanguage);
+    if (label) return label;
+  }
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+/**
+ * Repeated groups (slice 2): split a stored group answer (array of item objects) into items with
+ * localized child labels and values. Children are listed in definition order, followed by any
+ * stored child keys the definition does not describe. Returns null when the value is not an array,
+ * so callers can fall back to the plain value rendering.
+ */
+export function staffGroupItems(form: StaffFormInfo | null | undefined, key: string, value: unknown, locale: string, t: Translate): StaffGroupItemRow[] | null {
+  if (!Array.isArray(value)) return null;
+  const group = staffFieldInfo(form, key);
+  const children = group?.fields ?? [];
+  const dl = form?.defaultLanguage ?? "zh-CN";
+  return value.map((item, index) => {
+    const obj = item && typeof item === "object" && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
+    const known = new Set(children.map((c) => c.key));
+    const keys = [...children.map((c) => c.key), ...Object.keys(obj).filter((k) => !known.has(k))];
+    return {
+      index,
+      children: keys.map((ck) => {
+        const child = children.find((c) => c.key === ck);
+        return {
+          key: ck,
+          label: pickLocalized(child?.label, locale, dl) || ck,
+          value: childValue(child, obj[ck], locale, dl, t),
+          multiline: child?.type === "textarea",
+        };
+      }),
+    };
+  });
 }
