@@ -34,16 +34,21 @@
 | PR #33 `feature/staff-console-i18n` | `292e960` | 经办控制台支持 zh-CN、en、ja、es，显示本地化字段标签和值；种子 `relocation-webonly` 在管理端列表中的标题按语言显示 |
 | PR #34 `fix/staff-console-gaps-r17` | `cbc1302` | 默认补件理由按查看者语言显示；种子 `/f/relocation-webonly` 的申请页、manifest 和 MCP `get_form` 按语言返回；经办收件箱“申请人”一栏显示申请人 ID |
 | `integration/round17`，[PR #35](https://github.com/a2aform/a2aform/pull/35) | `61008da` | 第十七轮集成分支，合并 PR #31 至 #34。PR #35 的目标分支是 `integration/round16`，尚未合并 |
-| PR #36 `audit/remaining-gaps-r18` | `a0b4bec` | 第十八轮剩余缺口审计：确认页偶发显示默认安家补贴表单、已通过的非安家补贴案件确认页措辞、经办和后台页面宽度与收件箱表头换行。尚未合并，未部署 |
+| PR #36 `audit/remaining-gaps-r18` | `a0b4bec` | 第十八轮剩余缺口审计：确认页偶发显示默认安家补贴表单、已通过的非安家补贴案件确认页措辞、经办和后台页面宽度与收件箱表头换行。PR #36 尚未合并；其提交已随 PR #38 合入 `integration/round18`，并随第十八轮部署 |
+| PR #37 `docs/delivery-refresh-r17` | `72909c1` | 第十七轮交付文档更新；合入 `integration/round18` 的合并提交 `5373cb9` |
+| PR #38 `fix/low-gaps-r18` | `77d351e` | 第十八轮低优先级缺口：重新打开的确认链接显示对应提交的轮次和本地化的已关闭提示、390 像素宽西班牙文经办控制台、编辑器本地化规则名称、MCP/A2A 通道关闭提示四语；包含 PR #36；合入 `integration/round18` 的合并提交 `fd72865` |
+| `integration/round18`，[PR #40](https://github.com/a2aform/a2aform/pull/40) | `8888af4` | 第十八轮集成分支，合并 PR #38（含 #36）和 #37，另有确认轮次排序修复 `d77fe0a`。PR #40 的目标分支是 `integration/round17`，尚未合并 |
+| PR #39 `feature/textarea-field-r18` | `1119c1e` | 新增多行文本（`textarea`）字段类型；合入 `integration/round19` 的合并提交 `c83ae64` |
+| `integration/round19`，[PR #41](https://github.com/a2aform/a2aform/pull/41) | `cb5a095` | 第十九轮集成分支，合并 PR #39，另有 `c0514e1`（本地演示用的经办审核页保留换行；对已使用的确认链接再次确认时 409 提示四语）和测试 lint 修正 `4d8220e`。PR #41 的目标分支是 `integration/round18`，尚未合并 |
 
-PR #13 至 #29 的目标分支都是 `integration/round9`。PR #30、#31、#32 和 #35 的目标分支是 `integration/round16`；PR #33 基于 #32 的分支，PR #34 基于 #33 的分支；PR #36 的目标分支是 `integration/round17`。以上 PR 均未合并。其中 PR #27、#28、#29 尚未合并到 `integration/round9`，已合入 `integration/round16`。显示为已合并的 PR，是因为提交进入了 `integration/round9`，不是进入了 `main`。
+PR #13 至 #29 的目标分支都是 `integration/round9`。PR #30、#31、#32 和 #35 的目标分支是 `integration/round16`；PR #33 基于 #32 的分支，PR #34 基于 #33 的分支；PR #36 和 #37 的目标分支是 `integration/round17`；PR #38 的目标分支是 `audit/remaining-gaps-r18`；PR #39 的目标分支是 `fix/low-gaps-r18`；PR #40 的目标分支是 `integration/round17`，PR #41 的目标分支是 `integration/round18`。以上 PR 均未合并。其中 PR #27、#28、#29 尚未合并到 `integration/round9`，已合入 `integration/round16`。显示为已合并的 PR，是因为提交进入了 `integration/round9`，不是进入了 `main`。
 
 ## 预发布环境
 
 - 地址：https://a2aform.com
-- 当前版本：`61008da`（2026-12-23 15:41 部署，Worker 版本 `ddf960cc`，`/healthz` 返回的 `coreSha` 为 `61008da7c4d476b9485590d6aece43c38c2b9d73`）。包含 PR #18 至 #34。
-- 回滚目标：上一版 `1f29aae`（Worker 版本 `336873b0`，第十六轮 13:57 部署）。第十七轮没有数据库迁移。
-- 预发布演示身份源是单独的 Worker，不在公开仓库中。第十六轮没有改动它，仍是第十五轮部署的 `719f004d`，登录页按 `ui_locales`、`lang` 或 `Accept-Language` 显示 zh-CN、en、ja、es；其回滚目标是 `38b9733b`。
+- 当前版本：`cb5a095`（2026-12-23 19:03 部署，Worker 版本 `142790d7`，`/healthz` 返回的 `coreSha` 为 `cb5a095c448b7e5dbdd1574eb573d0ac37929ccf`）。包含 PR #18 至 #39 的改动。
+- 回滚目标：上一版 `8888af4`（Worker 版本 `13532ec7`，第十八轮 18:39 部署）。第十八轮和第十九轮都没有数据库迁移。
+- 预发布演示身份源是单独的 Worker，不在公开仓库中。第十六轮至第十八轮没有改动它，仍是第十五轮部署的 `719f004d`，登录页按 `ui_locales`、`lang` 或 `Accept-Language` 显示 zh-CN、en、ja、es；其回滚目标是 `38b9733b`。
 - `/readyz` 返回 503：没有可用的 R2 文件存储，`files` 检查为缺失。
 
 ### 入口
@@ -87,8 +92,10 @@ PR #13 至 #29 的目标分支都是 `integration/round9`。PR #30、#31、#32 �
 | 13:02 | `e989ce4` | 第十五轮，Worker 返回的 HTML 语言、登录时向身份源传递界面语言；演示身份源更新为 `719f004d`；Worker 版本 `c928d0c2` | `016ffb5` |
 | 13:57 | `1f29aae` | 第十六轮，第十五轮交付文档、客户域名校验与管理页、离线本地账号与发行包；部署前执行迁移 `0006_local_accounts.sql`；Worker 版本 `336873b0` | `e989ce4` |
 | 15:41 | `61008da` | 第十七轮，第十六轮交付文档、通用表单审计修复、经办控制台四语、默认补件理由和 `relocation-webonly` 的语言、收件箱申请人栏；没有数据库迁移；Worker 版本 `ddf960cc` | `1f29aae` |
+| 18:39 | `8888af4` | 第十八轮，剩余缺口审计修复、低优先级缺口修复、确认轮次排序修复、第十七轮交付文档；没有数据库迁移；Worker 版本 `13532ec7` | `61008da`（Worker 版本 `ddf960cc`） |
+| 19:03 | `cb5a095` | 第十九轮，多行文本字段、本地演示用的经办审核页保留换行、已使用确认链接的 409 提示四语；没有数据库迁移；Worker 版本 `142790d7` | `8888af4`（Worker 版本 `13532ec7`） |
 
-第十二轮至第十五轮部署都没有新的数据库迁移，也没有接入 R2。第十六轮执行了迁移 `0006_local_accounts.sql`，只新增空的 `local_accounts`、`local_login_throttle` 表及索引，原有表和数据没有变化；R2 仍未接入。第十七轮没有新的数据库迁移，R2 仍未接入。
+第十二轮至第十五轮部署都没有新的数据库迁移，也没有接入 R2。第十六轮执行了迁移 `0006_local_accounts.sql`，只新增空的 `local_accounts`、`local_login_throttle` 表及索引，原有表和数据没有变化；R2 仍未接入。第十七轮至第十九轮没有新的数据库迁移，R2 仍未接入。
 
 迁移 0004、0005 和 0006 只新增表和列。所有版本的迁移都向后兼容，回滚 Worker 不需要回退数据库。
 
@@ -101,6 +108,6 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-构建产物为 `dist/worker/index.js`、`dist/public/` 和 `migrations/d1/`。第十六轮部署的 `1f29aae` 构建的 `dist/worker/index.js` sha256 为 `70960d13741a3a3ad4833f9aeb4ffa61e801f010bc5c89f67674647bbd3149c0`。第十七轮部署的 `61008da` 构建的 `dist/worker/index.js` sha256 为 `f985300ccf25679c221a5596f55b481e1d4e1bfb4ddb94eb66aec3419e4832b5`。`e989ce4` 在本机用 Node.js 24 和 pnpm 10.33.0 构建的 `dist/worker/index.js` sha256 为 `d6bd66135736d1dccf5b3f138a31703d28190c26d400f3f5aaa5252a6a1bbbb2`，与第十五轮部署的制品一致。第十四轮的 `016ffb5` 构建的 `dist/worker/index.js` sha256 为 `27ad41e94fb556ccec9c45e75375c0ff836590fdbec3934a40cec2e3b97e7ed3`，与第十三轮相同（PR #23、#24 只改了网页资源和文档）。构建产物可能随工具链版本变化，核对时使用同一工具链。仓库 `package.json` 的 `packageManager` 固定为 `pnpm@10.33.0`；2026-12-23 在构建机上检查，`pnpm -v` 为 10.33.0，第十七轮部署构建和第十七轮离线发行包构建的安装日志也都记录 pnpm v10.33.0，与此一致。
+构建产物为 `dist/worker/index.js`、`dist/public/` 和 `migrations/d1/`。第十六轮部署的 `1f29aae` 构建的 `dist/worker/index.js` sha256 为 `70960d13741a3a3ad4833f9aeb4ffa61e801f010bc5c89f67674647bbd3149c0`。第十七轮部署的 `61008da` 构建的 `dist/worker/index.js` sha256 为 `f985300ccf25679c221a5596f55b481e1d4e1bfb4ddb94eb66aec3419e4832b5`。`e989ce4` 在本机用 Node.js 24 和 pnpm 10.33.0 构建的 `dist/worker/index.js` sha256 为 `d6bd66135736d1dccf5b3f138a31703d28190c26d400f3f5aaa5252a6a1bbbb2`，与第十五轮部署的制品一致。第十四轮的 `016ffb5` 构建的 `dist/worker/index.js` sha256 为 `27ad41e94fb556ccec9c45e75375c0ff836590fdbec3934a40cec2e3b97e7ed3`，与第十三轮相同（PR #23、#24 只改了网页资源和文档）。第十八轮部署的 `8888af4` 构建的 `dist/worker/index.js` sha256 为 `cbdd602e36646f6f1bc08d3d6f54229b1e42b96d295c7069470f2ecd743e04cc`。第十九轮部署的 `cb5a095` 构建的 `dist/worker/index.js` sha256 为 `b1aa629406fc19615933fea1b0f4158b8b551ea6106a9da6cbaa904c047a4f53`。构建产物可能随工具链版本变化，核对时使用同一工具链。仓库 `package.json` 的 `packageManager` 固定为 `pnpm@10.33.0`；2026-12-23 在构建机上检查，`pnpm -v` 为 10.33.0，第十七轮部署构建和第十七轮离线发行包构建的安装日志也都记录 pnpm v10.33.0，与此一致。
 
 离线内网部署使用单独的发行包，包含构建产物、迁移、运行时和 Node.js，见 [离线内网部署说明](offline-intranet-install.md)。
