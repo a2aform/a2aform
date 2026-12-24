@@ -13,6 +13,22 @@ import type {
 } from "../../../../apps/worker/src/staff/ports.ts";
 import type { ApplicantNameLookup } from "../../../../apps/worker/src/staff/applicant-name.ts";
 
+/** True when a D1 error is a uniqueness violation on the forms table (duplicate slug or form id). */
+function isFormsUniqueViolation(e: unknown): boolean {
+  const parts: string[] = [];
+  let cur: unknown = e;
+  for (let depth = 0; cur && depth < 5; depth++) {
+    if (cur instanceof Error) {
+      parts.push(cur.message);
+      cur = (cur as { cause?: unknown }).cause;
+    } else {
+      parts.push(String(cur));
+      break;
+    }
+  }
+  return /UNIQUE constraint failed:\s*forms\.(tenant_id,\s*forms\.)?(slug|form_id)/i.test(parts.join(" "));
+}
+
 /**
  * D1-backed StaffStore for G05 (admin form publishing + reviewer inbox/snapshots/corrections/accept).
  * Shares the same D1 database tables as G03's D1CaseRepository so applicant submissions appear
@@ -126,14 +142,22 @@ export class D1StaffStore implements StaffStore, ApplicantNameLookup {
     if (existing) return false;
     const now = Math.floor(Date.now() / 1000);
     const updater = form.roles[0]?.principalId ?? "system";
-    await this.#db.batch([
+    try {
+      await this.#db.batch([
       this.#db
         .prepare("INSERT INTO forms (tenant_id, form_id, slug, enabled, mcp_enabled, a2a_enabled) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
         .bind(form.tenantId, form.formId, form.slug, form.acceptingNew ? 1 : 0, form.channels.mcp ? 1 : 0, form.channels.a2a ? 1 : 0),
       this.#db
         .prepare("INSERT INTO form_drafts (tenant_id, form_id, draft_version, definition_json, updated_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
         .bind(form.tenantId, form.formId, form.draftRevision, JSON.stringify(form.draft), updater, now),
-    ]);
+      ]);
+    } catch (e) {
+      // The existence check above and the insert are not atomic: a concurrent create of the same slug
+      // can pass the check and then hit UNIQUE (tenant_id, slug) or the (tenant_id, form_id) primary key.
+      // Report it like the pre-check (false -> 409 FORM_EXISTS) instead of letting it become a 500.
+      if (isFormsUniqueViolation(e)) return false;
+      throw e;
+    }
     for (const r of form.roles) {
       await this.#db
         .prepare("INSERT OR IGNORE INTO form_roles (tenant_id, form_id, principal_id, role) VALUES (?1, ?2, ?3, ?4)")
