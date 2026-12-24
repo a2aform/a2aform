@@ -28,22 +28,34 @@ test.describe("Document language follows the active language", () => {
       { path: "/admin/forms", state: storageStateFor(testInfo, "editor") },
       { path: "/admin/forms/relocation", state: storageStateFor(testInfo, "editor") },
     ];
-    for (const pg of pages) {
-      // Fresh context per page so no saved preference leaks between pages.
-      for (const l of L) {
-        const ctx = await browser.newContext({ baseURL: origin, locale: "zh-CN", ...(pg.state ? { storageState: pg.state } : {}) });
-        const page = await ctx.newPage();
-        const res = await page.goto(`${pg.path}?lang=${encodeURIComponent(l)}`);
-        expect(res?.status(), pg.path).toBe(200);
-        if (pg.text) {
-          // The form not-found page has no language switcher; its heading shows the active language.
-          await expect(page.getByTestId("form-unavailable").getByRole("heading", { level: 1 })).toHaveText(pg.text[l]);
-        } else {
-          await expect(page.locator("select.a2a-lang-select").first()).toHaveValue(l);
+    // ?lang= wins over any saved preference and does not change it, so one context (and page) per
+    // signed-in identity is enough: no saved preference can leak between the URLs checked here.
+    // Reusing contexts keeps WebKit well under the timeout (it used to open 28 fresh contexts).
+    const contexts = new Map<string, { page: Page; close: () => Promise<void> }>();
+    try {
+      for (const pg of pages) {
+        const key = pg.state ?? "";
+        let entry = contexts.get(key);
+        if (!entry) {
+          const ctx = await browser.newContext({ baseURL: origin, locale: "zh-CN", ...(pg.state ? { storageState: pg.state } : {}) });
+          entry = { page: await ctx.newPage(), close: () => ctx.close() };
+          contexts.set(key, entry);
         }
-        await expect.poll(() => htmlLang(page), { message: `${pg.path} ?lang=${l}` }).toBe(l);
-        await ctx.close();
+        const page = entry.page;
+        for (const l of L) {
+          const res = await page.goto(`${pg.path}?lang=${encodeURIComponent(l)}`);
+          expect(res?.status(), pg.path).toBe(200);
+          if (pg.text) {
+            // The form not-found page has no language switcher; its heading shows the active language.
+            await expect(page.getByTestId("form-unavailable").getByRole("heading", { level: 1 })).toHaveText(pg.text[l]);
+          } else {
+            await expect(page.locator("select.a2a-lang-select").first()).toHaveValue(l);
+        }
+          await expect.poll(() => htmlLang(page), { message: `${pg.path} ?lang=${l}` }).toBe(l);
+        }
       }
+    } finally {
+      for (const entry of contexts.values()) await entry.close();
     }
   });
 
