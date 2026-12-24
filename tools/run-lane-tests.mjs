@@ -61,6 +61,7 @@ const suites = [
     "apps/worker/src/low-gaps-r18.test.ts",
     "apps/worker/src/textarea-r18.test.ts",
     "apps/worker/src/inbox-applicant-r20.test.ts",
+    "apps/worker/src/relocation-wording-r20.test.ts",
   ]],
 ];
 
