@@ -18,6 +18,9 @@ interface StaffCaseSummary {
   caseId: string;
   slug: string;
   applicantId: string;
+  /** Round 20: human-readable applicant chosen by the server; absent on older servers. */
+  applicantName?: string;
+  applicantNameSource?: string;
   status: string;
   reviewStatus?: string;
   submittedAt?: string;
@@ -372,7 +375,17 @@ export function StaffConsoleApp({
                   <tr key={c.caseId} style={{ borderBottom: "1px solid #f3f4f6" }}>
                     <td style={{ padding: 8 }}><code>{c.caseId}</code></td>
                     <td style={{ padding: 8 }} data-form-slug={c.slug}>{c.form ? staffFormTitle(c.form, locale, c.slug) : c.slug}</td>
-                    <td style={{ padding: 8 }} data-testid={`staff-queue-applicant-${c.caseId}`}><code>{c.applicantId}</code></td>
+                    <td style={{ padding: 8 }} data-testid={`staff-queue-applicant-${c.caseId}`} data-applicant-source={c.applicantNameSource ?? "principalId"}>
+                      {c.applicantName && c.applicantName !== c.applicantId ? (
+                        <>
+                          <span data-testid={`staff-queue-applicant-name-${c.caseId}`} title={t("staffConsole.applicantAccountId", { id: c.applicantId })}>{c.applicantName}</span>
+                          <br />
+                          <code style={{ fontSize: 12, color: "#666" }} data-testid={`staff-queue-applicant-id-${c.caseId}`} title={t("staffConsole.applicantAccountId", { id: c.applicantId })}>{c.applicantId}</code>
+                        </>
+                      ) : (
+                        <code>{c.applicantId}</code>
+                      )}
+                    </td>
                     <td style={{ padding: 8 }} data-testid={`staff-queue-status-${c.caseId}`} data-status={c.status || c.reviewStatus || ""}>
                       <strong>{staffStatusLabel(c.status || c.reviewStatus || "", c.form, t, hasKey)}</strong>
                     </td>

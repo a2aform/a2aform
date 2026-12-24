@@ -520,5 +520,6 @@
   "admin.code.INVALID_RANGE": "Dates are out of order",
   "admin.code.EVIDENCE_NOT_ACCEPTED": "Evidence type not accepted",
   "admin.code.LEASE_NO_MISMATCH": "Number does not match the lease number",
-  "admin.code.SIGNATURES_INCOMPLETE": "Signatures incomplete"
+  "admin.code.SIGNATURES_INCOMPLETE": "Signatures incomplete",
+  "staffConsole.applicantAccountId": "Account ID: {id}"
 }

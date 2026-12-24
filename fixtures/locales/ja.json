@@ -520,5 +520,6 @@
   "admin.code.INVALID_RANGE": "日付の順序が正しくない",
   "admin.code.EVIDENCE_NOT_ACCEPTED": "受け付けられない証明の種類",
   "admin.code.LEASE_NO_MISMATCH": "番号が賃貸契約番号と一致しない",
-  "admin.code.SIGNATURES_INCOMPLETE": "署名が完了していない"
+  "admin.code.SIGNATURES_INCOMPLETE": "署名が完了していない",
+  "staffConsole.applicantAccountId": "アカウントID：{id}"
 }
