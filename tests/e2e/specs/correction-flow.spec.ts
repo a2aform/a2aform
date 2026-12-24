@@ -39,6 +39,9 @@ test.describe("AF-026 AF-028 AF-029 补件闭环（浏览器）", () => {
     await page.getByTestId("request-confirmation").click();
     await page.getByTestId("confirm-submit").click();
     await expect(page.getByTestId("receipt-list").locator("li")).toHaveCount(1);
+    // The receipt list is also shown on /confirm/<id>; wait for the redirect to /f/<slug>?caseId=...
+    // before reading the case id from the URL.
+    await page.waitForURL(/caseId=/);
     const caseUrl = page.url();
     const firstReceipt = await page.getByTestId("receipt-list").locator("li").first().getAttribute("data-receipt-id");
 

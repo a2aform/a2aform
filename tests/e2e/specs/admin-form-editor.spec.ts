@@ -40,6 +40,13 @@ async function addRule(page: Page, index: number, op: string) {
   await expect(page.getByTestId(`admin-rule-${index}`)).toBeVisible();
 }
 
+/** Wait until the admin form list has finished loading (table or empty state), so later steps see a settled page. */
+async function waitForFormsList(page: Page) {
+  await expect(page.getByTestId("admin-forms-page")).toBeVisible();
+  await expect(page.getByTestId("admin-forms-table").or(page.getByTestId("admin-forms-empty"))).toBeVisible();
+  await expect(page.getByTestId("admin-forms-page").getByRole("status")).toHaveCount(0);
+}
+
 test.describe("Admin form editor (SPA)", () => {
   test("editor creates, configures and publishes a new form type; applicant submits on the web; reviewer sees it", async ({ browser, playwright }, testInfo) => {
     const origin = requireTarget(testInfo);
@@ -51,7 +58,7 @@ test.describe("Admin form editor (SPA)", () => {
     const edCtx = await browser.newContext({ baseURL: origin, storageState: storageStateFor(testInfo, "editor") });
     const ed = await edCtx.newPage();
     await ed.goto("/admin/forms");
-    await expect(ed.getByTestId("admin-forms-page")).toBeVisible();
+    await waitForFormsList(ed);
 
     // Create from scratch (blank template)
     await ed.getByTestId("admin-create-slug").fill(slug);
@@ -203,6 +210,7 @@ test.describe("Admin form editor (SPA)", () => {
     const edCtx = await browser.newContext({ baseURL: origin, storageState: storageStateFor(testInfo, "editor") });
     const ed = await edCtx.newPage();
     await ed.goto("/admin/forms");
+    await waitForFormsList(ed);
     await ed.getByTestId("admin-create-slug").fill(slug);
     await ed.getByTestId("admin-create-template").selectOption("expense-claim");
     await ed.getByTestId("admin-create-submit").click();
@@ -214,6 +222,7 @@ test.describe("Admin form editor (SPA)", () => {
     await expect(ed.getByTestId("admin-manual-review-field")).toHaveValue("invoiceFile");
 
     await ed.goto("/admin/forms");
+    await waitForFormsList(ed);
     await ed.getByTestId("admin-create-slug").fill("Bad Slug!");
     await ed.getByTestId("admin-create-submit").click();
     await expect(ed.getByTestId("admin-create-error")).toBeVisible();
