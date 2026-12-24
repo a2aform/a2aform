@@ -94,8 +94,8 @@ test("repeated groups slice 5: upload into group item, preview, remove, and conf
     storageState: storageStateFor(testInfo, "applicantA"),
   });
   const page = await applicantCtx.newPage();
-  await page.goto("/forms/" + slug + "?lang=en", { waitUntil: "domcontentloaded" });
-  await page.getByTestId("start-web-case").click();
+  await page.goto("/f/" + slug + "?lang=en", { waitUntil: "domcontentloaded" });
+  await page.getByTestId("start-case").click();
   await expect(page.getByTestId("field-applicantName")).toBeVisible({ timeout: 15_000 });
 
   await fillField(page.getByTestId("field-applicantName"), "Lin Xia");
@@ -126,7 +126,7 @@ test("repeated groups slice 5: upload into group item, preview, remove, and conf
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("hotel-receipt.pdf");
-  await dialog.getByRole("button", { name: "Close" }).click();
+  await dialog.getByRole("button", { name: "Close" }).first().click();
   await expect(dialog).toHaveCount(0);
 
   // Remove item 1 -> item 1 & rail-receipt.pdf removed and stay removed after reload
