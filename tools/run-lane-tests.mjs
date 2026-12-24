@@ -60,6 +60,7 @@ const suites = [
     "apps/worker/src/staff-console-i18n.test.ts",
     "apps/worker/src/low-gaps-r18.test.ts",
     "apps/worker/src/textarea-r18.test.ts",
+    "apps/worker/src/inbox-applicant-r20.test.ts",
   ]],
 ];
 
