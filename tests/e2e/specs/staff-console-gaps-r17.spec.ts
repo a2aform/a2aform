@@ -4,6 +4,7 @@ import { Api } from "../support/api";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { supplierOnboardingSample } from "../../../packages/forms/src/samples.ts";
 import type { FormDraft } from "../../../packages/forms/src/model.ts";
+import { fillField } from "../support/fill";
 
 // Round 17 staff console gaps: the default correction reason follows the viewer's language, the
 // seeded /f/relocation-webonly form is shown in the requested language, and the staff inbox shows
@@ -90,7 +91,7 @@ test.describe("Staff console gaps (round 17)", () => {
       await page.getByTestId("start-case").click();
       await page.waitForURL(/caseId=/);
       const id = new URL(page.url()).searchParams.get("caseId") ?? "";
-      await page.getByTestId("field-borrowerName").fill("林夏");
+      await fillField(page.getByTestId("field-borrowerName"), "林夏");
       await page.getByTestId("field-agreeTerms").check();
       await page.getByTestId("save-draft").click();
       await page.getByTestId("precheck").click();
@@ -120,7 +121,7 @@ test.describe("Staff console gaps (round 17)", () => {
     await expect(rv.getByTestId("staff-case-status")).toHaveAttribute("data-status", "NEEDS_INFO");
     await rv.goto(`/staff/cases/${writtenCase}?lang=ja`);
     await rv.getByTestId("staff-correction-key-borrowerName").check();
-    await rv.getByTestId("staff-correction-reason").fill("Please replace the requested item. Use your legal name.");
+    await fillField(rv.getByTestId("staff-correction-reason"), "Please replace the requested item. Use your legal name.");
     await rv.getByTestId("staff-request-correction").click();
     await expect(rv.getByTestId("staff-case-status")).toHaveAttribute("data-status", "NEEDS_INFO");
 
