@@ -99,15 +99,15 @@ test("repeated groups: add/remove within min/max, reload persistence, item-index
   // 2. Applicant opens the form in English and starts a new case
   const appCtx = await browser.newContext({ baseURL: origin, storageState: storageStateFor(testInfo, "applicantA") });
   const page = await appCtx.newPage();
-  await page.goto(origin + "/forms/" + slug + "?lang=en", { waitUntil: "networkidle" });
-
-  await page.getByRole("button", { name: /start|new|begin|fill/i }).first().click();
+  await page.goto("/f/" + slug + "?lang=en");
+  await page.getByTestId("start-case").click();
+  await page.waitForURL(/caseId=/);
   await expect(page.getByTestId("group-members")).toBeVisible({ timeout: 20_000 });
 
   // Initially 0 items -> precheck fails with TOO_FEW_ITEMS
   await page.getByTestId("field-applicantName").fill("Lin");
-  await page.getByRole("button", { name: /precheck|check/i }).click();
-  await expect(page.getByTestId("group-members")).toContainText(/fewer items/i);
+  await page.getByTestId("precheck").click();
+  await expect(page.getByTestId("group-members")).toContainText(/fewer items/i, { timeout: 15_000 });
 
   // Add 2 items (maxItems = 2 -> add button becomes disabled)
   const addBtn = page.getByTestId("group-members-add");
@@ -132,15 +132,15 @@ test("repeated groups: add/remove within min/max, reload persistence, item-index
   await page.getByTestId("field-members-1-birthDate").fill("2019-08-20");
   await page.getByTestId("field-members-1-age").fill("7");
 
-  await page.getByRole("button", { name: /precheck|check/i }).click();
-  await expect(page.getByText(/Family members #2 · Name/)).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("precheck").click();
+  await expect(page.getByTestId("precheck-issues")).toContainText("Family members #2 · Name", { timeout: 15_000 });
 
   // Fill item 1 name, save draft, and reload page to verify draft survives reload
   await page.getByTestId("field-members-1-name").fill("Mia Lin");
-  await page.getByRole("button", { name: /save/i }).click();
-  await expect(page.getByRole("status")).toContainText(/saved/i, { timeout: 15_000 });
+  await page.getByTestId("save-draft").click();
+  await expect(page.locator("p[role=status]")).toContainText(/saved/i, { timeout: 15_000 });
 
-  await page.reload({ waitUntil: "networkidle" });
+  await page.reload();
   await expect(page.getByTestId("field-members-0-name")).toHaveValue("Alex Lin");
   await expect(page.getByTestId("field-members-0-notes")).toHaveValue("Line one\nLine two");
   await expect(page.getByTestId("field-members-1-name")).toHaveValue("Mia Lin");
@@ -159,10 +159,10 @@ test("repeated groups: add/remove within min/max, reload persistence, item-index
   await page.getByTestId("field-members-1-age").fill("7");
 
   // Run precheck -> passes -> request confirmation
-  await page.getByRole("button", { name: /precheck|check/i }).click();
-  const confirmReqBtn = page.getByRole("button", { name: /confirm/i }).first();
-  await expect(confirmReqBtn).toBeVisible({ timeout: 15_000 });
-  await confirmReqBtn.click();
+  await page.getByTestId("precheck").click();
+  await expect(page.getByTestId("precheck-issues").locator("[data-severity=BLOCKING]")).toHaveCount(0, { timeout: 15_000 });
+  await page.getByTestId("request-confirmation").click();
+  await page.waitForURL(/\/confirm\//);
 
   // Confirmation page shows both items and preserved multiline content
   await expect(page.getByTestId("confirm-group-members-item-0")).toBeVisible({ timeout: 15_000 });
@@ -178,7 +178,7 @@ test("repeated groups: add/remove within min/max, reload persistence, item-index
   await expect(page.getByTestId("status-group-members-item-1")).toContainText("Mia Lin");
 
   // Existing relocation demo still loads cleanly
-  await page.goto(origin + "/forms/relocation?lang=en", { waitUntil: "networkidle" });
+  await page.goto("/f/relocation?lang=en");
   await expect(page.locator("h1")).toBeVisible();
   await appCtx.close();
 });
