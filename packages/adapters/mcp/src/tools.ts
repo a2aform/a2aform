@@ -136,7 +136,21 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
         fields: {
           type: "object",
           minProperties: 1,
-          additionalProperties: { type: ["string", "number", "boolean", "null"] },
+          additionalProperties: {
+            description:
+              "Scalar value, or for a repeated group (type group) an array of items mapping child keys to scalar values. null clears the key.",
+            oneOf: [
+              { type: ["string", "number", "boolean", "null"] },
+              {
+                type: "array",
+                maxItems: 100,
+                items: {
+                  type: "object",
+                  additionalProperties: { type: ["string", "number", "boolean", "null"] },
+                },
+              },
+            ],
+          },
         },
         intentId: { type: "string", minLength: 1, maxLength: 128 },
       },

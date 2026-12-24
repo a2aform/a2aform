@@ -12,6 +12,7 @@ import {
   type CaseView,
   type ConfirmationView,
   type FieldsMap,
+  type FieldValue,
   type FormManifest,
   type ManualReviewReason,
   type OutboxRecord,
@@ -107,6 +108,26 @@ function validateIdempotencyKey(key: string): void {
       "Idempotency-Key header must be between 16 and 128 characters.",
     );
   }
+}
+
+
+/**
+ * 重复分组（第三段）：代理（MCP / A2A）读取单据时，去掉分组条目中仅网页（webOnly）子字段的值。
+ * 非分组值原样返回。
+ */
+function stripWebOnlyGroupChildren(manifest: FormManifest | null | undefined, key: string, value: FieldValue): FieldValue {
+  const def = manifest?.fields?.find((f) => f.key === key);
+  if (!def || def.type !== "group" || !Array.isArray(value)) return value;
+  const hidden = new Set((def.fields ?? []).filter((c) => c.webOnly).map((c) => c.key));
+  if (hidden.size === 0) return value;
+  return value.map((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+    const out: Record<string, unknown> = {};
+    for (const [ck, cv] of Object.entries(item as Record<string, unknown>)) {
+      if (!hidden.has(ck)) out[ck] = cv;
+    }
+    return out;
+  }) as FieldValue;
 }
 
 export class D1CaseRepository {
@@ -485,7 +506,7 @@ export class D1CaseRepository {
     for (const [k, v] of Object.entries(rawFields)) {
       if (isAgent && webOnlyKeys.has(k)) continue;
       if (isAgent && allowedSet && !allowedSet.has(k)) continue;
-      filteredFields[k] = v;
+      filteredFields[k] = isAgent ? stripWebOnlyGroupChildren(manifest, k, v) : v;
     }
 
     const attachments: AttachmentView[] = Object.values(attachmentsMap)
@@ -887,6 +908,14 @@ export class D1CaseRepository {
                   `${key}[${i}].${ck}`,
                 );
               }
+              if (isAgent && cDef.webOnly) {
+                throw new RepositoryError(
+                  "FIELD_NOT_ALLOWED",
+                  403,
+                  `Field "${key}[${i}].${ck}" is web-only.`,
+                  `${key}[${i}].${ck}`,
+                );
+              }
               if (
                 cv !== null &&
                 typeof cv !== "string" &&
@@ -901,6 +930,18 @@ export class D1CaseRepository {
                 );
               }
               cleanItem[ck] = cv;
+            }
+            if (isAgent) {
+              // 代理看不到仅网页子字段，整组替换时按条目位置保留本人在网页填写的值。
+              const prevItems = currentFields[key];
+              const prevItem = Array.isArray(prevItems) ? prevItems[i] : undefined;
+              if (prevItem && typeof prevItem === "object" && !Array.isArray(prevItem)) {
+                for (const c of def.fields ?? []) {
+                  if (c.webOnly && Object.prototype.hasOwnProperty.call(prevItem, c.key)) {
+                    cleanItem[c.key] = (prevItem as Record<string, string | number | boolean | null>)[c.key]!;
+                  }
+                }
+              }
             }
             normalizedItems.push(cleanItem);
           }
