@@ -156,6 +156,51 @@ export function CaseStatusView({
         <dl className="a2a-dl">
           {nonAttachmentFields.map((field) => {
             const val = caseData.fields[field.key];
+            if (field.type === "group") {
+              const items = Array.isArray(val) ? val : [];
+              return (
+                <React.Fragment key={field.key}>
+                  <dt className="a2a-dt">{field.label}</dt>
+                  <dd className="a2a-dd" data-testid={`status-group-${field.key}`}>
+                    {items.length === 0 ? (
+                      t("common.none")
+                    ) : (
+                      <div className="a2a-group-summary">
+                        {items.map((item, idx) => (
+                          <div
+                            key={idx}
+                            className="a2a-group-summary-item"
+                            data-testid={`status-group-${field.key}-item-${idx}`}
+                          >
+                            <div className="a2a-group-summary-title">
+                              {t("group.itemTitle", { index: idx + 1 })}
+                            </div>
+                            <dl className="a2a-dl a2a-group-summary-dl">
+                              {(field.fields ?? []).map((child) => (
+                                <React.Fragment key={child.key}>
+                                  <dt className="a2a-dt">{child.label}</dt>
+                                  <dd
+                                    className={
+                                      child.type === "date"
+                                        ? "a2a-dd a2a-mono"
+                                        : child.type === "textarea"
+                                          ? "a2a-dd a2a-prewrap"
+                                          : "a2a-dd"
+                                    }
+                                  >
+                                    {displayFieldValue(child, item?.[child.key], t)}
+                                  </dd>
+                                </React.Fragment>
+                              ))}
+                            </dl>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </dd>
+                </React.Fragment>
+              );
+            }
             return (
               <React.Fragment key={field.key}>
                 <dt className="a2a-dt">{field.label}</dt>

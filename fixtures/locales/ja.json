@@ -520,5 +520,12 @@
   "admin.code.INVALID_RANGE": "日付の順序が正しくない",
   "admin.code.EVIDENCE_NOT_ACCEPTED": "受け付けられない証明の種類",
   "admin.code.LEASE_NO_MISMATCH": "番号が賃貸契約番号と一致しない",
-  "admin.code.SIGNATURES_INCOMPLETE": "署名が完了していない"
+  "admin.code.SIGNATURES_INCOMPLETE": "署名が完了していない",
+  "group.addItem": "項目を追加",
+  "group.removeItem": "削除",
+  "group.itemTitle": "項目 #{index}",
+  "group.empty": "まだ項目が追加されていません。",
+  "group.rangeHint": "{min}〜{max} 件",
+  "group.minHint": "最低 {min} 件",
+  "group.maxHint": "最大 {max} 件"
 }

@@ -520,5 +520,12 @@
   "admin.code.INVALID_RANGE": "日期顺序不正确",
   "admin.code.EVIDENCE_NOT_ACCEPTED": "证明类型不被接受",
   "admin.code.LEASE_NO_MISMATCH": "编号与租约编号不一致",
-  "admin.code.SIGNATURES_INCOMPLETE": "签署不完整"
+  "admin.code.SIGNATURES_INCOMPLETE": "签署不完整",
+  "group.addItem": "添加一项",
+  "group.removeItem": "删除此项",
+  "group.itemTitle": "第 {index} 项",
+  "group.empty": "暂未添加任何条目。",
+  "group.rangeHint": "最少 {min} 项，最多 {max} 项",
+  "group.minHint": "最少 {min} 项",
+  "group.maxHint": "最多 {max} 项"
 }

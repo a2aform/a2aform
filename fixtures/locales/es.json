@@ -520,5 +520,12 @@
   "admin.code.INVALID_RANGE": "Las fechas están fuera de orden",
   "admin.code.EVIDENCE_NOT_ACCEPTED": "Tipo de prueba no aceptado",
   "admin.code.LEASE_NO_MISMATCH": "El número no coincide con el del contrato",
-  "admin.code.SIGNATURES_INCOMPLETE": "Firmas incompletas"
+  "admin.code.SIGNATURES_INCOMPLETE": "Firmas incompletas",
+  "group.addItem": "Agregar elemento",
+  "group.removeItem": "Eliminar",
+  "group.itemTitle": "Elemento #{index}",
+  "group.empty": "Aún no se han agregado elementos.",
+  "group.rangeHint": "Entre {min} y {max} elementos",
+  "group.minHint": "Al menos {min} elemento(s)",
+  "group.maxHint": "Hasta {max} elemento(s)"
 }
