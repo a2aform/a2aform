@@ -1,14 +1,13 @@
 import type { Field, Manifest } from "./types";
-
-const LEGACY_RELOCATION_OPS = new Set(["allowedEvidence", "matchingDocumentNumber", "allPartiesSigned"]);
+import { isRelocationFormSlug } from "../../../../packages/forms/src/relocation-identity.ts";
 
 /**
- * 安家补贴表单带有签署证明相关的内置规则；其他类型的表单不应显示
- * “补贴待审批”“只补交签署证明”等安家补贴专用文案。
+ * 只有内置的安家补贴表单（按表单 slug 识别：relocation、relocation-webonly、relocation-private）
+ * 才显示“补贴待审批”“只补交签署证明”等安家补贴专用文案。管理端创建的自定义表单即使复用了
+ * 安家补贴的旧规则类型，也使用通用文案（第二十轮）。
  */
-export function isRelocationForm(manifest: Pick<Manifest, "rules"> | null | undefined): boolean {
-  const rules = (manifest?.rules ?? []) as Array<{ op?: string }>;
-  return rules.some((r) => typeof r?.op === "string" && LEGACY_RELOCATION_OPS.has(r.op));
+export function isRelocationForm(manifest: Pick<Manifest, "slug"> | null | undefined): boolean {
+  return isRelocationFormSlug(manifest?.slug);
 }
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
