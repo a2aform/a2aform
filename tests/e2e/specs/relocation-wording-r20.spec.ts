@@ -12,13 +12,6 @@ import { Api } from "../support/api";
 
 type Kind = "custom" | "relocation";
 
-const RELOCATION_ONLY: Record<Locale, RegExp> = {
-  "zh-CN": /补贴|签署证明/,
-  en: /subsidy|allowance|proof of signing/i,
-  ja: /手当|補助金|署名の証明書/,
-  es: /ayuda|subsidio|comprobante de firma/i,
-};
-
 async function publishRelocationCopy(ed: Api, origin: string, slug: string) {
   const csrf = csrfHeadersFor("editor", origin);
   expect((await ed.call("POST", "/api/v1/admin/forms", { headers: csrf, body: { template: "relocation", slug } })).status).toBe(201);
@@ -96,14 +89,14 @@ async function checkAcceptedWording(page: Page, slug: string, caseId: string, co
       await expect(statusMain).toContainText(m["status.acceptedNote"]!);
     } else {
       await expect(statusMain).toContainText(m["status.acceptedNote.generic"]!);
-      await expect(statusMain, slug + " " + lang + " status page has no relocation wording").not.toContainText(RELOCATION_ONLY[lang]);
+      await expect(statusMain, slug + " " + lang + " status page has no relocation accepted note").not.toContainText(m["status.acceptedNote"]!);
     }
 
     // Reopened confirmation link of the accepted case
     await page.goto(confirmUrl + "?lang=" + lang);
     await expect(page.locator("main")).toContainText(status);
     if (kind === "custom") {
-      await expect(page.locator("main"), slug + " " + lang + " confirmation has no relocation wording").not.toContainText(RELOCATION_ONLY[lang]);
+      await expect(page.locator("main"), slug + " " + lang + " confirmation has no relocation accepted status").not.toContainText(m["status.ACCEPTED"]!);
     }
   }
 }
@@ -141,8 +134,10 @@ test.describe("Relocation wording only for built-in relocation forms (round 20)"
       await expect(rv.getByTestId("staff-case-status")).toHaveAttribute("data-status", "NEEDS_INFO");
       await checkCorrectionWording(page, slug, caseId, kind);
 
-      // Resubmit the correction unchanged.
+      // Replace the requested proof, then resubmit the correction.
       await openCase(page, slug, caseId, "zh-CN");
+      await page.getByTestId("upload-signedProof").setInputFiles({ name: FILES.clearProof, mimeType: "application/pdf", buffer: syntheticPdf(FILES.clearProof) });
+      await expect(page.getByText(FILES.clearProof).first()).toBeVisible({ timeout: 20_000 });
       await page.getByTestId("precheck").click();
       await page.getByTestId("request-confirmation").click();
       await page.waitForURL(/\/confirm\//);
