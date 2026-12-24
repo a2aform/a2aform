@@ -83,7 +83,7 @@ export function normalizeDraft(input: unknown, slug: string): { draft: FormDraft
   };
 
   const rawFields = Array.isArray(raw.fields) ? (raw.fields as Raw[]) : [];
-  const fields: FieldDefinition[] = rawFields.map((f) => {
+  const normalizeField = (f: Raw): FieldDefinition => {
     const out: FieldDefinition = {
       ...(f as unknown as FieldDefinition),
       key: String(f.key ?? ""),
@@ -112,8 +112,15 @@ export function normalizeDraft(input: unknown, slug: string): { draft: FormDraft
         return { value: String(o.value ?? ""), label };
       });
     }
+    // Repeated groups (slice 2): normalize child fields the same way so their four-language
+    // labels, help and option labels are editable. Other fields are left as before.
+    if (out.type === "group" && Array.isArray(f.fields)) {
+      const kids = f.fields as Raw[];
+      out.fields = kids.map((c) => normalizeField(c));
+    }
     return out;
-  });
+  };
+  const fields: FieldDefinition[] = rawFields.map((f) => normalizeField(f));
 
   const rg = raw.reviewGroup as Raw | undefined;
   const draft: FormDraft = {
@@ -150,7 +157,60 @@ export function newField(type: FieldType, key = ""): FieldDefinition {
     f.acceptedMediaTypes = [...MEDIA_TYPES];
   }
   if (type === "select") f.options = [];
+  if (type === "group") {
+    // Slice 1: groups cannot be pasted to AI and start with one text child field.
+    f.pasteAllowed = false;
+    f.fields = [newGroupChild("text")];
+  }
   return f;
+}
+
+/** A new child field of a repeated group (slice 2). */
+export function newGroupChild(type: FieldType, key = ""): FieldDefinition {
+  const c: FieldDefinition = { key, type, required: false, webOnly: false, label: {} };
+  if (type === "select") c.options = [];
+  return c;
+}
+
+export const GROUP_CHILD_TYPES: FieldType[] = ["text", "textarea", "number", "date", "boolean", "select"];
+export const MAX_GROUP_ITEMS = 50;
+
+export interface GroupEditorIssue {
+  code: string;
+  /** Child index, when the issue belongs to a child field. */
+  child?: number;
+}
+
+const GROUP_CHILD_KEY = /^[a-z][A-Za-z0-9_]{0,63}$/;
+
+/**
+ * Slice 2: client-side checks for a repeated group in the editor, mirroring the server-side
+ * definition validation (packages/forms/src/validate.ts) so editors see problems before saving.
+ * The server remains authoritative; this never blocks saving.
+ */
+export function groupEditorIssues(f: FieldDefinition, allFields: FieldDefinition[] = []): GroupEditorIssue[] {
+  if (f.type !== "group") return [];
+  const out: GroupEditorIssue[] = [];
+  if (f.key && allFields.filter((x) => x.key === f.key).length > 1) out.push({ code: "FIELD_KEY_DUPLICATE" });
+  if (f.minItems !== undefined && (!Number.isInteger(f.minItems) || f.minItems < 0 || f.minItems > MAX_GROUP_ITEMS || (f.required && f.minItems === 0)))
+    out.push({ code: "GROUP_MIN_ITEMS_INVALID" });
+  const effMin = f.minItems ?? (f.required ? 1 : 0);
+  if (f.maxItems !== undefined) {
+    if (!Number.isInteger(f.maxItems) || f.maxItems < 1 || f.maxItems > MAX_GROUP_ITEMS || effMin > f.maxItems) out.push({ code: "GROUP_MAX_ITEMS_INVALID" });
+  }
+  const children = Array.isArray(f.fields) ? f.fields : [];
+  if (children.length === 0) out.push({ code: "GROUP_FIELDS_EMPTY" });
+  children.forEach((c, j) => {
+    if (!c.key || !GROUP_CHILD_KEY.test(c.key)) out.push({ code: "FIELD_KEY_INVALID", child: j });
+    else if (children.filter((x) => x.key === c.key).length > 1) out.push({ code: "FIELD_KEY_DUPLICATE", child: j });
+    if (c.type === "group") out.push({ code: "GROUP_NESTED_NOT_SUPPORTED", child: j });
+    else if (!GROUP_CHILD_TYPES.includes(c.type)) out.push({ code: "GROUP_CHILD_TYPE_INVALID", child: j });
+    if (c.type === "select") {
+      const opts = c.options ?? [];
+      if (opts.length === 0 || new Set(opts.map((o) => o.value)).size !== opts.length) out.push({ code: "SELECT_OPTIONS_INVALID", child: j });
+    }
+  });
+  return out;
 }
 
 /** 切换字段类型时清理只属于其他类型的属性，避免保存后校验失败。 */
@@ -164,6 +224,22 @@ export function changeFieldType(f: FieldDefinition, type: FieldType): FieldDefin
     out.acceptedMediaTypes = out.acceptedMediaTypes ?? [...MEDIA_TYPES];
     out.pasteAllowed = false;
   }
+  if (type !== "select") delete out.options;
+  else out.options = out.options ?? [];
+  if (type !== "group") {
+    delete out.fields;
+    delete out.minItems;
+    delete out.maxItems;
+  } else {
+    out.pasteAllowed = false;
+    if (!Array.isArray(out.fields) || out.fields.length === 0) out.fields = [newGroupChild("text")];
+  }
+  return out;
+}
+
+/** Switch a group child field's type, keeping only properties valid for the new type. */
+export function changeGroupChildType(c: FieldDefinition, type: FieldType): FieldDefinition {
+  const out: FieldDefinition = { ...c, type };
   if (type !== "select") delete out.options;
   else out.options = out.options ?? [];
   return out;
