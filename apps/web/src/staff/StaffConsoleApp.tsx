@@ -434,7 +434,7 @@ export function StaffConsoleApp({
               <dl style={{ margin: 0, fontSize: 13 }} data-testid="staff-case-fields">
                 {Object.entries(detail.fields ?? {}).map(([k, v]) => {
                   const type = staffFieldInfo(detail.form, k)?.type;
-                  const items = type === "group" ? staffGroupItems(detail.form, k, v, locale, t) : null;
+                  const items = type === "group" ? staffGroupItems(detail.form, k, v, locale, t, detail.attachments) : null;
                   if (items) {
                     // Repeated groups (slice 2): show each item with its localized child labels and values.
                     return (

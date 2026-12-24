@@ -24,6 +24,7 @@
   "action.chooseFile": "Elegir archivo",
   "action.replaceProof": "Cambiar comprobante de firma",
   "action.openFile": "Ver archivo completo",
+  "action.removeFile": "Eliminar archivo",
   "action.retry": "Volver a intentar",
   "action.contact": "Contactar con el personal encargado",
   "action.web": "Continuar en el navegador",
