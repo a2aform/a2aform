@@ -1424,7 +1424,7 @@ export class D1CaseRepository {
     idempotencyKey: string,
   ): Promise<CaseView> {
     const now = this.#now();
-    const path = `/api/v1/cases/${caseId}/attachments/${encodeURIComponent(input.key)}`;
+    const path = `/api/v1/cases/${caseId}/attachments/${encodeURIComponent(input.key)}#delete`;
     const initialRow = await this.#requireOwnedCase(ctx, caseId);
 
     const requestRef = await computeRequestRef({
@@ -1434,7 +1434,7 @@ export class D1CaseRepository {
 
     const replay = await this.#checkIdempotency<CaseView>(
       ctx,
-      "DELETE",
+      "POST",
       path,
       idempotencyKey,
       requestRef,
@@ -1588,7 +1588,7 @@ export class D1CaseRepository {
       }),
       this.#insertIdempotencyStmt(
         ctx,
-        "DELETE",
+        "POST",
         path,
         idempotencyKey,
         requestRef,
