@@ -221,8 +221,12 @@ test("repeated groups slice 3: MCP and A2A group read, fill and per-item prechec
   // 4. Agents still cannot submit
   const submit = await mcp("approveAndSubmit", { caseId: mcpCase });
   expect(Boolean(submit.error) || Boolean(submit.result?.isError), JSON.stringify(submit).slice(0, 300)).toBe(true);
-  const submitA2a = await a2a({ action: "approveAndSubmit", caseId: a2aCase });
-  expect(Boolean(submitA2a.error) || JSON.stringify(submitA2a).includes("TASK_STATE_REJECTED") || JSON.stringify(submitA2a).includes("FAILED"), JSON.stringify(submitA2a).slice(0, 300)).toBe(true);
+  const submitA2aRes = await agent.call("POST", "/a2a", {
+    headers: { ...bearer, "Content-Type": "application/json", "A2A-Version": "1.0" },
+    body: { jsonrpc: "2.0", id: "s3-submit", method: "message/send", params: { message: { messageId: "s3-submit-" + Date.now(), role: "user", parts: [{ kind: "data", data: { profile: "a2a-form/0.1", action: "approveAndSubmit", caseId: a2aCase } }] } } },
+  });
+  const submitA2a = submitA2aRes.body;
+  expect(JSON.stringify(submitA2a), "A2A approveAndSubmit rejected").toContain("AGENT_CONFIRMATION_FORBIDDEN");
   webView = (await app.getCase(mcpCase)).body;
   expect(webView.status).toBe("AWAITING_CONFIRMATION");
   expect(webView.receipts).toHaveLength(0);
