@@ -108,6 +108,7 @@ export function evaluatePrecheck(
 
   // 2. Required field check (static + conditional requiredWhen)
   for (const field of activeFields) {
+    if (field.type === "group") continue;
     if (isFieldRequired(field, data) && !(field.key in data)) {
       issues[field.key] = "MISSING";
     }
@@ -136,8 +137,78 @@ export function evaluatePrecheck(
     }
   }
 
-  // 5. Field-level format & value checks
+  // 5. Field-level format & value checks (including repeated groups)
   for (const field of activeFields) {
+    if (field.type === "group") {
+      let rawGroup: unknown;
+      if (state.groupData && field.key in state.groupData) {
+        rawGroup = state.groupData[field.key];
+      } else if (field.key in data) {
+        try {
+          rawGroup = JSON.parse(data[field.key]!);
+        } catch {
+          rawGroup = data[field.key];
+        }
+      }
+      const minItems = field.minItems ?? (isFieldRequired(field, data) ? 1 : 0);
+      if (rawGroup === undefined || rawGroup === null) {
+        if (minItems > 0) issues[field.key] = "TOO_FEW_ITEMS";
+        continue;
+      }
+      if (!Array.isArray(rawGroup)) {
+        issues[field.key] = "INVALID_VALUE";
+        continue;
+      }
+      if (rawGroup.length < minItems) {
+        issues[field.key] = "TOO_FEW_ITEMS";
+      } else if (field.maxItems !== undefined && rawGroup.length > field.maxItems) {
+        issues[field.key] = "TOO_MANY_ITEMS";
+      }
+      const children = field.fields ?? [];
+      for (let i = 0; i < rawGroup.length; i++) {
+        const item = rawGroup[i];
+        if (!item || typeof item !== "object" || Array.isArray(item)) {
+          issues[`${field.key}[${i}]`] = "INVALID_VALUE";
+          continue;
+        }
+        const rec = item as Record<string, unknown>;
+        for (const child of children) {
+          const itemKey = `${field.key}[${i}].${child.key}`;
+          const rawVal = rec[child.key];
+          const isEmpty =
+            rawVal === undefined ||
+            rawVal === null ||
+            (typeof rawVal === "string" && rawVal.trim() === "");
+          if (isEmpty) {
+            if (child.required) issues[itemKey] = "MISSING";
+            continue;
+          }
+          if (child.type === "date") {
+            if (typeof rawVal !== "string" || !isStrictIsoDate(rawVal)) {
+              issues[itemKey] = "INVALID_DATE";
+            }
+          } else if (child.type === "number") {
+            const num = typeof rawVal === "number" ? rawVal : Number(rawVal);
+            if (typeof rawVal === "boolean" || !Number.isFinite(num)) {
+              issues[itemKey] = "INVALID_VALUE";
+            }
+          } else if (child.type === "boolean") {
+            if (typeof rawVal !== "boolean" && rawVal !== "true" && rawVal !== "false") {
+              issues[itemKey] = "INVALID_VALUE";
+            }
+          } else if (child.type === "select") {
+            if (typeof rawVal !== "string" || (child.options && !child.options.includes(rawVal))) {
+              issues[itemKey] = "INVALID_VALUE";
+            }
+          } else if (child.type === "text" || child.type === "textarea") {
+            if (typeof rawVal !== "string") {
+              issues[itemKey] = "INVALID_VALUE";
+            }
+          }
+        }
+      }
+      continue;
+    }
     const value = data[field.key];
     if (value === undefined) continue;
     if (field.type === "date") {

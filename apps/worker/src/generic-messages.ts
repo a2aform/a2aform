@@ -103,6 +103,18 @@ const BUILTIN: Record<string, Record<Lang, Copy>> = {
     ja: { message: "日付は有効な YYYY-MM-DD 形式で入力してください。", suggestion: "YYYY-MM-DD 形式で日付を入力してください。" },
     es: { message: "La fecha debe ser una fecha válida con formato AAAA-MM-DD.", suggestion: "Escribe la fecha con formato AAAA-MM-DD." },
   },
+  TOO_FEW_ITEMS: {
+    "zh-CN": { message: "该重复分组的条目数少于最少要求。", suggestion: "请添加更多条目以满足最少数量要求。" },
+    en: { message: "This repeated group has fewer items than required.", suggestion: "Add more items to meet the minimum required count." },
+    ja: { message: "この繰り返しグループの項目数が最小数未満です。", suggestion: "最小項目数を満たすように項目を追加してください。" },
+    es: { message: "Este grupo repetido tiene menos elementos de los requeridos.", suggestion: "Agrega más elementos para cumplir el mínimo requerido." },
+  },
+  TOO_MANY_ITEMS: {
+    "zh-CN": { message: "该重复分组的条目数超过了最多限制。", suggestion: "请删除多余的条目以符合数量上限。" },
+    en: { message: "This repeated group exceeds the maximum number of items allowed.", suggestion: "Remove extra items to stay within the allowed limit." },
+    ja: { message: "この繰り返しグループの項目数が上限を超えています。", suggestion: "上限以内に収まるよう余分な項目を削除してください。" },
+    es: { message: "Este grupo repetido supera el número máximo de elementos permitidos.", suggestion: "Elimina los elementos adicionales para cumplir el límite." },
+  },
   INVALID_RANGE: {
     "zh-CN": { message: "结束日期不得早于开始日期。", suggestion: "请检查并修正日期范围。" },
     en: { message: "End date must be on or after the start date.", suggestion: "Check and correct the date range." },

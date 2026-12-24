@@ -7,7 +7,7 @@ import {
 export interface ManifestFieldDef {
   key: string;
   label: string;
-  type: "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment";
+  type: "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment" | "group";
   required: boolean;
   webOnly: boolean;
   help?: string;
@@ -245,7 +245,7 @@ export function buildCopyToAiFields(
   const safe: Record<string, unknown> = {};
   for (const field of manifest.fields) {
     if (field.webOnly) continue;
-    if (field.type === "attachment") continue;
+    if (field.type === "attachment" || field.type === "group") continue;
     if (field.pasteAllowed !== true) continue;
     if (Object.prototype.hasOwnProperty.call(values, field.key)) {
       safe[field.key] = values[field.key];

@@ -184,6 +184,14 @@ const PRECHECK_MESSAGES: Record<string, { message: string; suggestion: string }>
     message: "Attachment requires manual reviewer verification.",
     suggestion: "You may proceed to confirmation or upload a clearer copy.",
   },
+  TOO_FEW_ITEMS: {
+    message: "This repeated group has fewer items than required.",
+    suggestion: "Add more items to meet the minimum required count.",
+  },
+  TOO_MANY_ITEMS: {
+    message: "This repeated group exceeds the maximum number of items allowed.",
+    suggestion: "Remove extra items to stay within the allowed limit.",
+  },
   INVALID_DATE: {
     message: "Date must be a valid YYYY-MM-DD calendar date.",
     suggestion: "Enter the date in YYYY-MM-DD format.",
@@ -234,8 +242,12 @@ function isLocalDevMode(env: WorkerEnv, url: URL): boolean {
 export function createDomainPrecheckEvaluator(): PrecheckEvaluator {
   return (ctx: PrecheckContext): PrecheckIssue[] => {
     const data: Record<string, string> = {};
+    const groupData: Record<string, unknown> = {};
+    const groupKeys = new Set(ctx.manifest.fields.filter((f) => f.type === "group").map((f) => f.key));
     for (const [k, v] of Object.entries(ctx.fields)) {
-      if (v !== null && v !== undefined && String(v).trim() !== "") {
+      if (groupKeys.has(k) || Array.isArray(v)) {
+        if (v !== undefined) groupData[k] = v;
+      } else if (v !== null && v !== undefined && String(v).trim() !== "") {
         data[k] = String(v);
       }
     }
@@ -262,6 +274,19 @@ export function createDomainPrecheckEvaluator(): PrecheckEvaluator {
         ? { key: f.visibleWhen.key, op: "equals", value: String(f.visibleWhen.equals) }
         : undefined,
       options: f.options?.map((o) => o.value),
+      ...(f.type === "group"
+        ? {
+            minItems: f.minItems,
+            maxItems: f.maxItems,
+            fields: (f.fields ?? []).map((c) => ({
+              key: c.key,
+              type: c.type,
+              required: c.required,
+              webOnly: c.webOnly,
+              options: c.options?.map((o) => o.value),
+            })),
+          }
+        : {}),
     }));
 
     const domainRules: RuleDefinition[] = (ctx.manifest.rules ?? []).flatMap((r): RuleDefinition[] => {
@@ -324,6 +349,7 @@ export function createDomainPrecheckEvaluator(): PrecheckEvaluator {
       version: 1,
       status: ctx.correctionOriginals ? "NEEDS_INFO" : "DRAFT",
       data,
+      groupData,
       originals,
       hasOriginals: Boolean(ctx.correctionOriginals && Object.keys(ctx.correctionOriginals).length > 0),
       checkedVersion: null,

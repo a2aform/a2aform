@@ -855,7 +855,66 @@ export class D1CaseRepository {
         if (value === null) {
           delete nextFields[key];
           delete nextSources[key];
+        } else if (def.type === "group") {
+          if (!Array.isArray(value) || value.length > 100) {
+            throw new RepositoryError(
+              "INVALID_VALUE",
+              400,
+              `Field "${key}" must be an array of group items.`,
+              key,
+            );
+          }
+          const childMap = new Map((def.fields ?? []).map((c) => [c.key, c]));
+          const normalizedItems: Array<Record<string, string | number | boolean | null>> = [];
+          for (let i = 0; i < value.length; i++) {
+            const rawItem = value[i];
+            if (!rawItem || typeof rawItem !== "object" || Array.isArray(rawItem)) {
+              throw new RepositoryError(
+                "INVALID_VALUE",
+                400,
+                `Item ${i} in group "${key}" must be an object.`,
+                `${key}[${i}]`,
+              );
+            }
+            const cleanItem: Record<string, string | number | boolean | null> = {};
+            for (const [ck, cv] of Object.entries(rawItem as Record<string, unknown>)) {
+              const cDef = childMap.get(ck);
+              if (!cDef || cDef.type === "attachment" || cDef.type === "group") {
+                throw new RepositoryError(
+                  "INVALID_VALUE",
+                  400,
+                  `Unknown or unsupported child field "${ck}" in group "${key}".`,
+                  `${key}[${i}].${ck}`,
+                );
+              }
+              if (
+                cv !== null &&
+                typeof cv !== "string" &&
+                typeof cv !== "boolean" &&
+                !(typeof cv === "number" && Number.isFinite(cv))
+              ) {
+                throw new RepositoryError(
+                  "INVALID_VALUE",
+                  400,
+                  `Invalid value for "${key}[${i}].${ck}".`,
+                  `${key}[${i}].${ck}`,
+                );
+              }
+              cleanItem[ck] = cv;
+            }
+            normalizedItems.push(cleanItem);
+          }
+          nextFields[key] = normalizedItems;
+          nextSources[key] = ctx.channel;
         } else {
+          if (Array.isArray(value) || typeof value === "object") {
+            throw new RepositoryError(
+              "INVALID_VALUE",
+              400,
+              `Field "${key}" must be a scalar value.`,
+              key,
+            );
+          }
           nextFields[key] = value;
           nextSources[key] = ctx.channel;
         }
