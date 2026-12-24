@@ -520,5 +520,6 @@
   "admin.code.INVALID_RANGE": "日期顺序不正确",
   "admin.code.EVIDENCE_NOT_ACCEPTED": "证明类型不被接受",
   "admin.code.LEASE_NO_MISMATCH": "编号与租约编号不一致",
-  "admin.code.SIGNATURES_INCOMPLETE": "签署不完整"
+  "admin.code.SIGNATURES_INCOMPLETE": "签署不完整",
+  "staffConsole.applicantAccountId": "账号 ID：{id}"
 }

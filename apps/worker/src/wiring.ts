@@ -1148,6 +1148,7 @@ export function createIntegratedWorkerHandler(
       });
       const review = new ReviewService({
         store: staffStore,
+        ...(staffStore instanceof D1StaffStore ? { applicantNames: staffStore } : {}),
         files: staffFiles,
         clock: staffClock,
         ids: { next: (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}` },
