@@ -4,8 +4,11 @@ export const LOCALES = ["zh-CN", "en", "ja", "es"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "zh-CN";
 
-export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment";
-export const FIELD_TYPES: readonly FieldType[] = ["text", "date", "number", "boolean", "select", "textarea", "attachment"];
+export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment" | "group";
+export const FIELD_TYPES: readonly FieldType[] = ["text", "date", "number", "boolean", "select", "textarea", "attachment", "group"];
+export type GroupChildFieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea";
+export const GROUP_CHILD_FIELD_TYPES: readonly GroupChildFieldType[] = ["text", "date", "number", "boolean", "select", "textarea"];
+export const MAX_GROUP_ITEMS = 50;
 export const MEDIA_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const EVIDENCE_KINDS = ["signedPage", "electronicCompletion"] as const;
@@ -30,6 +33,9 @@ export interface FieldDefinition {
   acceptedMediaTypes?: string[];
   maxBytes?: number;
   options?: FieldOption[];
+  minItems?: number;
+  maxItems?: number;
+  fields?: FieldDefinition[];
 }
 
 export type LegacyRuleOp = "dateOrder" | "allowedEvidence" | "matchingDocumentNumber" | "allPartiesSigned";
@@ -110,6 +116,9 @@ export interface ManifestField {
   acceptedMediaTypes?: string[];
   maxBytes?: number;
   options?: { value: string; label: string }[];
+  minItems?: number;
+  maxItems?: number;
+  fields?: ManifestField[];
 }
 
 /** 与 fixtures/manifest.<locale>.json 结构一致的机器可读定义。 */
