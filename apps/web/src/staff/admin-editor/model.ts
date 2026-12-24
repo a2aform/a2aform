@@ -67,13 +67,23 @@ export function normalizeDraft(input: unknown, slug: string): { draft: FormDraft
     return out;
   };
 
-  const fieldText = (f: Raw, key: "label" | "help"): LocalizedText | undefined => {
+  // Repeated groups leftover: in legacy locales-map drafts, child texts live under the group's
+  // entry in locales[l].fields[..].fields, not at the top level.
+  const localeEntry = (l: Locale, f: Raw, parentKey?: string): Raw | undefined => {
+    const top = ((locales?.[l]?.fields as Raw[] | undefined) ?? []);
+    if (parentKey === undefined) return top.find((x) => x.key === f.key);
+    const parent = top.find((x) => x.key === parentKey);
+    const kids = parent && Array.isArray(parent.fields) ? (parent.fields as Raw[]) : [];
+    return kids.find((x) => x.key === f.key) ?? top.find((x) => x.key === f.key);
+  };
+
+  const fieldText = (f: Raw, key: "label" | "help", parentKey?: string): LocalizedText | undefined => {
     const base = f[key];
     if (isLocalizedObject(base)) return { ...(base as LocalizedText) };
     const out: LocalizedText = {};
     if (locales) {
       for (const l of LOCALES) {
-        const lf = ((locales[l]?.fields as Raw[] | undefined) ?? []).find((x) => x.key === f.key);
+        const lf = localeEntry(l, f, parentKey);
         const v = lf?.[key];
         if (typeof v === "string" && v.trim()) out[l] = v;
       }
@@ -83,16 +93,16 @@ export function normalizeDraft(input: unknown, slug: string): { draft: FormDraft
   };
 
   const rawFields = Array.isArray(raw.fields) ? (raw.fields as Raw[]) : [];
-  const normalizeField = (f: Raw): FieldDefinition => {
+  const normalizeField = (f: Raw, parentKey?: string): FieldDefinition => {
     const out: FieldDefinition = {
       ...(f as unknown as FieldDefinition),
       key: String(f.key ?? ""),
       type: (f.type as FieldType) ?? "text",
       required: Boolean(f.required),
       webOnly: Boolean(f.webOnly),
-      label: fieldText(f, "label") ?? {},
+      label: fieldText(f, "label", parentKey) ?? {},
     };
-    const help = fieldText(f, "help");
+    const help = fieldText(f, "help", parentKey);
     if (help) out.help = help;
     else delete out.help;
     if (Array.isArray(f.options)) {
@@ -102,7 +112,7 @@ export function normalizeDraft(input: unknown, slug: string): { draft: FormDraft
         else {
           if (locales) {
             for (const l of LOCALES) {
-              const lf = ((locales[l]?.fields as Raw[] | undefined) ?? []).find((x) => x.key === f.key);
+              const lf = localeEntry(l, f, parentKey);
               const lo = ((lf?.options as Raw[] | undefined) ?? []).find((x) => x.value === o.value);
               if (typeof lo?.label === "string") label[l] = lo.label;
             }
@@ -116,7 +126,7 @@ export function normalizeDraft(input: unknown, slug: string): { draft: FormDraft
     // labels, help and option labels are editable. Other fields are left as before.
     if (out.type === "group" && Array.isArray(f.fields)) {
       const kids = f.fields as Raw[];
-      out.fields = kids.map((c) => normalizeField(c));
+      out.fields = kids.map((c) => normalizeField(c, out.key));
     }
     return out;
   };
