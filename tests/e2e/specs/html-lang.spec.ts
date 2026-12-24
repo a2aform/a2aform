@@ -50,7 +50,7 @@ test.describe("Document language follows the active language", () => {
             await expect(page.getByTestId("form-unavailable").getByRole("heading", { level: 1 })).toHaveText(pg.text[l]);
           } else {
             await expect(page.locator("select.a2a-lang-select").first()).toHaveValue(l);
-        }
+          }
           await expect.poll(() => htmlLang(page), { message: `${pg.path} ?lang=${l}` }).toBe(l);
         }
       }
