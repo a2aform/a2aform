@@ -2,11 +2,12 @@
 
 更新日期：2026-12-24。验收结果以 [qa/results/acceptance-results.csv](../../qa/results/acceptance-results.csv) 为准。
 
-## 第二十三轮（`feature/repeated-groups-slice4-r23`，未集成、未部署）
+## 第二十三轮（`integration/round23`，集成 PR #54 与 PR #55）
 
 - 重复分组第四段：经办人可以要求申请人补交整个分组（`groupKey`）、某一条（`groupKey[index]`）或某一条中的某个子字段（`groupKey[index].childKey`）。经办审核页按分组、条目和子字段列出可选的补件目标，标签按语言显示。`originals_json` 保存提交时被指定的条目或子字段。`patchCase`（网页和 MCP/A2A 代理）拒绝修改指定条目或子字段以外的内容；预检在被指定的内容没有修改前阻止重新提交，并检查其他内容是否被改动，提示按请求语言（zh-CN、en、ja、es）返回。申请人补件页只允许编辑被指定的条目或子字段，仅使用网页的申请人也能完成补件。助手仍然不能确认或提交。没有数据库迁移。
 - 已修复第二十一轮列出的三个遗留问题：本地演示服务器上的旧版服务端渲染经办页面按条目显示分组答案，不再显示 `[object Object]`；管理端编辑器的预览面板显示分组的示例条目，不再只显示占位内容“示例”；使用旧版多语言格式（locales 映射）的草稿，在管理端编辑器加载时保留非默认语言的子字段标签、帮助文字和选项标签。
-- 仍然没有实现：重复分组第五段（分组内附件）；分组的“复制给 AI”回填仍未开启。
+- 重复分组第五段（PR #55，`feature/repeated-groups-slice5-r23`）：支持在重复分组内添加附件子字段（`child.type === "attachment"`），沿用 `<groupKey>[<index>].<childKey>` 作为 `case_files.field_key`，无需数据库迁移；提供 `DELETE /api/v1/cases/:caseId/attachments/:key`、申请人上传/预览/移除/删条清理、历史回执保护、经办审核页展示与下载，以及 MCP/A2A `upload_attachment`（含 `webOnly` 隔离）。集成时补齐了针对分组内附件子字段的按条补件（`originals_json`、预检比对、补件页上传与经办页去重）。
+- 仍然没有实现：分组的“复制给 AI”回填仍未开启。
 - 经办审核页的补件记录在补件完成后不再显示在案件详情中（详情接口只返回进行中的补件），历史通过两张回执和各轮提交内容查看。
 
 ## 尚未通过验收的用例
@@ -67,7 +68,7 @@
 ## 第十七轮
 
 - 通用表单：第十九轮之前，`isRelocationForm` 按旧的安家补贴规则类型判断表单是否为安家补贴。自定义表单如果复用这些规则类型，会显示安家补贴的措辞。第二十轮 PR #44（`fix/relocation-wording-r20`，`004cf1f`）改为按表单 slug 判断：只有内置的安家补贴表单（`relocation`、`relocation-webonly`、`relocation-private`）使用安家补贴专用措辞，复用旧规则类型的自定义表单使用通用措辞。已集成到 `integration/round20`，尚未部署。
-- 表单模型：第十九轮之前不支持重复分组（例如多位家庭成员、多条费用明细）。第二十轮 PR #46（`feature/repeated-groups-r20`，`fe7f85c`）加入了重复分组的第一段：表单定义和校验、保存、申请人页面在最少/最多条数内增删、预检指出第几条出错、确认页和状态页显示所有条目，四种语言；没有数据库迁移。管理端编辑器和经办审核页显示（第二段）由第二十一轮 PR #48 加入，已集成到 `integration/round21`；MCP 和 A2A 接口（第三段）由第二十二轮 PR #51 加入，已集成到 `integration/round22`；只针对某一条的补件（第四段）尚未合并；分组内附件（第五段）已在 `feature/repeated-groups-slice5-r23` 实现（`case_files.field_key` 沿用 `<groupKey>[<index>].<childKey>`，无需数据库迁移），见 [repeated-groups.md](../engineering/repeated-groups.md)。现在支持 `group` 类型的重复分组字段，此前支持的字段类型是文本、多行文本（textarea，第十九轮 PR #39 加入，已集成到 `integration/round19`）、日期、数字、是/否、下拉和附件。管理端编辑器没有单独的日期先后规则，可以用比较规则代替。第十八轮（PR #36）评估认为重复分组是需要多个 PR 并考虑迁移的功能。
+- 表单模型：第十九轮之前不支持重复分组（例如多位家庭成员、多条费用明细）。第二十轮 PR #46（`feature/repeated-groups-r20`，`fe7f85c`）加入了重复分组的第一段：表单定义和校验、保存、申请人页面在最少/最多条数内增删、预检指出第几条出错、确认页和状态页显示所有条目，四种语言；没有数据库迁移。管理端编辑器和经办审核页显示（第二段）由第二十一轮 PR #48 加入，已集成到 `integration/round21`；MCP 和 A2A 接口（第三段）由第二十二轮 PR #51 加入，已集成到 `integration/round22`；只针对某一条的补件（第四段，PR #54）和分组内附件（第五段，PR #55）均已集成到 `integration/round23`（`case_files.field_key` 沿用 `<groupKey>[<index>].<childKey>`，无需数据库迁移），见 [repeated-groups.md](../engineering/repeated-groups.md)。现在支持 `group` 类型的重复分组字段，此前支持的字段类型是文本、多行文本（textarea，第十九轮 PR #39 加入，已集成到 `integration/round19`）、日期、数字、是/否、下拉和附件。管理端编辑器没有单独的日期先后规则，可以用比较规则代替。第十八轮（PR #36）评估认为重复分组是需要多个 PR 并考虑迁移的功能。
 - 默认补件理由：经办人写的理由如果和英文默认句“Please replace the requested item.”或它的 zh-CN、ja、es 译文一字不差，会被当作默认理由按查看者的语言显示。
 - 经办收件箱的“申请人”一栏：第十九轮之前只显示申请人的主体 ID（例如 `u_linxia`），因为系统没有保存申请人的显示名。第二十轮 PR #43（`fix/inbox-applicant-name-r20`，`39b9f51`）改为在有名字时显示名字，主体 ID 以小字显示在下面。名字依次取：申请人最近一次正式提交（不含草稿）中的姓名字段（按字段键 `applicantName`、`fullName`、`name` 等识别；安家补贴表单按“承租人姓名”等四种语言的标签识别，承租人不一定是申请人本人）；同一机构下的本地账号用户名；都没有时仍显示主体 ID。查询限定在本机构内。已集成到 `integration/round20`，尚未部署。
 - 第十七轮的三项修复在预发布环境上无法验证：`relocation-webonly` 和供应商入驻、政务事项、费用报销样例表单没有发布到预发布；预发布上没有保存默认补件理由的案件。这三项在本地测试中通过。

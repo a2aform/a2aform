@@ -450,4 +450,129 @@ describe("repeated groups slice 5: attachments inside repeated groups", () => {
       assert.deepEqual(agentView.attachments.map((a) => a.key), ["expenses[0].receipt"]);
     }
   });
+
+  it("supports item-scoped correction targeting a group item attachment (Slice 4 + Slice 5)", async () => {
+    const db = seeded();
+    const mem = new MemoryObjectStore();
+    const r2 = makeFakeR2(mem);
+    const slug = "s5-corr-expenses";
+    const { formVersion } = await publishExpenseForm(db, r2, slug);
+
+    const applicant = await login(db, r2, "u_linxia");
+    const reviewer = await login(db, r2, "r_hr1");
+
+    const created = await call(db, r2, "POST", `/api/v1/forms/${slug}/cases`, {
+      session: applicant,
+      body: { formVersion },
+    });
+    assert.equal(created.status, 201, created.text);
+    const caseId = created.json.caseId as string;
+
+    const patched = await call(db, r2, "PATCH", `/api/v1/cases/${caseId}`, {
+      session: applicant,
+      body: {
+        version: created.json.version,
+        fields: {
+          applicantName: "Lin Xia",
+          expenses: [{ title: "Hotel" }, { title: "Train" }],
+        },
+      },
+    });
+    assert.equal(patched.status, 200, patched.text);
+
+    const up0 = await call(db, r2, "POST", `/api/v1/cases/${caseId}/attachments`, {
+      session: applicant,
+      formData: pdfForm(patched.json.version, "expenses[0].receipt", "hotel-v1.pdf"),
+    });
+    assert.equal(up0.status, 200, up0.text);
+
+    const up1 = await call(db, r2, "POST", `/api/v1/cases/${caseId}/attachments`, {
+      session: applicant,
+      formData: pdfForm(up0.json.version, "expenses[1].receipt", "train-v1.pdf"),
+    });
+    assert.equal(up1.status, 200, up1.text);
+
+    const pc1 = await call(db, r2, "POST", `/api/v1/cases/${caseId}/prechecks`, {
+      session: applicant,
+      body: { version: up1.json.version },
+      lang: "en",
+    });
+    assert.equal(pc1.status, 200, pc1.text);
+    assert.equal(pc1.json.passed, true);
+
+    const conf1 = await call(db, r2, "POST", `/api/v1/cases/${caseId}/confirmations`, {
+      session: applicant,
+      body: { version: up1.json.version, precheckId: pc1.json.precheckId },
+    });
+    assert.equal(conf1.status, 201, conf1.text);
+    const conf1Id = (conf1.json.confirmationUrl as string).split("/").pop()!;
+
+    const sub1 = await call(db, r2, "POST", `/api/v1/confirmations/${conf1Id}/approve`, {
+      session: applicant,
+      body: { version: conf1.json.version, approved: true },
+    });
+    assert.equal(sub1.status, 200, sub1.text);
+
+    // Reviewer requests correction scoped specifically to expenses[0].receipt
+    const detail = await call(db, r2, "GET", `/api/v1/reviewer/cases/${caseId}`, {
+      session: reviewer,
+    });
+    assert.equal(detail.status, 200, detail.text);
+
+    const corr = await call(db, r2, "POST", `/api/v1/cases/${caseId}/corrections`, {
+      session: reviewer,
+      body: {
+        version: detail.json.version,
+        keys: ["expenses[0].receipt"],
+        reason: "Upload a clearer hotel receipt.",
+      },
+    });
+    assert.equal(corr.status, 201, corr.text);
+    assert.equal(corr.json.status, "NEEDS_INFO");
+
+    // Precheck before replacement must fail with REPLACEMENT_REQUIRED on expenses[0].receipt
+    const pcBefore = await call(db, r2, "POST", `/api/v1/cases/${caseId}/prechecks`, {
+      session: applicant,
+      body: { version: corr.json.version },
+      lang: "en",
+    });
+    assert.equal(pcBefore.status, 200, pcBefore.text);
+    assert.equal(pcBefore.json.passed, false);
+    assert.ok(
+      pcBefore.json.issues.some((i: any) => i.key === "expenses[0].receipt" && i.code === "REPLACEMENT_REQUIRED"),
+      JSON.stringify(pcBefore.json.issues),
+    );
+
+    // Uploading to another item's attachment must be rejected (403)
+    const wrongAtt = await call(db, r2, "POST", `/api/v1/cases/${caseId}/attachments`, {
+      session: applicant,
+      formData: pdfForm(corr.json.version, "expenses[1].receipt", "train-v2.pdf"),
+    });
+    assert.equal(wrongAtt.status, 403, wrongAtt.text);
+
+    // Editing another child field must be rejected (403)
+    const wrongPatch = await call(db, r2, "PATCH", `/api/v1/cases/${caseId}`, {
+      session: applicant,
+      body: {
+        version: corr.json.version,
+        fields: { expenses: [{ title: "Changed Hotel" }, { title: "Train" }] },
+      },
+    });
+    assert.equal(wrongPatch.status, 403, wrongPatch.text);
+
+    // Replacing expenses[0].receipt succeeds and precheck passes
+    const replaced = await call(db, r2, "POST", `/api/v1/cases/${caseId}/attachments`, {
+      session: applicant,
+      formData: pdfForm(corr.json.version, "expenses[0].receipt", "hotel-v2.pdf"),
+    });
+    assert.equal(replaced.status, 200, replaced.text);
+
+    const pcAfter = await call(db, r2, "POST", `/api/v1/cases/${caseId}/prechecks`, {
+      session: applicant,
+      body: { version: replaced.json.version },
+      lang: "en",
+    });
+    assert.equal(pcAfter.status, 200, pcAfter.text);
+    assert.equal(pcAfter.json.passed, true, JSON.stringify(pcAfter.json.issues));
+  });
 });

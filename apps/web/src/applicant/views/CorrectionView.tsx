@@ -192,12 +192,19 @@ export function CorrectionView({
         const patch: FieldsMap = {};
         for (const f of editableNonAttachments) {
           if (f.type === "group") {
+            const whole = allowedKeys.has(f.key);
+            const own = scopes.filter((x) => x.groupKey === f.key);
+            const attChildKeys = new Set((f.fields ?? []).filter((c) => c.type === "attachment").map((c) => c.key));
+            const onlyAttachments = !whole && own.length > 0 && own.every((x) => x.childKey !== undefined && attChildKeys.has(x.childKey));
+            if (onlyAttachments) continue;
             patch[f.key] = groupValues[f.key] ?? [];
             continue;
           }
           patch[f.key] = editableValues[f.key] ?? null;
         }
-        await onPatchAllowedFields(patch);
+        if (Object.keys(patch).length > 0) {
+          await onPatchAllowedFields(patch);
+        }
       }
       const res = await onRunPrecheck();
       if (!res.passed) {
@@ -415,7 +422,9 @@ export function CorrectionView({
                           {(field.fields ?? []).map((child) => {
                             const inputId = `field-${field.key}-${itemIdx}-${child.key}`;
                             const childVal = item[child.key];
+                            const attKey = `${field.key}[${itemIdx}].${child.key}`;
                             if (!childEditable(itemIdx, child.key)) {
+                              const roAtt = child.type === "attachment" ? attByKey.get(attKey) : undefined;
                               return (
                                 <div key={child.key} className="a2a-field">
                                   <span className="a2a-label">{child.label} ({t("common.readOnly")})</span>
@@ -423,8 +432,55 @@ export function CorrectionView({
                                     className={child.type === "textarea" ? "a2a-dd a2a-prewrap" : "a2a-dd"}
                                     data-testid={`correction-ro-${field.key}-${itemIdx}-${child.key}`}
                                   >
-                                    {displayFieldValue(child, childVal, t)}
+                                    {child.type === "attachment"
+                                      ? (roAtt ? roAtt.fileName : t("common.none"))
+                                      : displayFieldValue(child, childVal, t)}
                                   </p>
+                                </div>
+                              );
+                            }
+                            if (child.type === "attachment") {
+                              const currentAtt = attByKey.get(attKey);
+                              const oldName = previousFileNames[attKey];
+                              const isReplaced = Boolean(currentAtt && oldName && oldName !== currentAtt.fileName);
+                              const acceptAttr = (child.acceptedMediaTypes ?? []).join(",");
+                              return (
+                                <div key={child.key} className="a2a-field" data-testid={inputId}>
+                                  <label className="a2a-label" htmlFor={`${inputId}-file`}>
+                                    <span>{child.label}</span>
+                                  </label>
+                                  {currentAtt ? (
+                                    <p className="a2a-small">
+                                      {isReplaced
+                                        ? t("correction.newVersion", { name: currentAtt.fileName })
+                                        : t("file.uploaded", {
+                                            name: currentAtt.fileName,
+                                            size: formatBytes(currentAtt.sizeBytes ?? 0),
+                                          })}
+                                    </p>
+                                  ) : (
+                                    <p className="a2a-small">{t("common.none")}</p>
+                                  )}
+                                  <input
+                                    id={`${inputId}-file`}
+                                    data-testid={`${inputId}-file`}
+                                    type="file"
+                                    accept={acceptAttr || undefined}
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0];
+                                      if (!f) return;
+                                      void handleUpload(attKey, {
+                                        name: f.name,
+                                        size: f.size,
+                                        type: f.type || "application/pdf",
+                                        rawFile: f,
+                                      });
+                                      e.target.value = "";
+                                    }}
+                                  />
+                                  {uploadErrors[attKey] ? (
+                                    <p className="a2a-error" role="alert">{uploadErrors[attKey]}</p>
+                                  ) : null}
                                 </div>
                               );
                             }

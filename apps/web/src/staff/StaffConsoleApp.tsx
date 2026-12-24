@@ -105,7 +105,13 @@ const DEFAULT_CORRECTION_KEYS = [
 export function correctionKeyOptions(detail: Pick<StaffCaseDetail, "fields" | "attachments">): string[] {
   const keys = new Set<string>();
   for (const key of Object.keys(detail.fields ?? {})) keys.add(key);
-  for (const att of detail.attachments ?? []) if (att.key) keys.add(att.key);
+  for (const att of detail.attachments ?? []) {
+    if (!att.key) continue;
+    // Repeated group item attachments (groupKey[i].childKey) are already expanded under their group key.
+    const bracket = att.key.indexOf("[");
+    if (bracket > 0 && keys.has(att.key.slice(0, bracket))) continue;
+    keys.add(att.key);
+  }
   return keys.size > 0 ? [...keys] : [...DEFAULT_CORRECTION_KEYS];
 }
 

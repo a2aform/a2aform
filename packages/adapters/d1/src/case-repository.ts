@@ -196,6 +196,38 @@ function resolveAttachmentFieldDef(
   return { def: childDef, groupDef, parsed };
 }
 
+/**
+ * Produces a shallow-cloned fields map where repeated-group items also carry their bound
+ * attachment IDs under each attachment child key, so item-scoped and whole-group correction
+ * comparisons treat group item attachments consistently with scalar children.
+ */
+function injectGroupAttachmentIds(
+  manifest: FormManifest,
+  fields: Record<string, unknown>,
+  attachmentsByKey: Record<string, string | null | undefined>,
+): Record<string, unknown> {
+  let cloned: Record<string, unknown> | null = null;
+  for (const f of manifest.fields) {
+    if (f.type !== "group") continue;
+    const attChildren = (f.fields ?? []).filter((c) => c.type === "attachment");
+    if (attChildren.length === 0) continue;
+    const items = fields[f.key];
+    if (!Array.isArray(items)) continue;
+    if (!cloned) cloned = { ...fields };
+    cloned[f.key] = items.map((item, idx) => {
+      const baseItem = item && typeof item === "object" && !Array.isArray(item)
+        ? { ...(item as Record<string, unknown>) }
+        : {};
+      for (const c of attChildren) {
+        const attKey = `${f.key}[${idx}].${c.key}`;
+        baseItem[c.key] = attachmentsByKey[attKey] ?? null;
+      }
+      return baseItem;
+    });
+  }
+  return cloned ?? fields;
+}
+
 export class D1CaseRepository {
   readonly #db: D1Database;
   readonly #now: () => number;
@@ -1761,14 +1793,27 @@ export class D1CaseRepository {
           )
           .bind(row.tenant_id, row.case_id, activeCorrection.source_version)
           .first<{ snapshot_json: string }>();
-        const submitted = srcRow
-          ? (((JSON.parse(srcRow.snapshot_json) as { fields?: FieldsMap }).fields ?? {}) as Record<string, unknown>)
+        const parsedSnap = srcRow
+          ? (JSON.parse(srcRow.snapshot_json) as { fields?: FieldsMap; attachments?: AttachmentView[] })
           : {};
+        const subAttByKey: Record<string, string | null> = {};
+        for (const a of parsedSnap.attachments ?? []) subAttByKey[a.key] = a.attachmentId;
+        const curAttByKey: Record<string, string | null> = {};
+        for (const [k, a] of Object.entries(attachments)) curAttByKey[k] = a.attachmentId;
+        const submitted = injectGroupAttachmentIds(
+          manifest,
+          (parsedSnap.fields ?? {}) as Record<string, unknown>,
+          subAttByKey,
+        );
         const groupChildKeys: Record<string, string[]> = {};
         for (const f of manifest.fields) {
           if (f.type === "group") groupChildKeys[f.key] = (f.fields ?? []).map((c) => c.key);
         }
-        const current = fields as Record<string, unknown>;
+        const current = injectGroupAttachmentIds(
+          manifest,
+          fields as Record<string, unknown>,
+          curAttByKey,
+        );
         const found = checkScopedCorrection({
           scopes,
           keys: corrKeys,
@@ -3021,18 +3066,27 @@ export class D1CaseRepository {
       .bind(caseRow.tenant_id, caseRow.case_id, latestSubmissionVersion)
       .first<{ snapshot_json: string }>();
     const snap = sub ? (JSON.parse(sub.snapshot_json) as { fields?: FieldsMap; attachments?: AttachmentView[] }) : {};
+    const snapAttByKey: Record<string, string | null> = {};
+    for (const a of snap.attachments ?? []) snapAttByKey[a.key] = a.attachmentId;
+    const snapFieldsWithAtt = injectGroupAttachmentIds(
+      manifest,
+      (snap.fields ?? {}) as Record<string, unknown>,
+      snapAttByKey,
+    );
     const originals: Record<string, unknown> = {};
     for (const k of uniqueKeys) {
       const scope = parseScopedCorrectionKey(k);
       if (scope) {
-        // Repeated groups (slice 4): store the targeted item or child value at submission time.
-        originals[k] = scopedTargetValue(scope, (snap.fields ?? {}) as Record<string, unknown>);
+        // Repeated groups (slice 4 & 5): store the targeted item or child value (including attachment IDs) at submission time.
+        originals[k] = scopedTargetValue(scope, snapFieldsWithAtt);
         continue;
       }
       const def = manifest.fields.find((f) => f.key === k);
       if (def?.type === "attachment") {
         const found = (snap.attachments ?? []).find((a) => a.key === k);
         originals[k] = found?.attachmentId ?? null;
+      } else if (def?.type === "group") {
+        originals[k] = snapFieldsWithAtt[k] ?? null;
       } else {
         originals[k] = snap.fields?.[k] ?? null;
       }
