@@ -11,13 +11,14 @@ import type {
   StaffStore,
   SubmissionSnapshot,
 } from "../../../../apps/worker/src/staff/ports.ts";
+import type { ApplicantNameLookup } from "../../../../apps/worker/src/staff/applicant-name.ts";
 
 /**
  * D1-backed StaffStore for G05 (admin form publishing + reviewer inbox/snapshots/corrections/accept).
  * Shares the same D1 database tables as G03's D1CaseRepository so applicant submissions appear
  * immediately in the reviewer inbox and reviewer corrections/accepts update the live case.
  */
-export class D1StaffStore implements StaffStore {
+export class D1StaffStore implements StaffStore, ApplicantNameLookup {
   readonly #db: D1Database;
 
   constructor(db: D1Database) {
@@ -326,6 +327,34 @@ export class D1StaffStore implements StaffStore {
       corrections,
       history: [],
     };
+  }
+
+  /**
+   * Round 20: local account usernames (migration 0006) for applicants of one tenant, used only to
+   * label the staff inbox. Always filtered by tenant_id. Deployments without the table get none.
+   */
+  async localUsernames(tenantId: string, principalIds: readonly string[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const ids = [...new Set(principalIds)].filter((x) => typeof x === "string" && x);
+    for (let i = 0; i < ids.length; i += 50) {
+      const chunk = ids.slice(i, i + 50);
+      const marks = chunk.map((_, j) => "?" + (j + 2)).join(", ");
+      try {
+        const res = await this.#db
+          .prepare(
+            `SELECT principal_id, username FROM local_accounts
+             WHERE tenant_id = ?1 AND principal_id IN (${marks})
+             ORDER BY (disabled_at IS NOT NULL) ASC, username ASC`,
+          )
+          .bind(tenantId, ...chunk)
+          .all<{ principal_id: string; username: string }>();
+        for (const r of res.results ?? []) if (!out.has(r.principal_id)) out.set(r.principal_id, r.username);
+      } catch (err) {
+        if (/no such table/i.test(String((err as Error)?.message ?? err))) return out;
+        throw err;
+      }
+    }
+    return out;
   }
 
   async listCases(tenantId: string): Promise<StaffCaseRecord[]> {
