@@ -91,7 +91,7 @@ test("repeated groups slice 5: upload into group item, preview, remove, and conf
   // 2. Applicant opens the form in English
   const applicantCtx = await browser.newContext({
     baseURL: origin,
-    storageState: storageStateFor("applicant", origin),
+    storageState: storageStateFor(testInfo, "applicantA"),
   });
   const page = await applicantCtx.newPage();
   await page.goto("/forms/" + slug + "?lang=en", { waitUntil: "domcontentloaded" });
