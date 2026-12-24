@@ -547,5 +547,9 @@
   "admin.issue.NON_GROUP_PROPS": "Only repeated groups can have child fields or minimum/maximum items.",
   "admin.issue.FIELD_TYPE_INVALID": "Unknown field type.",
   "staffConsole.groupItem": "Item #{index}",
-  "staffConsole.groupNoItems": "No items"
+  "staffConsole.groupNoItems": "No items",
+  "staffConsole.correctionWholeGroup": "whole group",
+  "correction.scopeWholeGroup": "You can edit every item in this group, and add or remove items.",
+  "correction.scopeItem": "Only item #{index} can be changed; the other items and your other information stay the same.",
+  "correction.scopeChild": "Only “{child}” in item #{index} can be changed; everything else stays the same."
 }
