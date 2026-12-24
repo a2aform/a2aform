@@ -4,6 +4,7 @@ import { Api } from "../support/api";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { supplierOnboardingSample } from "../../../packages/forms/src/samples.ts";
 import type { FormDraft } from "../../../packages/forms/src/model.ts";
+import { fillField } from "../support/fill";
 
 // Round 17 generic-forms audit regressions (fictional data only):
 // 1. Reloading the personal confirmation page (/confirm/:id) of a non-relocation form must show that
@@ -96,7 +97,7 @@ test.describe("Generic forms audit regressions (round 17)", () => {
     }
 
     await page.goto(`/f/${slug}?caseId=${caseId}&lang=zh-CN`);
-    await page.getByTestId("field-borrowerName").fill("林夏");
+    await fillField(page.getByTestId("field-borrowerName"), "林夏");
     await page.getByTestId("field-equipmentType").selectOption("camera");
     await page.getByTestId("field-agreeTerms").check();
     await page.getByTestId("save-draft").click();
@@ -123,7 +124,7 @@ test.describe("Generic forms audit regressions (round 17)", () => {
     const rv = await rvCtx.newPage();
     await rv.goto(`/staff/cases/${caseId}`);
     await rv.getByTestId("staff-correction-key-equipmentType").check();
-    await rv.getByTestId("staff-correction-reason").fill("请改选实际借用的设备（虚构测试）。");
+    await fillField(rv.getByTestId("staff-correction-reason"), "请改选实际借用的设备（虚构测试）。");
     await rv.getByTestId("staff-request-correction").click();
     await expect(rv.getByTestId("staff-case-status")).toHaveAttribute("data-status", "NEEDS_INFO");
 

@@ -5,6 +5,7 @@ import { Api } from "../support/api";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { supplierOnboardingSample } from "../../../packages/forms/src/samples.ts";
 import type { FormDraft } from "../../../packages/forms/src/model.ts";
+import { fillField } from "../support/fill";
 
 // Round 20: the staff inbox Applicant column shows a human-readable applicant when the form has an
 // applicant name field, keeps the account id visible as secondary text, falls back to the id when
@@ -63,7 +64,7 @@ test.describe("Staff inbox applicant name (round 20)", () => {
       await page.getByTestId("start-case").click();
       await page.waitForURL(/caseId=/);
       const id = new URL(page.url()).searchParams.get("caseId") ?? "";
-      await page.getByTestId(`field-${key}`).fill(value);
+      await fillField(page.getByTestId(`field-${key}`), value);
       await page.getByTestId("save-draft").click();
       await page.getByTestId("precheck").click();
       await expect(page.getByTestId("precheck-issues").locator("[data-severity=BLOCKING]")).toHaveCount(0);

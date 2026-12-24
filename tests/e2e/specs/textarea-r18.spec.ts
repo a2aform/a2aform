@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { storageStateFor } from "../support/auth";
 import { requireReachable, requireTarget } from "../support/fixtures";
+import { fillField } from "../support/fill";
 
 // Textarea (multi-line text) field type (round 18, fictional data only):
 // a form editor adds a textarea field in the admin editor with labels and help in zh-CN, en, ja and es
@@ -22,7 +23,7 @@ const SHORT = "太短\n了";
 const FIXED = "第一行：社区读书会（已补充时段）\n第二行：每周六下午两点到四点\n第三行：约 12 人，需要投影仪 & 幕布";
 
 async function fillLocalized(page: Page, prefix: string, values: L4) {
-  for (const l of L) await page.getByTestId(prefix + "-" + l).fill(values[l]);
+  for (const l of L) await fillField(page.getByTestId(prefix + "-" + l), values[l]);
 }
 
 async function expectMultiline(page: Page, text: string, where: string) {
@@ -47,7 +48,7 @@ test.describe("Textarea field type (round 18)", () => {
     const edCtx = await browser.newContext({ baseURL: origin, storageState: storageStateFor(testInfo, "editor") });
     const ed = await edCtx.newPage();
     await ed.goto("/admin/forms");
-    await ed.getByTestId("admin-create-slug").fill(slug);
+    await fillField(ed.getByTestId("admin-create-slug"), slug);
     await ed.getByTestId("admin-create-template").selectOption("blank");
     await ed.getByTestId("admin-create-submit").click();
     await expect(ed).toHaveURL(new RegExp("/admin/forms/" + slug + "$"));
@@ -58,13 +59,13 @@ test.describe("Textarea field type (round 18)", () => {
     await fillLocalized(ed, "admin-purpose", { "zh-CN": "登记场地使用申请", en: "Register venue use requests", ja: "施設利用申請を登録します", es: "Registrar solicitudes de uso de espacio" });
 
     await ed.getByTestId("admin-add-field").click();
-    await ed.getByTestId("admin-field-0-key").fill("applicantName");
+    await fillField(ed.getByTestId("admin-field-0-key"), "applicantName");
     await ed.getByTestId("admin-field-0-type").selectOption("text");
     await ed.getByTestId("admin-field-0-required").check();
     await fillLocalized(ed, "admin-field-0-label", NAME_LABEL);
 
     await ed.getByTestId("admin-add-field").click();
-    await ed.getByTestId("admin-field-1-key").fill("usageDetails");
+    await fillField(ed.getByTestId("admin-field-1-key"), "usageDetails");
     await ed.getByTestId("admin-field-1-type").selectOption("textarea");
     await ed.getByTestId("admin-field-1-required").check();
     await fillLocalized(ed, "admin-field-1-label", DETAILS_LABEL);
@@ -91,10 +92,10 @@ test.describe("Textarea field type (round 18)", () => {
 
     await ed.getByTestId("admin-add-rule").selectOption("length");
     await ed.getByTestId("admin-rule-0-key0").selectOption("usageDetails");
-    await ed.getByTestId("admin-rule-0-minLength").fill("10");
-    await ed.getByTestId("admin-rule-0-maxLength").fill("500");
-    await ed.getByTestId("admin-reviewer").fill("r_hr1");
-    await ed.getByTestId("admin-specialist").fill("sp_hr");
+    await fillField(ed.getByTestId("admin-rule-0-minLength"), "10");
+    await fillField(ed.getByTestId("admin-rule-0-maxLength"), "500");
+    await fillField(ed.getByTestId("admin-reviewer"), "r_hr1");
+    await fillField(ed.getByTestId("admin-specialist"), "sp_hr");
     const saved2 = ed.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/admin/forms/" + slug && r.request().method() === "PATCH");
     await ed.getByTestId("admin-save").click();
     expect((await saved2).status()).toBe(200);
@@ -136,8 +137,8 @@ test.describe("Textarea field type (round 18)", () => {
     await expect(page.getByTestId("precheck-issues")).toContainText(DETAILS_LABEL["zh-CN"]);
 
     // Fill, save, reload: line breaks persist.
-    await page.getByTestId("field-applicantName").fill("林夏");
-    await page.getByTestId("field-usageDetails").fill(FIRST);
+    await fillField(page.getByTestId("field-applicantName"), "林夏");
+    await fillField(page.getByTestId("field-usageDetails"), FIRST);
     await page.getByTestId("save-draft").click();
     await expect(page.getByTestId("save-draft")).toBeEnabled();
     await page.reload();
@@ -145,11 +146,11 @@ test.describe("Textarea field type (round 18)", () => {
     if (shots && testInfo.project.name === "chromium") await page.screenshot({ path: shots + "/applicant-form-zh-CN.png", fullPage: true });
 
     // Minimum length applies to the textarea.
-    await page.getByTestId("field-usageDetails").fill(SHORT);
+    await fillField(page.getByTestId("field-usageDetails"), SHORT);
     await page.getByTestId("save-draft").click();
     await page.getByTestId("precheck").click();
     await expect(page.getByTestId("precheck-issues").locator("[data-severity=BLOCKING]")).not.toHaveCount(0);
-    await page.getByTestId("field-usageDetails").fill(FIRST);
+    await fillField(page.getByTestId("field-usageDetails"), FIRST);
     await page.getByTestId("save-draft").click();
     await page.getByTestId("precheck").click();
     await expect(page.getByTestId("precheck-issues").locator("[data-severity=BLOCKING]")).toHaveCount(0);
@@ -192,7 +193,7 @@ test.describe("Textarea field type (round 18)", () => {
     if (shots && testInfo.project.name === "chromium") await rv.screenshot({ path: shots + "/staff-detail-zh-CN.png", fullPage: true });
     await rv.goto("/staff/cases/" + caseId + "?lang=zh-CN");
     await rv.getByTestId("staff-correction-key-usageDetails").check();
-    await rv.getByTestId("staff-correction-reason").fill("请补充具体使用时段（虚构测试）。");
+    await fillField(rv.getByTestId("staff-correction-reason"), "请补充具体使用时段（虚构测试）。");
     await rv.getByTestId("staff-request-correction").click();
     await expect(rv.getByTestId("staff-case-status")).toHaveAttribute("data-status", "NEEDS_INFO");
 
@@ -207,7 +208,7 @@ test.describe("Textarea field type (round 18)", () => {
       await expect(area).toHaveValue(FIRST);
       if (shots && testInfo.project.name === "chromium") await page.screenshot({ path: shots + "/correction-" + lang + ".png", fullPage: true });
     }
-    await page.locator("#cor-usageDetails").fill(FIXED);
+    await fillField(page.locator("#cor-usageDetails"), FIXED);
     await page.getByTestId("precheck").click();
     await page.getByTestId("request-confirmation").click();
     await page.waitForURL(/\/confirm\//);

@@ -4,6 +4,7 @@ import { Api } from "../support/api";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { supplierOnboardingSample } from "../../../packages/forms/src/samples.ts";
 import type { FormDraft } from "../../../packages/forms/src/model.ts";
+import { fillField } from "../support/fill";
 
 // Round 17: the staff/reviewer console (inbox, case detail, correction request, accept, receipts,
 // attachments, statuses, errors) is available in zh-CN, en, ja and es, shows localized field labels
@@ -105,7 +106,7 @@ test.describe("Staff console in four languages (round 17)", () => {
     await page.getByTestId("start-case").click();
     await page.waitForURL(/caseId=/);
     const caseId = new URL(page.url()).searchParams.get("caseId") ?? "";
-    await page.getByTestId("field-borrowerName").fill("林夏");
+    await fillField(page.getByTestId("field-borrowerName"), "林夏");
     await page.getByTestId("field-equipmentType").selectOption("camera");
     await page.getByTestId("field-agreeTerms").check();
     const upload = page.getByTestId("upload-loanProof");
@@ -171,7 +172,7 @@ test.describe("Staff console in four languages (round 17)", () => {
     await rv.getByTestId("staff-request-correction").click();
     await expect(rv.getByRole("alert")).toHaveText(TEXT.ja.selectKey);
     await rv.getByTestId("staff-correction-key-equipmentType").check();
-    await rv.getByTestId("staff-correction-reason").fill("実際に借りた備品を選び直してください（架空のテスト）。");
+    await fillField(rv.getByTestId("staff-correction-reason"), "実際に借りた備品を選び直してください（架空のテスト）。");
     await rv.getByTestId("staff-request-correction").click();
     await expect(rv.getByTestId("staff-case-status")).toHaveAttribute("data-status", "NEEDS_INFO");
     await expect(rv.getByRole("status")).toContainText(TEXT.ja.correctionDone);
