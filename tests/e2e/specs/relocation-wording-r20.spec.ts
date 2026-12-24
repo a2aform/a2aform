@@ -27,7 +27,12 @@ async function publishRelocationCopy(ed: Api, origin: string, slug: string) {
 
 async function submitRelocationCase(page: Page, slug: string): Promise<{ caseId: string; confirmUrl: string }> {
   const fields = trace().steps.find((s) => s.step === 5)!.request.body.fields as Record<string, string>;
+  // The entry page shows start-case once the manifest arrives, before the applicant's case list.
+  // When the case list arrives it can move the button, so wait for the list response first.
+  const casesLoaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/forms/" + slug + "/cases" && r.request().method() === "GET");
   await page.goto("/f/" + slug + "?lang=zh-CN");
+  await casesLoaded;
+  await expect(page.getByTestId("start-case")).toBeVisible();
   await page.getByTestId("start-case").click();
   await page.waitForURL(/caseId=/);
   const caseId = new URL(page.url()).searchParams.get("caseId") ?? "";
