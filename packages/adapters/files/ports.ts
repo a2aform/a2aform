@@ -4,10 +4,37 @@
 export type MediaType = "application/pdf" | "image/jpeg" | "image/png";
 export type UploadState = "QUARANTINED" | "READY" | "REJECTED" | "PURGE_PENDING";
 
+export interface ByteRange {
+  offset: number;
+  length?: number;
+}
+
+export interface RangeObjectResult {
+  bytes: Uint8Array;
+  totalSize: number;
+  offset: number;
+  length: number;
+  contentType?: string;
+  etag?: string;
+}
+
+export interface StreamObjectResult {
+  stream: ReadableStream<Uint8Array>;
+  totalSize: number;
+  offset: number;
+  length: number;
+  contentType?: string;
+  etag?: string;
+}
+
 /** 私有对象存储端口。R2 绑定结构上满足此接口；测试使用内存实现。 */
 export interface ObjectStore {
   put(key: string, bytes: Uint8Array, options?: { contentType?: string; sha256Hex?: string }): Promise<void>;
   get(key: string): Promise<{ bytes: Uint8Array; contentType?: string } | null>;
+  /** 可选分片读取，支持 R2 原生 Range 读取避免大包全量缓冲进 Worker 内存。 */
+  getRange?(key: string, range: ByteRange): Promise<RangeObjectResult | null>;
+  /** 可选流式读取，支持整包或 Range 分片流式下发。 */
+  getStream?(key: string, range?: ByteRange): Promise<StreamObjectResult | null>;
   head(key: string): Promise<{ size: number; uploadedAt: number; sha256Hex?: string } | null>;
   delete(key: string): Promise<void>;
   list(prefix: string): Promise<{ key: string; uploadedAt: number; size: number }[]>;

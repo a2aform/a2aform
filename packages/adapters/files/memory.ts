@@ -1,5 +1,5 @@
 // 内存测试替身：私有对象存储与附件元数据。不连接 Cloudflare。
-import type { ObjectStore, UploadMetadataStore, UploadRecord, UploadState } from "./ports.ts";
+import type { ByteRange, ObjectStore, RangeObjectResult, StreamObjectResult, UploadMetadataStore, UploadRecord, UploadState } from "./ports.ts";
 
 export class MemoryObjectStore implements ObjectStore {
   private objects = new Map<string, { bytes: Uint8Array; contentType?: string; uploadedAt: number; sha256Hex?: string }>();
@@ -19,6 +19,46 @@ export class MemoryObjectStore implements ObjectStore {
   async get(key: string) {
     const o = this.objects.get(key);
     return o ? { bytes: o.bytes.slice(), contentType: o.contentType } : null;
+  }
+  async getRange(key: string, range: ByteRange): Promise<RangeObjectResult | null> {
+    const o = this.objects.get(key);
+    if (!o) return null;
+    const totalSize = o.bytes.byteLength;
+    const offset = Math.max(0, Math.floor(range.offset));
+    if (offset >= totalSize && totalSize > 0) return null;
+    const reqLen = range.length !== undefined ? Math.max(0, Math.floor(range.length)) : Math.max(0, totalSize - offset);
+    const length = Math.min(reqLen, Math.max(0, totalSize - offset));
+    const slice = o.bytes.slice(offset, offset + length);
+    return {
+      bytes: slice,
+      totalSize,
+      offset,
+      length: slice.byteLength,
+      contentType: o.contentType,
+      etag: o.sha256Hex ? `"${o.sha256Hex}"` : `"mem-${totalSize}-${o.uploadedAt}"`,
+    };
+  }
+  async getStream(key: string, range?: ByteRange): Promise<StreamObjectResult | null> {
+    const r = await this.getRange(key, range ?? { offset: 0 });
+    if (!r) return null;
+    const bytes = r.bytes;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const chunkSize = 16 * 1024;
+        for (let i = 0; i < bytes.byteLength; i += chunkSize) {
+          controller.enqueue(bytes.subarray(i, Math.min(bytes.byteLength, i + chunkSize)));
+        }
+        controller.close();
+      },
+    });
+    return {
+      stream,
+      totalSize: r.totalSize,
+      offset: r.offset,
+      length: r.length,
+      contentType: r.contentType,
+      etag: r.etag,
+    };
   }
   async head(key: string) {
     const o = this.objects.get(key);

@@ -1,6 +1,7 @@
 // 队列消费者：验证消息，独占 SENDING，发送前重查有效性，按结果分类处理。
 // 至少一次投递：已 SENT 直接确认；处理中的重复投递延后重试；不承诺恰好一次。
 import type { MailProvider } from "../../../../packages/adapters/notify/mail.ts";
+import type { InAppNotificationStore } from "../../../../packages/adapters/notify/inbox.ts";
 import { renderNotification, resolveLocale, NOTIFICATION_KINDS, type NotificationKind } from "../../../../packages/adapters/notify/templates.ts";
 import type { Clock, DeliveryJournal, NotificationValidity, NotifyMessage, OutboxStore, RecipientDirectory } from "./outbox-ports.ts";
 import { newLeaseId } from "./outbox-ports.ts";
@@ -38,6 +39,8 @@ export interface ConsumerDeps {
   validity: NotificationValidity;
   journal: DeliveryJournal;
   now: Clock;
+  /** 可选站内通知存储：未配置邮件服务或邮件失败时，用户仍可在站内追踪通知。 */
+  inApp?: InAppNotificationStore;
 }
 
 export type ConsumeResult =
@@ -107,6 +110,23 @@ export async function consumeNotification(deps: ConsumerDeps, body: unknown, att
     return { result: "DEAD" };
   }
 
+  // 无论邮件服务是否配置或成功，先按 (tenantId, eventId) 幂等写入站内通知，保证站内独立可查（EX-13 / AF-031）。
+  if (deps.inApp) {
+    await deps.inApp.upsertByEvent({
+      tenantId,
+      recipientId: rcpt.recipientId ?? claimed.audience,
+      eventId,
+      kind: templateKind,
+      locale: rendered.locale,
+      title: rendered.subject,
+      body: rendered.text,
+      entryLink: rcpt.entryLink,
+      resourceId: claimed.caseId,
+      emailStatus: "PENDING",
+      createdAt: now,
+    });
+  }
+
   let res;
   try {
     res = await deps.mail.send({ eventId, to: rcpt.email, subject: rendered.subject, text: rendered.text });
@@ -116,12 +136,14 @@ export async function consumeNotification(deps: ConsumerDeps, body: unknown, att
 
   if (res.outcome === "SENT") {
     await deps.outbox.finishSent(tenantId, eventId, lease);
+    await deps.inApp?.updateEmailStatus(tenantId, eventId, "SENT");
     await deps.journal.record({ tenantId, eventId, outcome: "SENT", at: now });
     return { result: "SENT" };
   }
   if (res.outcome === "UNKNOWN") {
     // 投递不明：暂停自动重发，保持 SENDING，等待按事件编号对账。
     await deps.outbox.holdUnknown(tenantId, eventId, lease, now + o.reconcileDelaySeconds);
+    await deps.inApp?.updateEmailStatus(tenantId, eventId, "UNKNOWN");
     await deps.journal.record({ tenantId, eventId, outcome: "UNKNOWN", detail: res.reason, at: now });
     return { result: "UNKNOWN_HELD" };
   }
@@ -129,11 +151,13 @@ export async function consumeNotification(deps: ConsumerDeps, body: unknown, att
   const exhausted = !res.retryable || claimed.attemptCount >= o.maxAttempts || attempts >= o.maxAttempts;
   if (exhausted) {
     await deps.outbox.markDead(tenantId, eventId, lease);
+    await deps.inApp?.updateEmailStatus(tenantId, eventId, res.reason === "MAIL_NOT_CONFIGURED" ? "DISABLED" : "DEAD");
     await deps.journal.record({ tenantId, eventId, outcome: "DEAD", detail: res.reason, at: now });
     return { result: "DEAD" };
   }
   const delay = backoffSeconds(claimed.attemptCount, o);
   await deps.outbox.releaseForRetry(tenantId, eventId, lease, now + delay);
+  await deps.inApp?.updateEmailStatus(tenantId, eventId, res.reason === "MAIL_NOT_CONFIGURED" ? "DISABLED" : "FAILED");
   await deps.journal.record({ tenantId, eventId, outcome: "FAILED", detail: res.reason, at: now });
   return { result: "RETRY_SCHEDULED", retryAfterSeconds: delay };
 }
