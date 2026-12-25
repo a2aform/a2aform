@@ -1,6 +1,7 @@
 import type {
   D1CaseRepository} from "../../../../packages/adapters/d1/src/index.ts";
 import { fileStorageMessage } from "../../../../packages/adapters/files/unavailable.ts";
+import { localizeCaseCorrectionReason } from "../../../../packages/forms/src/correction-reason.ts";
 import {
   RepositoryError,
   type TenantContext,
@@ -305,7 +306,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
         const caseId = decodeURIComponent(caseMatch[1]!);
         if (method === "GET") {
           const view = await repo.getCase(ctx, caseId);
-          return jsonResponse(view, 200, reqLang);
+          return jsonResponse(localizeCaseCorrectionReason(view, reqLang), 200, reqLang);
         }
         if (method === "PATCH") {
           const idemKey = requireIdempotencyHeader(request);
@@ -539,7 +540,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
           decodeURIComponent(reviewerCaseMatch[1]!),
           ver && Number.isInteger(ver) ? ver : undefined,
         );
-        return jsonResponse(detail, 200, reqLang);
+        return jsonResponse(localizeCaseCorrectionReason(detail, reqLang), 200, reqLang);
       }
 
       return null;

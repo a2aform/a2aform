@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
+import { localizeCorrectionReason } from "../../../../../packages/forms/src/correction-reason.ts";
 import { useI18n } from "../../i18n";
 import {
   AlertBanner,
@@ -43,7 +44,7 @@ export function CorrectionView({
   onBack,
   onAnnounce,
 }: CorrectionViewProps): React.ReactElement {
-  const { t, formatBytes } = useI18n();
+  const { t, formatBytes, locale } = useI18n();
   const correction = caseData.correction;
   const allowedKeys = useMemo(() => new Set(correction?.keys ?? []), [correction]);
 
@@ -169,7 +170,7 @@ export function CorrectionView({
       <Card title={t("correction.title")}>
         {correction ? (
           <AlertBanner tone="attention" title={t("correction.reasonTitle")}>
-            <p data-testid="correction-reason">{correction.reason}</p>
+            <p data-testid="correction-reason">{localizeCorrectionReason(correction.reason, locale)}</p>
             <p className="a2a-small">{t(isRelocationForm(manifest) ? "correction.proof" : "correction.items")}</p>
           </AlertBanner>
         ) : null}

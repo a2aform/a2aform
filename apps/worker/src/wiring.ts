@@ -73,6 +73,7 @@ import { handleLocalAccountRoutes } from "./local-accounts.ts";
 import type { D1DatabaseLike } from "@a2aform/contracts";
 import { createCasesRouter, type AttachmentIngress, type AuthResolver } from "./cases/router.ts";
 import { createStaffRouter } from "./staff/router.ts";
+import { localizeCaseCorrectionReason } from "../../../packages/forms/src/correction-reason.ts";
 import { MemoryStaffStore } from "./staff/memory-store.ts";
 import { ReviewService } from "./staff/review.ts";
 import { PublishingService } from "./staff/publishing.ts";
@@ -749,7 +750,7 @@ export function createD1AgentCaseService(repo: D1CaseRepository, objects: Object
       try {
         const c = await repo.getCase(toTenantCtx(ctx), caseId);
         return {
-          record: c as unknown as AgentCaseRecord,
+          record: localizeCaseCorrectionReason(c, locale) as unknown as AgentCaseRecord,
           locale,
         };
       } catch (err) {
