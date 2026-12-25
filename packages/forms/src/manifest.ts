@@ -21,7 +21,7 @@ export function buildManifest(definition: FormDraft, formVersion: number, locale
         type: f.type,
         required: f.required,
         webOnly: f.webOnly,
-        pasteAllowed: f.type === "attachment" || f.webOnly ? false : Boolean(f.pasteAllowed),
+        pasteAllowed: f.type === "attachment" || f.type === "group" || f.webOnly ? false : Boolean(f.pasteAllowed),
       };
       const help = pickText(f.help, locale, dl);
       if (help) out.help = help;
@@ -31,6 +31,30 @@ export function buildManifest(definition: FormDraft, formVersion: number, locale
         out.acceptedMediaTypes = [...(f.acceptedMediaTypes ?? [])];
       }
       if (f.options) out.options = f.options.map((o) => ({ value: o.value, label: pickText(o.label, locale, dl) }));
+      if (f.type === "group") {
+        if (f.minItems !== undefined) out.minItems = f.minItems;
+        if (f.maxItems !== undefined) out.maxItems = f.maxItems;
+        out.fields = (f.fields ?? [])
+          .filter((c) => audience === "web" || !c.webOnly)
+          .map((c) => {
+            const child: ManifestField = {
+              key: c.key,
+              label: pickText(c.label, locale, dl),
+              type: c.type,
+              required: c.required,
+              webOnly: c.webOnly,
+              pasteAllowed: false,
+            };
+            const cHelp = pickText(c.help, locale, dl);
+            if (cHelp) child.help = cHelp;
+            if (c.type === "attachment") {
+              child.maxBytes = c.maxBytes;
+              child.acceptedMediaTypes = [...(c.acceptedMediaTypes ?? [])];
+            }
+            if (c.options) child.options = c.options.map((o) => ({ value: o.value, label: pickText(o.label, locale, dl) }));
+            return child;
+          });
+      }
       return out;
     });
   const keys = new Set(fields.map((f) => f.key));

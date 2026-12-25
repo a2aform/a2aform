@@ -165,6 +165,47 @@ describe("low-severity gaps (round 18)", () => {
     assert.equal(correction.json.round, 2, "correction confirmation keeps round 2 when created_at ties");
   });
 
+  it("confirming an already-used link returns 409 with a message in the request language", async () => {
+    const db = seeded();
+    const applicant = await login(db, "u_linxia");
+    const created = await call(db, "POST", "/api/v1/forms/relocation/cases", { session: applicant, body: { formVersion: 3 } });
+    assert.equal(created.status, 201, created.text);
+    const caseId = created.json.caseId as string;
+    let view = await call(db, "GET", "/api/v1/cases/" + caseId, { session: applicant });
+    const patched = await call(db, "PATCH", "/api/v1/cases/" + caseId, { session: applicant, body: { version: view.json.version, fields: { renterName: "林夏", address: "青屿市松月路18号302室", leaseStart: "2026-06-01", leaseEnd: "2027-05-31", leaseNo: "ZL-2846" } } });
+    assert.equal(patched.status, 200, patched.text);
+    for (const [key, name] of [["leasePages", "lease-ZL-2846.pdf"], ["signedProof", "proof-ZL-2846.pdf"]] as const) {
+      view = await call(db, "GET", "/api/v1/cases/" + caseId, { session: applicant });
+      const fd = new FormData();
+      fd.set("key", key);
+      fd.set("version", String(view.json.version));
+      fd.set("file", new Blob([`%PDF-1.4\n% ${name}\n%%EOF\n`], { type: "application/pdf" }), name);
+      const up = await worker.fetch(new Request(ORIGIN + "/api/v1/cases/" + caseId + "/attachments", { method: "POST", headers: { cookie: applicant.cookie, "x-csrf-token": applicant.csrf, origin: ORIGIN, "idempotency-key": "lg18-used-up-" + key + "-" + Date.now() }, body: fd }) as never, envOf(db), ctx);
+      assert.ok(up.status === 200 || up.status === 201, await up.text());
+    }
+    const first = await confirmRound(db, applicant, caseId);
+    const currentVersion = (await call(db, "GET", "/api/v1/cases/" + caseId, { session: applicant })).json.version as number;
+    const approveAgain = async (acceptLanguage: string | null) => {
+      const headers: Record<string, string> = { accept: "application/json", cookie: applicant.cookie, "x-csrf-token": applicant.csrf, origin: ORIGIN, "content-type": "application/json", "idempotency-key": "lg18-used-" + Math.random().toString(36).slice(2) };
+      if (acceptLanguage !== null) headers["accept-language"] = acceptLanguage;
+      const res = await worker.fetch(new Request(ORIGIN + "/api/v1/confirmations/" + first.confId + "/approve", { method: "POST", headers, body: JSON.stringify({ version: currentVersion, approved: true }) }) as never, envOf(db), ctx);
+      return { status: res.status, json: (await res.json()) as { code: string; message: string }, contentLanguage: res.headers.get("content-language") };
+    };
+    const seen = new Set<string>();
+    for (const [lang, pattern] of [["zh-CN", /[\u4e00-\u9fff]/], ["en", /^[\x20-\x7e]+$/], ["ja", /[\u3040-\u30ff]/], ["es", /confirmaci/]] as const) {
+      const r = await approveAgain(lang);
+      assert.equal(r.status, 409, JSON.stringify(r.json));
+      assert.equal(r.json.code, "CONFIRMATION_INVALIDATED");
+      assert.notEqual(r.json.message, "This confirmation is no longer valid.", lang + ": message is localized");
+      assert.match(r.json.message, pattern, lang + ": " + r.json.message);
+      seen.add(r.json.message);
+    }
+    assert.equal(seen.size, 4, "four different localized messages");
+    const none = await approveAgain(null);
+    assert.equal(none.status, 409);
+    assert.match(none.json.message, /[\u4e00-\u9fff]/, "no Accept-Language falls back to zh-CN");
+  });
+
   it("channel-disabled messages exist in zh-CN, en, ja and es", () => {
     for (const channel of ["mcp", "a2a"] as const) {
       const msgs = ["zh-CN", "en", "ja", "es"].map((l) => channelDisabledMessage(channel, l, "form"));

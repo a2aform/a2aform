@@ -49,3 +49,14 @@
 - AF-032 and AF-053 local drills rerun; both remain NOT_RUN (no local accounts or offline package; no real DNS/certificate verification or customer-domain login)
 - LLM-driven MCP client run recorded for AF-051 and AF-003 as client evidence; both remain NOT_RUN pending an approved assistant
 - Acceptance 49 PASS / 7 NOT_RUN
+
+## Rounds 20–23 — Repeated groups and staging deployments (2026-12-25, `integration/round23` `d0d4423`)
+- Repeated groups, all five slices completed and deployed to staging with their rounds:
+  - Slice 1 (round 20, PR #46): group field model, validation, storage, applicant add/remove, per-item precheck, confirmation and status views. Complete.
+  - Slice 2 (round 21, PR #48): admin form editor support and reviewer case view. Complete.
+  - Slice 3 (round 22, PR #51): MCP and A2A contracts, `webOnly` child filtering. Complete. Copy-to-AI paste for groups is still not enabled.
+  - Slice 4 (round 23, PR #54): corrections scoped to a group, one item or one child; leftovers fixed (server-rendered staff pages, admin preview samples, legacy locales-map child labels). Complete.
+  - Slice 5 (round 23, PR #55): attachments inside repeated groups. Complete.
+- Other round 20–22 changes: inbox applicant name (#43), relocation wording by slug (#44), initial `<html lang>` (#45), admin create/list stability (#49), lost-fill WebKit e2e fix (#52).
+- Staging https://a2aform.com runs round 23 `d0d4423` (Worker `02c314f8`), rollback `66084285` (round 22).
+- Still open: R2 file storage is not available on staging (`/readyz` 503, uploads 503); PostgreSQL and RustFS/S3 backends are not implemented; acceptance remains 49 PASS / 7 NOT_RUN (AF-003, AF-032, AF-034, AF-043, AF-050, AF-051, AF-053).

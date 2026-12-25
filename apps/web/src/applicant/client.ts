@@ -494,6 +494,38 @@ export class FixtureApplicantClient implements ApplicantClient {
     return clone(c);
   }
 
+  async deleteAttachment(
+    caseId: string,
+    version: number,
+    key: string,
+    _idempotencyKey: string,
+    locale: string,
+  ): Promise<Case> {
+    const loc = normalizeLocale(locale);
+    const c = this.cases.get(caseId);
+    if (!c) {
+      throw new ApplicantApiError({
+        status: 404,
+        code: "NOT_FOUND",
+        message: formatMessage(loc, "error.notFound"),
+        requestId: "req_fixture",
+      });
+    }
+    if (c.version !== version) {
+      throw new ApplicantApiError({
+        status: 409,
+        code: "VERSION_CONFLICT",
+        message: formatMessage(loc, "conflict.body"),
+        requestId: "req_fixture",
+        serverCase: clone(c),
+      });
+    }
+    c.attachments = c.attachments.filter((a) => a.key !== key);
+    c.version += 1;
+    c.updatedAt = new Date().toISOString();
+    return clone(c);
+  }
+
   async precheckCase(caseId: string, locale: string): Promise<Precheck> {
     const lang = normalizeLocale(locale);
     const c = this.requireCase(caseId, lang);

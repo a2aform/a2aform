@@ -2,11 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 import { LOCALE_DICTIONARIES } from "../i18n";
 import { useI18n } from "../lib/i18n.tsx";
 import {
+  pickLocalized,
   staffCorrectionStateLabel,
+  staffCorrectionTargetLabel,
   staffDateTime,
   staffFieldLabel,
+  staffFieldInfo,
   staffFieldValue,
   staffFormTitle,
+  staffGroupItems,
   staffStatusLabel,
   withLangQuery,
   type StaffFormInfo,
@@ -17,6 +21,9 @@ interface StaffCaseSummary {
   caseId: string;
   slug: string;
   applicantId: string;
+  /** Round 20: human-readable applicant chosen by the server; absent on older servers. */
+  applicantName?: string;
+  applicantNameSource?: string;
   status: string;
   reviewStatus?: string;
   submittedAt?: string;
@@ -52,6 +59,8 @@ interface StaffCaseDetail {
     state: string;
     reviewerId: string;
   }>;
+  /** Round 24: all corrections, oldest first; absent on older servers. */
+  correctionHistory?: StaffCorrectionHistoryItem[];
   form?: StaffFormInfo;
 }
 
@@ -61,6 +70,16 @@ interface StaffCorrection {
   reason: string;
   state: string;
   reviewerId: string;
+}
+
+/** Round 24: one entry of the staff case detail correction history (open and closed). */
+interface StaffCorrectionHistoryItem extends StaffCorrection {
+  sourceVersion?: number;
+  createdAt?: string;
+  escalatedAt?: string;
+  closedAt?: string;
+  closureKind?: string;
+  resolutionNote?: string;
 }
 
 interface AdminFormItem {
@@ -99,8 +118,22 @@ const DEFAULT_CORRECTION_KEYS = [
 export function correctionKeyOptions(detail: Pick<StaffCaseDetail, "fields" | "attachments">): string[] {
   const keys = new Set<string>();
   for (const key of Object.keys(detail.fields ?? {})) keys.add(key);
-  for (const att of detail.attachments ?? []) if (att.key) keys.add(att.key);
+  for (const att of detail.attachments ?? []) {
+    if (!att.key) continue;
+    // Repeated group item attachments (groupKey[i].childKey) are already expanded under their group key.
+    const bracket = att.key.indexOf("[");
+    if (bracket > 0 && keys.has(att.key.slice(0, bracket))) continue;
+    keys.add(att.key);
+  }
   return keys.size > 0 ? [...keys] : [...DEFAULT_CORRECTION_KEYS];
+}
+
+/**
+ * Round 24: the correction history to show. Newer servers return every correction (open and closed)
+ * in corrections; older servers only returned the open one as correction, which is kept as fallback.
+ */
+function correctionHistoryOf(detail: Pick<StaffCaseDetail, "corrections" | "correctionHistory">): StaffCorrectionHistoryItem[] {
+  return detail.correctionHistory ?? detail.corrections ?? [];
 }
 
 export function StaffConsoleApp({
@@ -188,7 +221,7 @@ export function StaffConsoleApp({
         fields?: Record<string, unknown>;
         attachments?: Array<{ key: string; attachmentId: string; fileName: string; mediaType?: string }>;
         receipts?: Array<{ receiptId: string; version: number; submittedAt: string }>;
-        corrections?: StaffCorrection[];
+        corrections?: StaffCorrectionHistoryItem[];
         correction?: StaffCorrection;
         form?: StaffFormInfo;
         snapshot?: {
@@ -211,6 +244,7 @@ export function StaffConsoleApp({
         attachments: raw.attachments ?? snap.attachments ?? [],
         receipts: raw.receipts ?? (raw.receiptId ? [{ receiptId: raw.receiptId, version: ver, submittedAt: String(raw.submittedAt ?? "") }] : []),
         corrections: raw.corrections ?? (raw.correction ? [raw.correction] : []),
+        ...(raw.corrections ? { correctionHistory: raw.corrections } : {}),
         form: raw.form,
       });
       return;
@@ -371,7 +405,17 @@ export function StaffConsoleApp({
                   <tr key={c.caseId} style={{ borderBottom: "1px solid #f3f4f6" }}>
                     <td style={{ padding: 8 }}><code>{c.caseId}</code></td>
                     <td style={{ padding: 8 }} data-form-slug={c.slug}>{c.form ? staffFormTitle(c.form, locale, c.slug) : c.slug}</td>
-                    <td style={{ padding: 8 }} data-testid={`staff-queue-applicant-${c.caseId}`}><code>{c.applicantId}</code></td>
+                    <td style={{ padding: 8 }} data-testid={`staff-queue-applicant-${c.caseId}`} data-applicant-source={c.applicantNameSource ?? "principalId"}>
+                      {c.applicantName && c.applicantName !== c.applicantId ? (
+                        <>
+                          <span data-testid={`staff-queue-applicant-name-${c.caseId}`} title={t("staffConsole.applicantAccountId", { id: c.applicantId })}>{c.applicantName}</span>
+                          <br />
+                          <code style={{ fontSize: 12, color: "#666" }} data-testid={`staff-queue-applicant-id-${c.caseId}`} title={t("staffConsole.applicantAccountId", { id: c.applicantId })}>{c.applicantId}</code>
+                        </>
+                      ) : (
+                        <code>{c.applicantId}</code>
+                      )}
+                    </td>
                     <td style={{ padding: 8 }} data-testid={`staff-queue-status-${c.caseId}`} data-status={c.status || c.reviewStatus || ""}>
                       <strong>{staffStatusLabel(c.status || c.reviewStatus || "", c.form, t, hasKey)}</strong>
                     </td>
@@ -417,12 +461,43 @@ export function StaffConsoleApp({
             <div style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: 14 }}>
               <h3 style={{ marginTop: 0 }}>{t("staffConsole.submittedFields")}</h3>
               <dl style={{ margin: 0, fontSize: 13 }} data-testid="staff-case-fields">
-                {Object.entries(detail.fields ?? {}).map(([k, v]) => (
+                {Object.entries(detail.fields ?? {}).map(([k, v]) => {
+                  const type = staffFieldInfo(detail.form, k)?.type;
+                  const items = type === "group" ? staffGroupItems(detail.form, k, v, locale, t, detail.attachments) : null;
+                  if (items) {
+                    // Repeated groups (slice 2): show each item with its localized child labels and values.
+                    return (
+                      <div key={k} style={{ padding: "4px 0", borderBottom: "1px solid #f3f4f6" }} data-field-type="group" data-testid={"staff-group-" + k}>
+                        <dt style={{ fontWeight: 600 }} data-field-key={k}>{staffFieldLabel(detail.form, k, locale)}</dt>
+                        <dd style={{ margin: "4px 0 0" }}>
+                          {items.length === 0 ? <span data-testid={"staff-group-" + k + "-empty"}>{t("staffConsole.groupNoItems")}</span> : (
+                            <ol style={{ margin: 0, paddingLeft: 20 }}>
+                              {items.map((item) => (
+                                <li key={item.index} data-testid={"staff-group-" + k + "-item-" + item.index} style={{ marginBottom: 6 }}>
+                                  <div style={{ fontWeight: 600 }}>{t("staffConsole.groupItem", { index: item.index + 1 })}</div>
+                                  <dl style={{ margin: 0 }}>
+                                    {item.children.map((c) => (
+                                      <div key={c.key} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "2px 0" }}>
+                                        <dt data-child-key={c.key}>{c.label}</dt>
+                                        <dd data-child-type={c.multiline ? "textarea" : undefined} style={c.multiline ? { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", textAlign: "right" } : { margin: 0, textAlign: "right" }}>{c.value}</dd>
+                                      </div>
+                                    ))}
+                                  </dl>
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                        </dd>
+                      </div>
+                    );
+                  }
+                  return (
                   <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "4px 0", borderBottom: "1px solid #f3f4f6" }}>
                     <dt style={{ fontWeight: 600 }} data-field-key={k}>{staffFieldLabel(detail.form, k, locale)}</dt>
-                    <dd style={{ margin: 0 }}>{staffFieldValue(detail.form, k, v, locale, t)}</dd>
+                    <dd style={type === "textarea" ? { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : { margin: 0 }} data-field-type={type}>{staffFieldValue(detail.form, k, v, locale, t)}</dd>
                   </div>
-                ))}
+                  );
+                })}
                 {Object.keys(detail.fields ?? {}).length === 0 ? <p style={{ margin: 0 }}>{t("staffConsole.noFields")}</p> : null}
               </dl>
             </div>
@@ -447,21 +522,40 @@ export function StaffConsoleApp({
                 ))}
               </ul>
               {(detail.receipts ?? []).length === 0 ? <p style={{ fontSize: 13 }}>{t("staffConsole.noReceipts")}</p> : null}
-              {(detail.corrections ?? []).length > 0 ? (
+              {correctionHistoryOf(detail).length > 0 ? (
                 <>
                   <h4>{t("staffConsole.corrections")}</h4>
-                  <ul style={{ paddingLeft: 18, fontSize: 13 }} data-testid="staff-case-corrections">
-                    {(detail.corrections ?? []).map((c) => (
-                      <li key={c.correctionId}>
-                        {t("staffConsole.correctionItem", {
-                          keys: c.keys.map((k) => staffFieldLabel(detail.form, k, locale)).join(", "),
-                          reason: localizeCorrectionReason(c.reason, locale),
-                        })}
-                        {" "}
-                        <span data-state={c.state}>({staffCorrectionStateLabel(c.state === "CLOSED" ? "RESOLVED" : c.state, t, hasKey)})</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <ol style={{ paddingLeft: 18, fontSize: 13 }} data-testid="staff-case-corrections">
+                    {correctionHistoryOf(detail).map((c) => {
+                      const closed = c.state === "CLOSED";
+                      const closureKey = c.closureKind ? "staffConsole.correctionClosure." + c.closureKind : "";
+                      return (
+                        <li
+                          key={c.correctionId}
+                          data-testid="staff-case-correction-history-item"
+                          data-correction-id={c.correctionId}
+                          data-state={closed ? "RESOLVED" : c.state}
+                          style={{ marginBottom: 6 }}
+                        >
+                          <div>
+                            {t("staffConsole.correctionItem", {
+                              keys: c.keys.map((k) => staffCorrectionTargetLabel(detail.form, k, locale, t)).join(", "),
+                              reason: localizeCorrectionReason(c.reason, locale),
+                            })}
+                            {" "}
+                            <span data-state={c.state}>({staffCorrectionStateLabel(closed ? "RESOLVED" : c.state, t, hasKey)})</span>
+                          </div>
+                          {c.createdAt || c.closedAt ? (
+                            <div style={{ color: "#555", fontSize: 12 }} data-testid="staff-case-correction-times">
+                              {c.createdAt ? <span data-testid="staff-case-correction-requested-at">{t("staffConsole.correctionRequestedAt", { time: staffDateTime(c.createdAt, locale) })}</span> : null}
+                              {c.closedAt ? <span data-testid="staff-case-correction-resolved-at">{" · "}{t("staffConsole.correctionResolvedAt", { time: staffDateTime(c.closedAt, locale) })}</span> : null}
+                              {closed && closureKey && hasKey(closureKey) ? <span data-testid="staff-case-correction-closure">{" · "}{t(closureKey)}</span> : null}
+                            </div>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ol>
                 </>
               ) : null}
             </div>
@@ -470,17 +564,42 @@ export function StaffConsoleApp({
           <div style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: 16, marginBottom: 16 }}>
             <h3 style={{ marginTop: 0 }}>{t("staffConsole.requestCorrectionTitle")}</h3>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
-              {correctionKeyOptions(detail).map((key) => (
-                <label key={key} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}>
-                  <input
-                    type="checkbox"
-                    data-testid={`staff-correction-key-${key}`}
-                    checked={selectedKeys.includes(key)}
-                    onChange={() => toggleKey(key)}
-                  />
-                  <span data-field-key={key}>{staffFieldLabel(detail.form, key, locale)}</span>
-                </label>
-              ))}
+              {correctionKeyOptions(detail).map((key) => {
+                const info = staffFieldInfo(detail.form, key);
+                const groupItems = info?.type === "group" && Array.isArray(detail.fields?.[key]) ? (detail.fields![key] as unknown[]) : null;
+                const box = (k: string, label: string, extra?: Record<string, string | number>) => (
+                  <label key={k} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, ...extra }}>
+                    <input
+                      type="checkbox"
+                      data-testid={`staff-correction-key-${k}`}
+                      checked={selectedKeys.includes(k)}
+                      onChange={() => toggleKey(k)}
+                    />
+                    <span data-field-key={k}>{label}</span>
+                  </label>
+                );
+                if (!groupItems) return box(key, staffFieldLabel(detail.form, key, locale));
+                // Repeated groups (slice 4): offer the whole group, each submitted item, and each child of each item.
+                const gLabel = staffFieldLabel(detail.form, key, locale);
+                const children = info?.fields ?? [];
+                return (
+                  <div key={key} data-testid={`staff-correction-group-${key}`} style={{ display: "flex", flexDirection: "column", gap: 4, width: "100%" }}>
+                    {box(key, `${gLabel} (${t("staffConsole.correctionWholeGroup")})`)}
+                    {groupItems.map((_, i) => (
+                      <div key={i} style={{ display: "flex", flexWrap: "wrap", gap: 12, paddingLeft: 20 }}>
+                        {box(`${key}[${i}]`, `${gLabel} · ${t("staffConsole.groupItem", { index: i + 1 })}`)}
+                        {children.map((c) =>
+                          box(
+                            `${key}[${i}].${c.key}`,
+                            `${gLabel} · ${t("staffConsole.groupItem", { index: i + 1 })} · ${pickLocalized(c.label, locale, detail.form?.defaultLanguage ?? "zh-CN") || c.key}`,
+                            { paddingLeft: 16 },
+                          ),
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
             <textarea
               data-testid="staff-correction-reason"

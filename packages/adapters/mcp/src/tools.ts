@@ -136,7 +136,21 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
         fields: {
           type: "object",
           minProperties: 1,
-          additionalProperties: { type: ["string", "number", "boolean", "null"] },
+          additionalProperties: {
+            description:
+              "Scalar value, or for a repeated group (type group) an array of items mapping child keys to scalar values. null clears the key.",
+            oneOf: [
+              { type: ["string", "number", "boolean", "null"] },
+              {
+                type: "array",
+                maxItems: 100,
+                items: {
+                  type: "object",
+                  additionalProperties: { type: ["string", "number", "boolean", "null"] },
+                },
+              },
+            ],
+          },
         },
         intentId: { type: "string", minLength: 1, maxLength: 128 },
       },
@@ -145,7 +159,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     name: "upload_attachment",
     description:
-      "Upload or replace a single user-selected file for an authorized non-webOnly attachment field. Never accepts arbitrary remote URLs. Side effect: binds attachment and increments case version.",
+      "Upload or replace a single user-selected file for an authorized non-webOnly attachment field (flat key or group item key groupKey[index].childKey). Never accepts arbitrary remote URLs. Side effect: binds attachment and increments case version.",
     requiredScopes: ["case.write", "attachment.write"],
     annotations: {
       readOnlyHint: false,
@@ -160,7 +174,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
       properties: {
         caseId: { type: "string", minLength: 1, maxLength: 128 },
         version: { type: "integer", minimum: 1 },
-        key: { type: "string", pattern: "^[a-z][a-zA-Z0-9_]{0,63}$" },
+        key: { type: "string", pattern: "^([a-zA-Z][a-zA-Z0-9_]{0,63}|[a-zA-Z][a-zA-Z0-9_]{0,63}\\[\\d+\\]\\.[a-zA-Z][a-zA-Z0-9_]{0,63})$" },
         fileName: { type: "string", minLength: 1, maxLength: 255 },
         mediaType: { type: "string", enum: ["application/pdf", "image/jpeg", "image/png"] },
         contentBase64: { type: "string", minLength: 1 },

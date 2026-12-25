@@ -34,7 +34,7 @@ export interface SnapshotInput {
   formVersion: number;
   recipient: string;
   purpose: string;
-  fields: Record<string, string | number | boolean | null>;
+  fields: Record<string, string | number | boolean | null | Array<Record<string, string | number | boolean | null>>>;
   attachments: Array<{ key: string; attachmentId: string }>;
   manualReviewReason: "alternativeUnavailable" | null;
 }

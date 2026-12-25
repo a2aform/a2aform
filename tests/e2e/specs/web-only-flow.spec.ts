@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { FILES, SLUG, messages, requireReachable, requireTarget, syntheticPdf, trace } from "../support/fixtures";
 import { Api } from "../support/api";
 import { storageStateFor } from "../support/auth";
+import { fillField } from "../support/fill";
 
 /**
  * AF-006: with model, extraction and agent channels disabled, the applicant
@@ -16,7 +17,7 @@ import { storageStateFor } from "../support/auth";
  */
 async function fillAndUpload(page: Page, fields: Record<string, string>) {
   for (const [k, v] of Object.entries(fields)) {
-    await page.getByTestId(`field-${k}`).fill(v);
+    await fillField(page.getByTestId(`field-${k}`), v);
   }
   await page.getByTestId("save-draft").click();
   for (const [k, f] of [["leasePages", FILES.leasePages], ["signedProof", FILES.goodProof]] as const) {

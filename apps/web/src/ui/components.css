@@ -493,6 +493,12 @@
   overflow-wrap: anywhere;
 }
 
+/* 多行文本（textarea）字段：保留换行，内容仍按纯文本渲染。 */
+.a2a-dd.a2a-prewrap,
+.a2a-prewrap {
+  white-space: pre-wrap;
+}
+
 /* Modal */
 .a2a-modal-backdrop {
   position: fixed;
@@ -585,4 +591,48 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+/* Repeated groups */
+.a2a-group-fieldset {
+  border: 1px solid var(--a2a-border, #d4d4d8);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 0 0 16px 0;
+}
+.a2a-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+.a2a-group-item {
+  border: 1px solid var(--a2a-border, #e4e4e7);
+  border-radius: 6px;
+  padding: 12px;
+  background: var(--a2a-surface-subtle, rgba(0, 0, 0, 0.015));
+}
+.a2a-group-item-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.a2a-group-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.a2a-group-summary-item {
+  border: 1px solid var(--a2a-border, #e4e4e7);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+.a2a-group-summary-title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.a2a-group-summary-dl {
+  margin: 0;
 }

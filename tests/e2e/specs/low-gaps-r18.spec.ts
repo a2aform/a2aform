@@ -4,6 +4,7 @@ import { Api } from "../support/api";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { supplierOnboardingSample } from "../../../packages/forms/src/samples.ts";
 import type { FormDraft } from "../../../packages/forms/src/model.ts";
+import { fillField } from "../support/fill";
 
 // Round 18 low-severity gaps (fictional data only):
 // 1. A reopened confirmation link after submission shows the round of that submission
@@ -62,7 +63,7 @@ test.describe("Low-severity gaps (round 18)", () => {
     await page.getByTestId("start-case").click();
     await page.waitForURL(/caseId=/);
     const caseId = new URL(page.url()).searchParams.get("caseId") ?? "";
-    await page.getByTestId("field-borrowerName").fill("林夏");
+    await fillField(page.getByTestId("field-borrowerName"), "林夏");
     await page.getByTestId("field-agreeTerms").check();
     await page.getByTestId("save-draft").click();
     await page.getByTestId("precheck").click();
@@ -79,7 +80,7 @@ test.describe("Low-severity gaps (round 18)", () => {
     const rv = await rvCtx.newPage();
     await rv.goto(`/staff/cases/${caseId}`);
     await rv.getByTestId("staff-correction-key-borrowerName").check();
-    await rv.getByTestId("staff-correction-reason").fill("请核对姓名（虚构测试）。");
+    await fillField(rv.getByTestId("staff-correction-reason"), "请核对姓名（虚构测试）。");
     await rv.getByTestId("staff-request-correction").click();
     await expect(rv.getByTestId("staff-case-status")).toHaveAttribute("data-status", "NEEDS_INFO");
     await rvCtx.close();
@@ -87,8 +88,8 @@ test.describe("Low-severity gaps (round 18)", () => {
     await page.goto(`/f/${slug}?lang=zh-CN`);
     await page.getByTestId(`resume-case-${caseId}`).click();
     const nameField = page.getByTestId("field-borrowerName");
-    if (await nameField.count()) await nameField.fill("林夏（已核对）");
-    else await page.locator("#cor-borrowerName").fill("林夏（已核对）");
+    if (await nameField.count()) await fillField(nameField, "林夏（已核对）");
+    else await fillField(page.locator("#cor-borrowerName"), "林夏（已核对）");
     const save = page.getByTestId("save-draft");
     if (await save.count()) await save.click();
     await page.getByTestId("precheck").click();

@@ -1,9 +1,14 @@
 // A2A Form · 管理后台 SPA：表单草案编辑、字段与四语内容、校验规则、预览、发布新版本与入口开关。
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useI18n } from "../../lib/i18n.tsx";
 import {
   adminRequest,
   changeFieldType,
+  changeGroupChildType,
+  groupEditorIssues,
+  GROUP_CHILD_TYPES,
+  MAX_GROUP_ITEMS,
+  newGroupChild,
   isFailure,
   LOCALES,
   MEDIA_TYPES,
@@ -44,6 +49,17 @@ interface DraftInfo {
   issues: Issue[];
   publishCheck: PublishCheck;
 }
+interface PreviewField {
+  key: string;
+  label: string;
+  type: string;
+  required: boolean;
+  help?: string;
+  options?: { value: string; label: string }[];
+  /** Repeated groups: child fields. */
+  fields?: PreviewField[];
+}
+
 interface Scenario {
   name: "normal" | "missing" | "exception";
   locale: Locale;
@@ -52,19 +68,21 @@ interface Scenario {
     title: string;
     recipient: string;
     purpose: string;
-    fields: { key: string; label: string; type: string; required: boolean; help?: string; options?: { value: string; label: string }[] }[];
+    fields: PreviewField[];
     rules: RuleDefinition[];
   };
-  sample: { fields: Record<string, string>; attachments: Record<string, string>; issues: { key: string; code: string }[] };
+  sample: { fields: Record<string, string | Record<string, string>[]>; attachments: Record<string, string>; issues: { key: string; code: string }[] };
 }
 
-const FIELD_TYPES: FieldType[] = ["text", "date", "number", "boolean", "select", "attachment"];
+const FIELD_TYPES: FieldType[] = ["text", "textarea", "date", "number", "boolean", "select", "attachment", "group"];
 const GENERIC_OPS: RuleDefinition["op"][] = ["required", "format", "length", "numericRange", "pattern", "compare", "requiredWhen", "attachmentMatchesField"];
 const LEGACY_OPS: RuleDefinition["op"][] = ["dateOrder", "allowedEvidence", "matchingDocumentNumber", "allPartiesSigned"];
 const KNOWN_ISSUES = new Set([
   "NO_FIELDS", "TRANSLATION_MISSING_CRITICAL", "TRANSLATION_MISSING_OPTIONAL", "DEFAULT_REVIEWER_REQUIRED", "SPECIALIST_REQUIRED",
   "FIELD_KEY_INVALID", "FIELD_KEY_DUPLICATE", "VISIBILITY_INVALID", "RULE_PATTERN_UNSAFE", "RULE_UNKNOWN_KEY", "RULE_KEY_TYPE_MISMATCH",
   "ATTACHMENT_MAX_BYTES_INVALID", "ATTACHMENT_MEDIA_TYPES_INVALID", "SELECT_OPTIONS_INVALID",
+  "GROUP_MIN_ITEMS_INVALID", "GROUP_MAX_ITEMS_INVALID", "GROUP_FIELDS_EMPTY", "GROUP_NESTED_NOT_SUPPORTED",
+  "GROUP_CHILD_TYPE_INVALID", "GROUP_CHILD_VISIBLE_WHEN_UNSUPPORTED", "NON_GROUP_PROPS", "FIELD_TYPE_INVALID",
 ]);
 
 function LocalizedInputs({
@@ -518,7 +536,7 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
               <div className="admin-checks">
                 <label className="admin-check"><input type="checkbox" data-testid={p + "-required"} checked={f.required} onChange={(e) => set((x) => { x.required = e.target.checked; })} />{t("admin.field.required")}</label>
                 <label className="admin-check"><input type="checkbox" checked={f.webOnly} onChange={(e) => set((x) => { x.webOnly = e.target.checked; })} />{t("admin.field.webOnly")}</label>
-                {f.type !== "attachment" ? (
+                {f.type !== "attachment" && f.type !== "group" ? (
                   <label className="admin-check"><input type="checkbox" checked={Boolean(f.pasteAllowed)} onChange={(e) => set((x) => { x.pasteAllowed = e.target.checked; })} />{t("admin.field.pasteAllowed")}</label>
                 ) : null}
               </div>
@@ -559,6 +577,112 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
                   <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" data-testid={p + "-add-option"} onClick={() => set((x) => { x.options = [...(x.options ?? []), { value: "", label: {} }]; })}>{t("admin.field.addOption")}</button>
                 </fieldset>
               ) : null}
+              {f.type === "group" ? (() => {
+                const children = f.fields ?? [];
+                const gp = p + "-group";
+                const setChild = (j: number, fn: (c: FieldDefinition) => void) => set((x) => { x.fields = x.fields ?? []; fn(x.fields[j]!); });
+                const intOrDelete = (x: FieldDefinition, k: "minItems" | "maxItems", raw: string) => {
+                  if (raw.trim() === "") delete x[k];
+                  else x[k] = Number(raw);
+                };
+                const problems = groupEditorIssues(f, fields);
+                return (
+                  <fieldset className="admin-localized admin-group" data-testid={gp}>
+                    <legend>{t("admin.group.legend")}</legend>
+                    <p className="a2a-help">{t("admin.group.hint", { max: MAX_GROUP_ITEMS })}</p>
+                    <div className="admin-grid-3">
+                      <div className="a2a-field">
+                        <label className="a2a-label" htmlFor={gp + "-min"}>{t("admin.group.minItems")}</label>
+                        <input id={gp + "-min"} className="a2a-input" type="number" min={0} max={MAX_GROUP_ITEMS} step={1} data-testid={gp + "-min"} value={f.minItems ?? ""} onChange={(e) => set((x) => intOrDelete(x, "minItems", e.target.value))} />
+                      </div>
+                      <div className="a2a-field">
+                        <label className="a2a-label" htmlFor={gp + "-max"}>{t("admin.group.maxItems")}</label>
+                        <input id={gp + "-max"} className="a2a-input" type="number" min={1} max={MAX_GROUP_ITEMS} step={1} data-testid={gp + "-max"} value={f.maxItems ?? ""} onChange={(e) => set((x) => intOrDelete(x, "maxItems", e.target.value))} />
+                      </div>
+                    </div>
+                    <h3 className="admin-group-children-title">{t("admin.group.children")} ({children.length})</h3>
+                    {children.length === 0 ? <p data-testid={gp + "-no-children"}>{t("admin.group.noChildren")}</p> : null}
+                    {children.map((c, j) => {
+                      const cp = gp + "-child-" + j;
+                      const childTypes = GROUP_CHILD_TYPES.includes(c.type) ? GROUP_CHILD_TYPES : [...GROUP_CHILD_TYPES, c.type];
+                      return (
+                        <fieldset key={j} className="admin-field-card admin-group-child" data-testid={cp}>
+                          <legend>{t("admin.group.childN", { n: j + 1 })}{c.key ? " · " + c.key : ""}</legend>
+                          <div className="admin-grid-3">
+                            <div className="a2a-field">
+                              <label className="a2a-label" htmlFor={cp + "-key"}>{t("admin.field.key")}</label>
+                              <input id={cp + "-key"} className="a2a-input" data-testid={cp + "-key"} value={c.key} spellCheck={false} autoComplete="off" onChange={(e) => setChild(j, (x) => { x.key = e.target.value.trim(); })} />
+                            </div>
+                            <div className="a2a-field">
+                              <label className="a2a-label" htmlFor={cp + "-type"}>{t("admin.field.type")}</label>
+                              <select id={cp + "-type"} className="a2a-select" data-testid={cp + "-type"} value={c.type} onChange={(e) => set((x) => { x.fields![j] = changeGroupChildType(x.fields![j]!, e.target.value as FieldType); })}>
+                                {childTypes.map((ty) => <option key={ty} value={ty}>{t("admin.type." + ty) || ty}</option>)}
+                              </select>
+                            </div>
+                          </div>
+                          <div className="admin-checks">
+                            <label className="admin-check"><input type="checkbox" data-testid={cp + "-required"} checked={Boolean(c.required)} onChange={(e) => setChild(j, (x) => { x.required = e.target.checked; })} />{t("admin.field.required")}</label>
+                            <label className="admin-check"><input type="checkbox" data-testid={cp + "-webonly"} checked={Boolean(c.webOnly)} onChange={(e) => setChild(j, (x) => { x.webOnly = e.target.checked; })} />{t("admin.field.webOnly")}</label>
+                          </div>
+                          <LocalizedInputs legend={t("admin.field.label")} value={c.label} testId={cp + "-label"} onChange={(v) => setChild(j, (x) => { x.label = v; })} />
+                          <LocalizedInputs legend={t("admin.field.help")} value={c.help} testId={cp + "-help"} onChange={(v) => setChild(j, (x) => { if (Object.keys(v).length) x.help = v; else delete x.help; })} />
+                          {c.type === "attachment" ? (
+                            <div className="admin-grid-3" data-testid={cp + "-attachment"}>
+                              <div className="a2a-field">
+                                <label className="a2a-label" htmlFor={cp + "-mb"}>{t("admin.field.maxMb")}</label>
+                                <input id={cp + "-mb"} className="a2a-input" type="number" min={0.1} max={10} step={0.1} data-testid={cp + "-maxmb"} value={c.maxBytes ? Math.round((c.maxBytes / (1024 * 1024)) * 100) / 100 : ""} onChange={(e) => setChild(j, (x) => { x.maxBytes = e.target.value === "" ? 0 : Math.round(Number(e.target.value) * 1024 * 1024); })} />
+                              </div>
+                              <fieldset className="admin-localized">
+                                <legend>{t("admin.field.mediaTypes")}</legend>
+                                <div className="admin-checks">
+                                  {MEDIA_TYPES.map((m) => (
+                                    <label key={m} className="admin-check">
+                                      <input type="checkbox" data-testid={cp + "-media-" + m.split("/")[1]} checked={(c.acceptedMediaTypes ?? []).includes(m)} onChange={(e) => setChild(j, (x) => { const cur = x.acceptedMediaTypes ?? []; x.acceptedMediaTypes = e.target.checked ? [...new Set([...cur, m])] : cur.filter((y) => y !== m); })} />
+                                      {t("admin.media." + m.split("/")[1])}
+                                    </label>
+                                  ))}
+                                </div>
+                              </fieldset>
+                            </div>
+                          ) : null}
+                          {c.type === "select" ? (
+                            <fieldset className="admin-localized" data-testid={cp + "-options"}>
+                              <legend>{t("admin.field.options")}</legend>
+                              {(c.options ?? []).map((o, oi) => (
+                                <div key={oi} className="admin-option">
+                                  <div className="a2a-field">
+                                    <label className="a2a-label a2a-small" htmlFor={cp + "-opt-" + oi}>{t("admin.field.optionValue")}</label>
+                                    <input id={cp + "-opt-" + oi} className="a2a-input" data-testid={cp + "-option-" + oi + "-value"} value={o.value} onChange={(e) => setChild(j, (x) => { x.options![oi]!.value = e.target.value.trim(); })} />
+                                  </div>
+                                  <LocalizedInputs legend={t("admin.field.label")} value={o.label} testId={cp + "-option-" + oi + "-label"} onChange={(v) => setChild(j, (x) => { x.options![oi]!.label = v; })} />
+                                  <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" aria-label={t("admin.rule.remove") + " " + (o.value || oi + 1)} onClick={() => setChild(j, (x) => { x.options = (x.options ?? []).filter((_, k) => k !== oi); })}>✕</button>
+                                </div>
+                              ))}
+                              <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" data-testid={cp + "-add-option"} onClick={() => setChild(j, (x) => { x.options = [...(x.options ?? []), { value: "", label: {} }]; })}>{t("admin.field.addOption")}</button>
+                            </fieldset>
+                          ) : null}
+                          <div className="a2a-row admin-field-actions">
+                            <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" data-testid={cp + "-up"} disabled={j === 0} aria-label={t("admin.field.up") + ": " + t("admin.group.childN", { n: j + 1 })} onClick={() => set((x) => { const a = x.fields!; [a[j - 1], a[j]] = [a[j]!, a[j - 1]!]; })}>↑ {t("admin.field.up")}</button>
+                            <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" data-testid={cp + "-down"} disabled={j === children.length - 1} aria-label={t("admin.field.down") + ": " + t("admin.group.childN", { n: j + 1 })} onClick={() => set((x) => { const a = x.fields!; [a[j + 1], a[j]] = [a[j]!, a[j + 1]!]; })}>↓ {t("admin.field.down")}</button>
+                            <button type="button" className="a2a-btn a2a-btn-danger a2a-btn-sm" data-testid={cp + "-remove"} aria-label={t("admin.field.remove") + ": " + t("admin.group.childN", { n: j + 1 })} onClick={() => set((x) => { x.fields = (x.fields ?? []).filter((_, k) => k !== j); })}>{t("admin.field.remove")}</button>
+                          </div>
+                        </fieldset>
+                      );
+                    })}
+                    <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" data-testid={gp + "-add-child"} onClick={() => set((x) => { x.fields = [...(x.fields ?? []), newGroupChild("text")]; })}>+ {t("admin.group.addChild")}</button>
+                    {problems.length > 0 ? (
+                      <ul className="a2a-issue-list admin-group-issues" role="status" data-testid={gp + "-issues"}>
+                        {problems.map((g, gi) => (
+                          <li key={gi} className="a2a-issue-item" data-code={g.code}>
+                            {g.child !== undefined ? t("admin.group.childN", { n: g.child + 1 }) + ": " : ""}
+                            {KNOWN_ISSUES.has(g.code) ? t("admin.issue." + g.code) : t("admin.issue.other")} <span className="a2a-small"><code>{g.code}</code></span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </fieldset>
+                );
+              })() : null}
               <div className="admin-grid-3">
                 <div className="a2a-field">
                   <label className="a2a-label" htmlFor={p + "-vwk"}>{t("admin.field.visibleWhenKey")}</label>
@@ -771,7 +895,37 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
                   return (
                     <div key={f.key}>
                       <dt className="a2a-dt">{f.label}{f.required ? " *" : ""}</dt>
-                      <dd className="a2a-dd">{v ?? "—"}{issue ? <span className="a2a-badge a2a-badge-attention"> {issue.code}</span> : null}</dd>
+                      <dd className="a2a-dd" data-testid={`admin-preview-value-${f.key}`}>
+                        {f.type === "group" && Array.isArray(v) ? (
+                          <div className="a2a-group-summary" data-testid={`admin-preview-group-${f.key}`}>
+                            {v.length === 0 ? "—" : v.map((item, idx) => (
+                              <div key={idx} className="a2a-group-summary-item">
+                                <div className="a2a-group-summary-title">{t("group.itemTitle", { index: idx + 1 })}</div>
+                                <dl className="a2a-dl a2a-group-summary-dl">
+                                  {(f.fields ?? []).map((child) => {
+                                    const cv = item?.[child.key];
+                                    const shown =
+                                      cv === undefined || cv === null || cv === ""
+                                        ? "—"
+                                        : child.type === "boolean"
+                                          ? t(cv === "true" ? "common.yes" : "common.no")
+                                          : child.type === "select"
+                                            ? child.options?.find((o) => o.value === cv)?.label ?? cv
+                                            : cv;
+                                    return (
+                                      <React.Fragment key={child.key}>
+                                        <dt className="a2a-dt">{child.label}</dt>
+                                        <dd className={child.type === "textarea" ? "a2a-dd a2a-prewrap" : "a2a-dd"}>{shown}</dd>
+                                      </React.Fragment>
+                                    );
+                                  })}
+                                </dl>
+                              </div>
+                            ))}
+                          </div>
+                        ) : Array.isArray(v) ? String(v.length) : (v ?? "—")}
+                        {issue ? <span className="a2a-badge a2a-badge-attention"> {issue.code}</span> : null}
+                      </dd>
                     </div>
                   );
                 })}
