@@ -30,12 +30,45 @@ export type UploadFailureCode =
   | "FILE_REJECTED"
   | "SCAN_UNAVAILABLE"
   | "STORAGE_UNAVAILABLE"
-  | "VERSION_CONFLICT";
+  | "VERSION_CONFLICT"
+  | "INVALID_FIELD_KEY";
+
+export interface ParsedAttachmentFieldKey {
+  raw: string;
+  groupKey?: string;
+  itemIndex?: number;
+  childKey?: string;
+}
+
+const TOP_LEVEL_FIELD_RE = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
+const REPEATED_GROUP_FIELD_RE = /^([a-zA-Z][a-zA-Z0-9_]{0,63})\[(\d+)\]\.([a-zA-Z][a-zA-Z0-9_]{0,63})$/;
+
+/**
+ * 解析顶层附件字段键（如 signedProof）或重复字段组具体条目附件键（如 items[1].receiptFile）。
+ * 非法键返回 null，防止路径注入或跨条目串绑。
+ */
+export function parseAttachmentFieldKey(fieldKey: string): ParsedAttachmentFieldKey | null {
+  if (typeof fieldKey !== "string" || fieldKey.length === 0 || fieldKey.length > 140) return null;
+  if (TOP_LEVEL_FIELD_RE.test(fieldKey)) {
+    return { raw: fieldKey };
+  }
+  const m = REPEATED_GROUP_FIELD_RE.exec(fieldKey);
+  if (!m) return null;
+  const idx = Number.parseInt(m[2]!, 10);
+  if (!Number.isInteger(idx) || idx < 0 || idx > 999) return null;
+  return {
+    raw: fieldKey,
+    groupKey: m[1]!,
+    itemIndex: idx,
+    childKey: m[3]!,
+  };
+}
 
 export type UploadOutcome =
   | {
       ok: true;
       attachmentId: string;
+      fieldKey: string;
       version: number;
       mediaType: MediaType;
       sizeBytes: number;
@@ -60,6 +93,9 @@ export function objectKeyFor(tenantId: string, caseId: string, attachmentId: str
 }
 
 export async function uploadAttachment(deps: UploadDeps, input: UploadInput): Promise<UploadOutcome> {
+  if (!parseAttachmentFieldKey(input.fieldKey)) {
+    return { ok: false, code: "INVALID_FIELD_KEY", httpStatus: 422, retryable: false };
+  }
   const limits = effectiveLimits(input.fieldLimits);
   const read = await readBounded(input.body, limits.maxBytes);
   if (!read.ok) {
@@ -138,6 +174,7 @@ export async function uploadAttachment(deps: UploadDeps, input: UploadInput): Pr
   return {
     ok: true,
     attachmentId,
+    fieldKey: input.fieldKey,
     version: bound.version,
     mediaType: sniffed,
     sizeBytes: bytes.byteLength,

@@ -1,5 +1,6 @@
 // 受权读取：下载经 Worker 再验租户、案件与快照权限；私有桶不设公开访问；不向客户端暴露 object_key。
 import type { MediaType, ObjectStore, UploadMetadataStore } from "./ports.ts";
+import { parseAttachmentFieldKey } from "./upload.ts";
 
 /** 服务端已核验的读取主体。 */
 export type VerifiedReader =
@@ -55,7 +56,13 @@ export async function authorizeAttachmentRead(
   }
   if (owner.applicantId !== reader.principalId) return { ok: false };
   if (reader.kind === "agent") {
-    if (!reader.grantActive || !reader.allowedFields.includes(rec.fieldKey)) return { ok: false };
+    const parsed = parseAttachmentFieldKey(rec.fieldKey);
+    const allowedField =
+      reader.allowedFields.includes(rec.fieldKey) ||
+      (parsed?.groupKey !== undefined &&
+        (reader.allowedFields.includes(parsed.groupKey) ||
+          reader.allowedFields.includes(`${parsed.groupKey}[].${parsed.childKey}`)));
+    if (!reader.grantActive || !allowedField) return { ok: false };
   }
   // 申请人可读当前工作副本绑定，或本人历史正式提交中的原件（原件可回查）。撤回后仍可查已有回执附件。
   const current = await deps.facts.isCurrentBinding(req.tenantId, req.caseId, req.attachmentId);
