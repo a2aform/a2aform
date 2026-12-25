@@ -69,7 +69,7 @@ test.describe("Staff console gaps (round 17)", () => {
       for (const lang of LANGS) {
         await page.goto(`/f/relocation-webonly?lang=${lang}`);
         await expect(page.locator("body")).toContainText(RELOCATION_TITLE[lang]);
-        await page.screenshot({ path: `/workspace/a2aform-project/evidence/staff-gaps-r17/after/webonly-${lang}.png`, fullPage: true }).catch(() => {});
+        await page.screenshot({ path: testInfo.outputPath(`webonly-${lang}.png`), fullPage: true });
       }
     }
 
@@ -112,7 +112,7 @@ test.describe("Staff console gaps (round 17)", () => {
     await rv.goto("/staff?lang=en");
     await expect(rv.getByTestId(`staff-queue-applicant-${defaultCase}`)).toHaveText("u_linxia");
     await expect(rv.getByTestId(`staff-queue-applicant-${writtenCase}`)).toHaveText("u_linxia");
-    if (project === "chromium") await rv.screenshot({ path: "/workspace/a2aform-project/evidence/staff-gaps-r17/after/staff-inbox-applicant.png", fullPage: true });
+    if (project === "chromium") await rv.screenshot({ path: testInfo.outputPath("staff-inbox-applicant.png"), fullPage: true });
 
     // Gap 1: reviewer leaves the reason empty on one case, writes a reason on the other.
     await rv.goto(`/staff/cases/${defaultCase}?lang=ja`);
@@ -134,7 +134,7 @@ test.describe("Staff console gaps (round 17)", () => {
       await page.goto(`/f/${slug}?lang=${lang}`);
       await page.getByTestId(`resume-case-${defaultCase}`).click();
       await expect(page.getByTestId("correction-reason")).toHaveText(DEFAULT_REASON[lang]);
-      if (project === "chromium") await page.screenshot({ path: `/workspace/a2aform-project/evidence/staff-gaps-r17/after/applicant-default-reason-${lang}.png`, fullPage: true });
+      if (project === "chromium") await page.screenshot({ path: testInfo.outputPath(`applicant-default-reason-${lang}.png`), fullPage: true });
       await page.goto(`/f/${slug}?lang=${lang}`);
       await page.getByTestId(`resume-case-${writtenCase}`).click();
       await expect(page.getByTestId("correction-reason")).toHaveText("Please replace the requested item. Use your legal name.");
