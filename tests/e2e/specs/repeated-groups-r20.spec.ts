@@ -4,6 +4,7 @@
 import { expect, test } from "@playwright/test";
 import { storageStateFor } from "../support/auth";
 import { requireReachable, requireTarget } from "../support/fixtures";
+import { fillField } from "../support/fill";
 
 const LL = (zh: string, en: string, ja: string, es: string) => ({ "zh-CN": zh, en, ja, es });
 
@@ -105,7 +106,7 @@ test("repeated groups: add/remove within min/max, reload persistence, item-index
   await expect(page.getByTestId("group-members")).toBeVisible({ timeout: 20_000 });
 
   // Initially 0 items -> precheck fails with TOO_FEW_ITEMS
-  await page.getByTestId("field-applicantName").fill("Lin");
+  await fillField(page.getByTestId("field-applicantName"), "Lin");
   await page.getByTestId("precheck").click();
   await expect(page.getByTestId("group-members")).toContainText(/fewer items/i, { timeout: 15_000 });
 
@@ -121,22 +122,22 @@ test("repeated groups: add/remove within min/max, reload persistence, item-index
   await expect(page.getByTestId("group-members-remove-1")).toBeEnabled();
 
   // Leave item 1 name blank to trigger item-indexed validation (Family members #2 · Name)
-  await page.getByTestId("field-members-0-name").fill("Alex Lin");
+  await fillField(page.getByTestId("field-members-0-name"), "Alex Lin");
   await page.getByTestId("field-members-0-relation").selectOption("spouse");
-  await page.getByTestId("field-members-0-birthDate").fill("1991-03-15");
-  await page.getByTestId("field-members-0-age").fill("35");
+  await fillField(page.getByTestId("field-members-0-birthDate"), "1991-03-15");
+  await fillField(page.getByTestId("field-members-0-age"), "35");
   await page.getByTestId("field-members-0-dependent").check();
-  await page.getByTestId("field-members-0-notes").fill("Line one\nLine two");
+  await fillField(page.getByTestId("field-members-0-notes"), "Line one\nLine two");
 
   await page.getByTestId("field-members-1-relation").selectOption("child");
-  await page.getByTestId("field-members-1-birthDate").fill("2019-08-20");
-  await page.getByTestId("field-members-1-age").fill("7");
+  await fillField(page.getByTestId("field-members-1-birthDate"), "2019-08-20");
+  await fillField(page.getByTestId("field-members-1-age"), "7");
 
   await page.getByTestId("precheck").click();
   await expect(page.getByTestId("precheck-issues")).toContainText("Family members #2 · Name", { timeout: 15_000 });
 
   // Fill item 1 name, save draft, and reload page to verify draft survives reload
-  await page.getByTestId("field-members-1-name").fill("Mia Lin");
+  await fillField(page.getByTestId("field-members-1-name"), "Mia Lin");
   await page.getByTestId("save-draft").click();
   await expect(page.locator("p[role=status]")).toContainText(/saved/i, { timeout: 15_000 });
 
@@ -153,10 +154,10 @@ test("repeated groups: add/remove within min/max, reload persistence, item-index
   await expect(page.getByTestId("group-members-remove-0")).toBeDisabled();
 
   await page.getByTestId("group-members-add").click();
-  await page.getByTestId("field-members-1-name").fill("Mia Lin");
+  await fillField(page.getByTestId("field-members-1-name"), "Mia Lin");
   await page.getByTestId("field-members-1-relation").selectOption("child");
-  await page.getByTestId("field-members-1-birthDate").fill("2019-08-20");
-  await page.getByTestId("field-members-1-age").fill("7");
+  await fillField(page.getByTestId("field-members-1-birthDate"), "2019-08-20");
+  await fillField(page.getByTestId("field-members-1-age"), "7");
 
   // Run precheck -> passes -> request confirmation
   await page.getByTestId("precheck").click();

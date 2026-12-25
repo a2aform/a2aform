@@ -6,12 +6,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { storageStateFor } from "../support/auth";
 import { requireReachable, requireTarget } from "../support/fixtures";
+import { fillField } from "../support/fill";
 
 const L = ["zh-CN", "en", "ja", "es"] as const;
 type L4 = Record<(typeof L)[number], string>;
 
 async function fillLocalized(page: Page, prefix: string, values: L4) {
-  for (const l of L) await page.getByTestId(prefix + "-" + l).fill(values[l]);
+  for (const l of L) await fillField(page.getByTestId(prefix + "-" + l), values[l]);
 }
 
 async function saveDraft(page: Page, slug: string) {
@@ -32,7 +33,7 @@ test("repeated groups slice 2: editor defines a group in the admin editor; revie
   const edCtx = await browser.newContext({ baseURL: origin, storageState: storageStateFor(testInfo, "editor") });
   const ed = await edCtx.newPage();
   await ed.goto("/admin/forms?lang=en");
-  await ed.getByTestId("admin-create-slug").fill(slug);
+  await fillField(ed.getByTestId("admin-create-slug"), slug);
   await ed.getByTestId("admin-create-template").selectOption("blank");
   await ed.getByTestId("admin-create-submit").click();
   await expect(ed.getByTestId("admin-form-editor")).toBeVisible();
@@ -41,18 +42,18 @@ test("repeated groups slice 2: editor defines a group in the admin editor; revie
   await fillLocalized(ed, "admin-title", { "zh-CN": "家庭成员登记", en: "Family members form", ja: "家族情報登録", es: "Registro de familiares" });
   await fillLocalized(ed, "admin-recipient", { "zh-CN": "人事部", en: "HR Department", ja: "人事部", es: "Recursos Humanos" });
   await fillLocalized(ed, "admin-purpose", { "zh-CN": "登记家庭成员", en: "Register family members", ja: "家族を登録します", es: "Registrar familiares" });
-  await ed.getByTestId("admin-reviewer").fill("r_hr1");
-  await ed.getByTestId("admin-specialist").fill("sp_hr");
+  await fillField(ed.getByTestId("admin-reviewer"), "r_hr1");
+  await fillField(ed.getByTestId("admin-specialist"), "sp_hr");
 
   // Field 0: applicant name
   await ed.getByTestId("admin-add-field").click();
-  await ed.getByTestId("admin-field-0-key").fill("applicantName");
+  await fillField(ed.getByTestId("admin-field-0-key"), "applicantName");
   await ed.getByTestId("admin-field-0-required").check();
   await fillLocalized(ed, "admin-field-0-label", { "zh-CN": "申请人", en: "Applicant", ja: "申請者", es: "Solicitante" });
 
   // Field 1: repeated group
   await ed.getByTestId("admin-add-field").click();
-  await ed.getByTestId("admin-field-1-key").fill("members");
+  await fillField(ed.getByTestId("admin-field-1-key"), "members");
   await ed.getByTestId("admin-field-1-type").selectOption("group");
   await ed.getByTestId("admin-field-1-required").check();
   await fillLocalized(ed, "admin-field-1-label", { "zh-CN": "家庭成员", en: "Family members", ja: "家族メンバー", es: "Familiares" });
@@ -61,17 +62,17 @@ test("repeated groups slice 2: editor defines a group in the admin editor; revie
   // A new group starts with one text child; groups cannot be pasted to AI.
   await expect(ed.getByTestId(g + "-child-0")).toBeVisible();
   await expect(ed.getByTestId("admin-field-1").getByText("Allow paste extraction")).toHaveCount(0);
-  await ed.getByTestId(g + "-min").fill("1");
-  await ed.getByTestId(g + "-max").fill("3");
+  await fillField(ed.getByTestId(g + "-min"), "1");
+  await fillField(ed.getByTestId(g + "-max"), "3");
 
   const c0 = g + "-child-0";
-  await ed.getByTestId(c0 + "-key").fill("name");
+  await fillField(ed.getByTestId(c0 + "-key"), "name");
   await ed.getByTestId(c0 + "-required").check();
   await fillLocalized(ed, c0 + "-label", { "zh-CN": "姓名", en: "Name", ja: "氏名", es: "Nombre" });
 
   await ed.getByTestId(g + "-add-child").click();
   const c1 = g + "-child-1";
-  await ed.getByTestId(c1 + "-key").fill("relation");
+  await fillField(ed.getByTestId(c1 + "-key"), "relation");
   await ed.getByTestId(c1 + "-type").selectOption("select");
   await ed.getByTestId(c1 + "-required").check();
   await fillLocalized(ed, c1 + "-label", { "zh-CN": "关系", en: "Relation", ja: "続柄", es: "Parentesco" });
@@ -81,13 +82,13 @@ test("repeated groups slice 2: editor defines a group in the admin editor; revie
   ];
   for (const [oi, o] of options.entries()) {
     await ed.getByTestId(c1 + "-add-option").click();
-    await ed.getByTestId(c1 + "-option-" + oi + "-value").fill(o.value);
+    await fillField(ed.getByTestId(c1 + "-option-" + oi + "-value"), o.value);
     await fillLocalized(ed, c1 + "-option-" + oi + "-label", o.label);
   }
 
   await ed.getByTestId(g + "-add-child").click();
   const c2 = g + "-child-2";
-  await ed.getByTestId(c2 + "-key").fill("notes");
+  await fillField(ed.getByTestId(c2 + "-key"), "notes");
   await ed.getByTestId(c2 + "-type").selectOption("textarea");
   await fillLocalized(ed, c2 + "-label", { "zh-CN": "备注", en: "Notes", ja: "備考", es: "Notas" });
 
@@ -119,20 +120,20 @@ test("repeated groups slice 2: editor defines a group in the admin editor; revie
   await expect(ed.getByTestId(g + "-child-0-label-es")).toHaveValue("Nombre");
 
   // Invalid settings show inline issues and block publishing
-  await ed.getByTestId(g + "-max").fill("0");
+  await fillField(ed.getByTestId(g + "-max"), "0");
   await expect(ed.getByTestId(g + "-issues")).toContainText("GROUP_MAX_ITEMS_INVALID");
-  await ed.getByTestId(g + "-max").fill("3");
-  await ed.getByTestId(g + "-min").fill("4");
+  await fillField(ed.getByTestId(g + "-max"), "3");
+  await fillField(ed.getByTestId(g + "-min"), "4");
   await expect(ed.getByTestId(g + "-issues").locator("[data-code=GROUP_MAX_ITEMS_INVALID]")).toHaveCount(1);
-  await ed.getByTestId(g + "-min").fill("1");
-  await ed.getByTestId(g + "-child-2-key").fill("name");
+  await fillField(ed.getByTestId(g + "-min"), "1");
+  await fillField(ed.getByTestId(g + "-child-2-key"), "name");
   await expect(ed.getByTestId(g + "-issues").locator("[data-code=FIELD_KEY_DUPLICATE]")).toHaveCount(2);
   await saveDraft(ed, slug);
   await expect(ed.getByTestId("admin-checks-issues")).toContainText("FIELD_KEY_DUPLICATE");
   await expect(ed.getByTestId("admin-checks-issues")).not.toContainText("There is a problem with the definition.");
 
   // Remove the duplicate child key by restoring relation, then publish
-  await ed.getByTestId(g + "-child-2-key").fill("relation");
+  await fillField(ed.getByTestId(g + "-child-2-key"), "relation");
   await expect(ed.getByTestId(g + "-issues")).toHaveCount(0);
   await saveDraft(ed, slug);
   await expect(ed.getByTestId("admin-checks-ok")).toBeVisible();
@@ -150,13 +151,13 @@ test("repeated groups slice 2: editor defines a group in the admin editor; revie
   await app.goto("/f/" + slug + "?lang=en");
   await app.getByTestId("start-case").click();
   await expect(app.getByTestId("group-members")).toBeVisible({ timeout: 20_000 });
-  await app.getByTestId("field-applicantName").fill("Lin");
+  await fillField(app.getByTestId("field-applicantName"), "Lin");
   await app.getByTestId("group-members-add").click();
   await app.getByTestId("group-members-add").click();
-  await app.getByTestId("field-members-0-name").fill("Bo Lin");
+  await fillField(app.getByTestId("field-members-0-name"), "Bo Lin");
   await app.getByTestId("field-members-0-relation").selectOption("spouse");
-  await app.getByTestId("field-members-0-notes").fill("First line\nSecond line");
-  await app.getByTestId("field-members-1-name").fill("Cy Lin");
+  await fillField(app.getByTestId("field-members-0-notes"), "First line\nSecond line");
+  await fillField(app.getByTestId("field-members-1-name"), "Cy Lin");
   await app.getByTestId("field-members-1-relation").selectOption("child");
   await app.getByTestId("precheck").click();
   await expect(app.getByTestId("precheck-issues").locator("[data-severity=BLOCKING]")).toHaveCount(0, { timeout: 15_000 });
@@ -164,6 +165,8 @@ test("repeated groups slice 2: editor defines a group in the admin editor; revie
   await app.waitForURL(/\/confirm\//);
   await app.getByTestId("confirm-submit").click();
   await expect(app.getByTestId("status-group-members-item-1")).toBeVisible({ timeout: 15_000 });
+  // The status is also shown on /confirm/<id>; wait for the redirect to ?caseId=... before reading the case id.
+  await app.waitForURL(/caseId=/);
   const caseId = new URL(app.url()).searchParams.get("caseId") ?? app.url().split("/cases/")[1]?.split(/[/?#]/)[0];
   expect(caseId).toBeTruthy();
 

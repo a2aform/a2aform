@@ -147,6 +147,16 @@ export function localizeManifestForLocale(manifest: unknown, locale: string): Re
       if (Array.isArray(f.options)) {
         for (const o of f.options as Record<string, unknown>[]) if (o && typeof o === "object" && "label" in o) o.label = pick(o.label);
       }
+      // 重复分组（第三段）：子字段的标签、说明和选项标签同样按请求语言返回。
+      if (f.type === "group" && Array.isArray(f.fields)) {
+        for (const c of f.fields as Record<string, unknown>[]) {
+          if (!c || typeof c !== "object") continue;
+          for (const k of ["label", "help"]) if (k in c) c[k] = pick(c[k]);
+          if (Array.isArray(c.options)) {
+            for (const o of c.options as Record<string, unknown>[]) if (o && typeof o === "object" && "label" in o) o.label = pick(o.label);
+          }
+        }
+      }
     }
   }
   return out;
@@ -225,6 +235,19 @@ const PRECHECK_MESSAGES: Record<string, { message: string; suggestion: string }>
     suggestion: "Upload a clean copy of the file.",
   },
 };
+
+const GROUP_ITEM_KEY = /^[a-z][a-zA-Z0-9_]{0,63}\[\d+\](\.[a-z][a-zA-Z0-9_]{0,63})?$/;
+
+function groupItemInvalidValueCopy(language: string | undefined): { message: string; suggestion: string } {
+  const copies: Record<string, { message: string; suggestion: string }> = {
+    "zh-CN": { message: "这一条中的值无效。", suggestion: "请检查并改正这一条中的内容。" },
+    en: { message: "A value in this item is invalid.", suggestion: "Check and correct the values in this item." },
+    ja: { message: "この項目の値が無効です。", suggestion: "この項目の内容を確認して修正してください。" },
+    es: { message: "Un valor de este elemento no es válido.", suggestion: "Revisa y corrige los valores de este elemento." },
+  };
+  const l = language === "en" || language === "ja" || language === "es" ? language : "zh-CN";
+  return copies[l]!;
+}
 
 function isLoopbackHost(hostname: string): boolean {
   const h = hostname.trim().toLowerCase().split(":")[0] ?? "";
@@ -417,12 +440,17 @@ export function createDomainPrecheckEvaluator(): PrecheckEvaluator {
         };
       }
       const builtin = builtinIssueCopy(issue.code, ctx.language);
+      // 重复分组（第三段）：条目内的 INVALID_VALUE 此前固定返回英文；按请求语言返回四语文案。
+      const groupItemInvalid =
+        issue.code === "INVALID_VALUE" && typeof issue.key === "string" && GROUP_ITEM_KEY.test(issue.key)
+          ? groupItemInvalidValueCopy(ctx.language)
+          : null;
       return {
         key: issue.key,
         code: issue.code,
         severity: issue.severity,
-        message: builtin?.message ?? copy.message,
-        suggestion: builtin?.suggestion ?? copy.suggestion,
+        message: builtin?.message ?? groupItemInvalid?.message ?? copy.message,
+        suggestion: builtin?.suggestion ?? groupItemInvalid?.suggestion ?? copy.suggestion,
       };
     });
   };
@@ -458,7 +486,7 @@ export function createG02AuthResolver(resolver: PrincipalResolver, allowLocalNoO
         action = "precheckCase";
       } else if (url.pathname.endsWith("/confirmations")) {
         action = "requestConfirmation";
-      } else if (url.pathname.endsWith("/attachments")) {
+      } else if (url.pathname.endsWith("/attachments") || url.pathname.includes("/attachments/")) {
         action = "putAttachment";
       } else if (method === "POST" && url.pathname.endsWith("/cases")) {
         action = "createCase";

@@ -47,6 +47,10 @@ export function buildManifest(definition: FormDraft, formVersion: number, locale
             };
             const cHelp = pickText(c.help, locale, dl);
             if (cHelp) child.help = cHelp;
+            if (c.type === "attachment") {
+              child.maxBytes = c.maxBytes;
+              child.acceptedMediaTypes = [...(c.acceptedMediaTypes ?? [])];
+            }
             if (c.options) child.options = c.options.map((o) => ({ value: o.value, label: pickText(o.label, locale, dl) }));
             return child;
           });

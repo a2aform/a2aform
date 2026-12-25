@@ -43,6 +43,7 @@ export interface CaseEditorViewProps {
   initialOpenPaste?: boolean;
   onSaveFields: (fields: FieldsMap) => Promise<void>;
   onUploadAttachment: (key: string, file: UploadFileInput) => Promise<void>;
+  onDeleteAttachment?: (key: string) => Promise<void>;
   onSetManualReview: (reason: "alternativeUnavailable" | null) => Promise<void>;
   onRunPrecheck: () => Promise<Precheck>;
   onRequestConfirmation: (precheckId: string) => Promise<void>;
@@ -65,6 +66,7 @@ export function CaseEditorView({
   initialOpenPaste = false,
   onSaveFields,
   onUploadAttachment,
+  onDeleteAttachment,
   onSetManualReview,
   onRunPrecheck,
   onRequestConfirmation,
@@ -188,16 +190,59 @@ export function CaseEditorView({
     setErrorBanner(null);
   };
 
-  const handleGroupRemove = (field: Field, index: number) => {
-    setDraftValues((prev) => {
-      const current = Array.isArray(prev[field.key]) ? (prev[field.key] as GroupItemValue[]) : [];
-      const minItems = field.minItems ?? (field.required ? 1 : 0);
-      if (current.length <= minItems) return prev;
-      const next = current.filter((_, i) => i !== index);
-      return { ...prev, [field.key]: next };
-    });
+  const handleGroupRemove = async (field: Field, index: number) => {
+    const current = Array.isArray(draftValues[field.key]) ? (draftValues[field.key] as GroupItemValue[]) : [];
+    const minItems = field.minItems ?? (field.required ? 1 : 0);
+    if (current.length <= minItems) return;
+    const nextItems = current.filter((_, i) => i !== index);
+    const nextDraft: FieldsMap = { ...draftValues, [field.key]: nextItems };
+    setDraftValues(nextDraft);
     setSaveState("unsynced");
     setErrorBanner(null);
+
+    // Slice 5: if the removed item (or any trailing slot) has bound attachments, unbind & persist
+    // immediately so removed files are never inherited by a shifted item or orphaned.
+    const prefix = `${field.key}[`;
+    const affectedAtts = caseData.attachments.filter((a) => {
+      if (!a.key.startsWith(prefix)) return false;
+      const m = /^([^[]+)\[(\d+)\]\.(.+)$/.exec(a.key);
+      return Boolean(m && m[1] === field.key && Number(m[2]) >= index);
+    });
+    if (affectedAtts.length > 0) {
+      try {
+        if (onDeleteAttachment) {
+          for (const att of affectedAtts) {
+            const m = /^([^[]+)\[(\d+)\]\.(.+)$/.exec(att.key);
+            if (m && Number(m[2]) === index && index < current.length - 1) {
+              await onDeleteAttachment(att.key);
+            }
+          }
+        }
+        setSaveState("saving");
+        await onSaveFields(nextDraft);
+        setSaveState("saved");
+      } catch (err) {
+        setSaveState("unsynced");
+        setErrorBanner(err instanceof Error ? err.message : t("error.unknownResult"));
+      }
+    }
+  };
+
+  const handleDeleteFile = async (key: string) => {
+    if (!onDeleteAttachment) return;
+    setUploadErrors((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    try {
+      await onDeleteAttachment(key);
+    } catch (err) {
+      setUploadErrors((prev) => ({
+        ...prev,
+        [key]: err instanceof Error ? err.message : t("error.unknownResult"),
+      }));
+    }
   };
 
   const handleGroupChildChange = (groupKey: string, index: number, childKey: string, value: ScalarFieldValue) => {
@@ -587,7 +632,7 @@ export function CaseEditorView({
                                   size="sm"
                                   data-testid={`group-${field.key}-remove-${itemIdx}`}
                                   disabled={!canRemove}
-                                  onClick={() => handleGroupRemove(field, itemIdx)}
+                                  onClick={() => void handleGroupRemove(field, itemIdx)}
                                 >
                                   {t("group.removeItem")}
                                 </Button>
@@ -615,6 +660,9 @@ export function CaseEditorView({
                                       <span className="a2a-small">
                                         ({child.required ? t("common.required") : t("common.optional")})
                                       </span>
+                                      {child.webOnly ? (
+                                        <span className="a2a-badge a2a-badge-info">{t("field.webOnly")}</span>
+                                      ) : null}
                                     </label>
                                     {child.help ? (
                                       <p id={childHelpId} className="a2a-help">
@@ -622,7 +670,115 @@ export function CaseEditorView({
                                       </p>
                                     ) : null}
 
-                                    {child.type === "select" && child.options ? (
+                                    {child.type === "attachment" ? (() => {
+                                      const attKey = `${field.key}[${itemIdx}].${child.key}`;
+                                      const currentAtt = attByKey.get(attKey);
+                                      const attState = uploadStatus[attKey] ?? "idle";
+                                      const attErr = uploadErrors[attKey];
+                                      const formats = (child.acceptedMediaTypes ?? [])
+                                        .map((m) => m.split("/")[1]?.toUpperCase() ?? m)
+                                        .join(" / ");
+                                      const acceptAttr = (child.acceptedMediaTypes ?? []).join(",");
+                                      return (
+                                        <div
+                                          id={inputId}
+                                          data-testid={inputId}
+                                          tabIndex={-1}
+                                          className="a2a-attachment-box"
+                                          data-invalid={childBlocking || Boolean(attErr) || undefined}
+                                        >
+                                          {child.maxBytes ? (
+                                            <p className="a2a-small">
+                                              {t("editor.acceptedFormats", {
+                                                formats,
+                                                limit: formatBytes(child.maxBytes),
+                                              })}
+                                            </p>
+                                          ) : null}
+                                          {currentAtt ? (
+                                            <div className="a2a-row-between">
+                                              <span className="a2a-mono" style={{ fontWeight: 600 }}>
+                                                {t("editor.currentFile", { name: currentAtt.fileName })}
+                                              </span>
+                                              <div className="a2a-row">
+                                                <Button
+                                                  type="button"
+                                                  variant="ghost"
+                                                  size="sm"
+                                                  data-testid={`preview-${field.key}-${itemIdx}-${child.key}`}
+                                                  onClick={(e) => {
+                                                    setPreviewReturnEl(e.currentTarget);
+                                                    setPreviewAtt(currentAtt);
+                                                  }}
+                                                >
+                                                  {t("action.openFile")}
+                                                </Button>
+                                                {onDeleteAttachment ? (
+                                                  <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    data-testid={`remove-${field.key}-${itemIdx}-${child.key}`}
+                                                    onClick={() => void handleDeleteFile(attKey)}
+                                                  >
+                                                    {t("action.removeFile")}
+                                                  </Button>
+                                                ) : null}
+                                              </div>
+                                            </div>
+                                          ) : (
+                                            <p className="a2a-small">{t("editor.noAttachment")}</p>
+                                          )}
+                                          {attState === "uploading" ? (
+                                            <p className="a2a-small" role="status">
+                                              {t("file.uploading", { name: child.label })}
+                                            </p>
+                                          ) : attState === "checking" ? (
+                                            <p className="a2a-small" role="status">
+                                              {t("file.checking")}
+                                            </p>
+                                          ) : null}
+                                          {attErr ? (
+                                            <div className="a2a-field-error" role="alert">
+                                              <span>{attErr}</span>
+                                              {currentAtt ? (
+                                                <span className="a2a-small">
+                                                  {t("editor.previousKept", { name: currentAtt.fileName })}
+                                                </span>
+                                              ) : null}
+                                            </div>
+                                          ) : null}
+                                          <div className="a2a-row">
+                                            <label className="a2a-btn a2a-btn-secondary a2a-btn-sm a2a-file-input-wrap">
+                                              <span>
+                                                {currentAtt ? t("editor.replaceFile") : t("action.chooseFile")}
+                                              </span>
+                                              <input
+                                                ref={(el) => {
+                                                  fileInputRefs.current[attKey] = el;
+                                                }}
+                                                type="file"
+                                                data-testid={`upload-${field.key}-${itemIdx}-${child.key}`}
+                                                className="a2a-file-input"
+                                                accept={acceptAttr}
+                                                aria-label={`${child.label}: ${t("action.chooseFile")}`}
+                                                onChange={(e) => {
+                                                  const f = e.target.files?.[0];
+                                                  if (!f) return;
+                                                  void handleFileUpload(attKey, {
+                                                    name: f.name,
+                                                    size: f.size,
+                                                    type: f.type || "application/pdf",
+                                                    rawFile: f,
+                                                  });
+                                                  e.target.value = "";
+                                                }}
+                                              />
+                                            </label>
+                                          </div>
+                                        </div>
+                                      );
+                                    })() : child.type === "select" && child.options ? (
                                       <select
                                         id={inputId}
                                         data-testid={inputId}

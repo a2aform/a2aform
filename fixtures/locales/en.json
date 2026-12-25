@@ -24,6 +24,7 @@
   "action.chooseFile": "Choose file",
   "action.replaceProof": "Replace proof of signing",
   "action.openFile": "View full file",
+  "action.removeFile": "Remove file",
   "action.retry": "Try again",
   "action.contact": "Contact the reviewer",
   "action.web": "Continue in browser",
@@ -476,6 +477,11 @@
   "staffConsole.correctionState.OPEN": "Waiting for the applicant",
   "staffConsole.correctionState.RESOLVED": "Resolved",
   "staffConsole.correctionState.ESCALATED": "Escalated to a specialist",
+  "staffConsole.correctionRequestedAt": "Requested {time}",
+  "staffConsole.correctionResolvedAt": "Resolved {time}",
+  "staffConsole.correctionClosure.RESUBMITTED": "Resubmitted by the applicant",
+  "staffConsole.correctionClosure.SPECIALIST_RESOLVED": "Resolved by a specialist",
+  "staffConsole.correctionClosure.WITHDRAWN": "Case withdrawn",
   "staffConsole.requestCorrectionTitle": "Request a correction",
   "staffConsole.reasonPlaceholder": "Explain which item needs replacement...",
   "staffConsole.requestCorrection": "Request Correction",
@@ -547,5 +553,9 @@
   "admin.issue.NON_GROUP_PROPS": "Only repeated groups can have child fields or minimum/maximum items.",
   "admin.issue.FIELD_TYPE_INVALID": "Unknown field type.",
   "staffConsole.groupItem": "Item #{index}",
-  "staffConsole.groupNoItems": "No items"
+  "staffConsole.groupNoItems": "No items",
+  "staffConsole.correctionWholeGroup": "whole group",
+  "correction.scopeWholeGroup": "You can edit every item in this group, and add or remove items.",
+  "correction.scopeItem": "Only item #{index} can be changed; the other items and your other information stay the same.",
+  "correction.scopeChild": "Only “{child}” in item #{index} can be changed; everything else stays the same."
 }

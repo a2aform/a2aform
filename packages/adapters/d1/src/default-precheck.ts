@@ -144,6 +144,29 @@ export function defaultPrecheckEvaluator(ctx: PrecheckContext): PrecheckIssue[] 
           }
           for (const child of field.fields ?? []) {
             const itemKey = `${field.key}[${i}].${child.key}`;
+            if (child.type === "attachment") {
+              const att = attachments[itemKey];
+              if (!att) {
+                if (child.required) {
+                  pushIssue({
+                    key: itemKey,
+                    code: "MISSING",
+                    severity: "BLOCKING",
+                    message: `Required attachment "${child.label}" in item #${i + 1} is missing.`,
+                    suggestion: `Please upload "${child.label}" for item #${i + 1}.`,
+                  });
+                }
+              } else if (att.state !== "READY") {
+                pushIssue({
+                  key: itemKey,
+                  code: "INVALID_ATTACHMENT",
+                  severity: "BLOCKING",
+                  message: `Attachment "${child.label}" in item #${i + 1} is not ready.`,
+                  suggestion: `Please re-upload a valid file for "${child.label}" in item #${i + 1}.`,
+                });
+              }
+              continue;
+            }
             const cVal = item[child.key];
             const cEmpty = cVal === undefined || cVal === null || (typeof cVal === "string" && cVal.trim() === "");
             if (cEmpty) {
