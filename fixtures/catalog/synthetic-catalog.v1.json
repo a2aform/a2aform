@@ -1,0 +1,19 @@
+{
+  "format": "a2aform.synthetic-catalog.v1",
+  "purpose": "Synthetic catalog & 13 scenario index frozen in G00-A for parallel local development and testing. No unreviewed bulk dataset or real PII.",
+  "scenarios": [
+    { "id": "us-ds160", "code": "DS-160", "country": "US", "category": "visa", "publicAffairsPracticeOnly": true },
+    { "id": "us-1040", "code": "1040", "country": "US", "category": "tax", "publicAffairsPracticeOnly": true },
+    { "id": "cn-civil-loan", "code": "CN-CIVIL-LOAN", "country": "CN", "category": "court", "publicAffairsPracticeOnly": true },
+    { "id": "onboarding", "code": "HR-ONBOARD-01", "country": "GLOBAL", "category": "hr", "publicAffairsPracticeOnly": false },
+    { "id": "supplier", "code": "PROC-SUPPLIER-01", "country": "GLOBAL", "category": "procurement", "publicAffairsPracticeOnly": false },
+    { "id": "relocation", "code": "HR-RELOC-03", "country": "GLOBAL", "category": "hr", "publicAffairsPracticeOnly": false },
+    { "id": "event", "code": "COMM-EVENT-01", "country": "GLOBAL", "category": "community", "publicAffairsPracticeOnly": false },
+    { "id": "travel-expense", "code": "FIN-TRAVEL-01", "country": "GLOBAL", "category": "finance", "publicAffairsPracticeOnly": false },
+    { "id": "leave", "code": "HR-LEAVE-01", "country": "GLOBAL", "category": "hr", "publicAffairsPracticeOnly": false },
+    { "id": "device", "code": "IT-DEVICE-01", "country": "GLOBAL", "category": "hr", "publicAffairsPracticeOnly": false },
+    { "id": "club", "code": "EDU-CLUB-01", "country": "GLOBAL", "category": "education", "publicAffairsPracticeOnly": false },
+    { "id": "volunteer", "code": "COMM-VOL-01", "country": "GLOBAL", "category": "community", "publicAffairsPracticeOnly": false },
+    { "id": "asset-interest-disclosure", "code": "COMP-ASSET-01", "country": "GLOBAL", "category": "disclosure", "publicAffairsPracticeOnly": true }
+  ]
+}

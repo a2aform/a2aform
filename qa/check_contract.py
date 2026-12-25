@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 from collections import Counter
 import yaml
-from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 from openapi_spec_validator import validate
 
 BASE=Path(__file__).resolve().parents[1]
@@ -53,7 +53,7 @@ for path, actions in spec["paths"].items():
         check_media(expand(op.get("requestBody",{})).get("content",{}))
         for response in op["responses"].values():
             check_media(expand(response).get("content",{}))
-assert len(operations)==45  # 29 baseline + 9 round 4 operations (extraction review/corrections, admin domains) + 1 P1 operation (admin domain unbind) + 6 MCP OAuth discovery/registration/browser authorization operations
+assert len(operations)==54  # 45 prior operations + 9 Public Exchange API v1 operations frozen in G00-A
 print(f"OpenAPI 与内嵌样例通过，{len(spec['paths'])} 条路径，{len(operations)} 个操作。")
 def active_fields(fields, values):
     index = {f['key']: f for f in fields}
@@ -132,3 +132,95 @@ assert len(qa) >= 56
 assert all(len(r)==7 and all(r) for r in qa)
 assert [r[0] for r in qa]==[f"AF-{i:03d}" for i in range(1,len(qa)+1)]
 print("验收清单结构通过。用例数",dict(Counter(row[1] for row in qa)))
+with (BASE/"qa/th-acceptance.csv").open(encoding="utf-8-sig",newline="") as f:
+    th_qa=list(csv.reader(f))[1:]
+assert len(th_qa)==12 and [r[0] for r in th_qa]==[f"TH-{i:03d}" for i in range(1,13)]
+with (BASE/"qa/ex-acceptance.csv").open(encoding="utf-8-sig",newline="") as f:
+    ex_qa=list(csv.reader(f))[1:]
+assert len(ex_qa)==18 and [r[0] for r in ex_qa]==[f"EX-{i:02d}" for i in range(1,19)]
+# Positive and negative contract validation for Public Exchange API v1 schemas
+valid(spec["components"]["schemas"]["ContributionCreateRequest"], {
+    "kind": "blank_template",
+    "confirmedOutbound": True,
+    "title": "员工入职模板",
+    "purpose": "入职收集",
+    "jurisdiction": "GLOBAL",
+    "language": "zh-CN",
+    "category": "hr",
+    "license": {
+        "reusePolicy": "blank_redistributable",
+        "indexAllowed": True,
+        "redistributeOriginalAllowed": True,
+        "templateReuseAllowed": True,
+        "derivativeAllowed": True,
+        "translationAllowed": True,
+        "officialIntakeAuthorized": False,
+    },
+})
+for bad_payload in (
+    # Unconfirmed outbound contribution must fail
+    {
+        "kind": "blank_template",
+        "confirmedOutbound": False,
+        "title": "x",
+        "purpose": "y",
+        "jurisdiction": "US",
+        "language": "en",
+        "category": "hr",
+        "license": {
+            "reusePolicy": "blank_redistributable",
+            "indexAllowed": True,
+            "redistributeOriginalAllowed": True,
+            "templateReuseAllowed": True,
+            "derivativeAllowed": True,
+            "translationAllowed": True,
+            "officialIntakeAuthorized": False,
+        },
+    },
+    # Claiming officialIntakeAuthorized=True in contribution must fail
+    {
+        "kind": "blank_template",
+        "confirmedOutbound": True,
+        "title": "x",
+        "purpose": "y",
+        "jurisdiction": "US",
+        "language": "en",
+        "category": "hr",
+        "license": {
+            "reusePolicy": "blank_redistributable",
+            "indexAllowed": True,
+            "redistributeOriginalAllowed": True,
+            "templateReuseAllowed": True,
+            "derivativeAllowed": True,
+            "translationAllowed": True,
+            "officialIntakeAuthorized": True,
+        },
+    },
+    # Leaking private tenant/session field must fail additionalProperties: false
+    {
+        "kind": "blank_template",
+        "confirmedOutbound": True,
+        "title": "x",
+        "purpose": "y",
+        "jurisdiction": "US",
+        "language": "en",
+        "category": "hr",
+        "sessionCookie": "leaked",
+        "license": {
+            "reusePolicy": "blank_redistributable",
+            "indexAllowed": True,
+            "redistributeOriginalAllowed": True,
+            "templateReuseAllowed": True,
+            "derivativeAllowed": True,
+            "translationAllowed": True,
+            "officialIntakeAuthorized": False,
+        },
+    },
+):
+    try:
+        valid(spec["components"]["schemas"]["ContributionCreateRequest"], bad_payload)
+    except ValidationError:
+        pass
+    else:
+        raise AssertionError("invalid ContributionCreateRequest payload accepted")
+print("TH (12) 与 EX (18) 验收索引及交换契约正反例校验通过。")

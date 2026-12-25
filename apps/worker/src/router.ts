@@ -23,10 +23,14 @@ export interface WorkerDeps {
   identityRoutes?: SubRouter;
   /** G03: /api/v1/forms/*, /api/v1/cases/*, /api/v1/confirmations/* */
   casesRoutes?: SubRouter;
+  /** G03: /api/v1/catalog*, /api/v1/contributions*, /api/v1/reviews* */
+  catalogRoutes?: SubRouter;
   /** G05: /api/v1/admin/*, /api/v1/staff/* */
   staffRoutes?: SubRouter;
   /** G06: /.well-known/agent-card.json, /mcp, /a2a */
   agentRoutes?: SubRouter;
+  /** G07: /api/v1/distribution*, package download & sync endpoints */
+  distributionRoutes?: SubRouter;
   /** G07: queue consumer & cron sweeper */
   jobs?: JobsPort;
   clock?: ClockPort;
@@ -42,6 +46,14 @@ const SPA_SHELL_PATTERNS = [
   /^\/me(?:\/.*)?$/,
   /^\/staff(?:\/.*)?$/,
   /^\/admin(?:\/.*)?$/,
+  /^\/catalog(?:\/.*)?$/,
+  /^\/templates(?:\/.*)?$/,
+  /^\/simulate(?:\/.*)?$/,
+  /^\/workspace(?:\/.*)?$/,
+  /^\/builder(?:\/.*)?$/,
+  /^\/contributions(?:\/.*)?$/,
+  /^\/reviews(?:\/.*)?$/,
+  /^\/downloads(?:\/.*)?$/,
 ];
 
 function isStaticAssetPath(pathname: string): boolean {
@@ -351,6 +363,39 @@ export function createWorkerHandler(
           const res = await deps.casesRoutes.handle(rc);
           if (res) return res;
           throw new AppError("NOT_FOUND", "Case API endpoint not found.");
+        }
+
+        // 5b. Public catalog, distribution, contribution & moderation routes (G03 / G05 / G07)
+        if (pathname === "/api/v1/distribution" || pathname.startsWith("/api/v1/distribution/")) {
+          if (!deps.distributionRoutes) {
+            notImplementedLane("G07", pathname);
+          }
+          const res = await deps.distributionRoutes.handle(rc);
+          if (res) return res;
+          throw new AppError("NOT_FOUND", "Distribution endpoint not found.");
+        }
+
+        if (
+          pathname === "/api/v1/catalog" ||
+          pathname.startsWith("/api/v1/catalog/") ||
+          pathname === "/api/v1/contributions" ||
+          pathname.startsWith("/api/v1/contributions/") ||
+          pathname.startsWith("/api/v1/reviews/")
+        ) {
+          if (deps.distributionRoutes) {
+            const distRes = await deps.distributionRoutes.handle(rc);
+            if (distRes) return distRes;
+          }
+          if (deps.staffRoutes) {
+            const staffRes = await deps.staffRoutes.handle(rc);
+            if (staffRes) return staffRes;
+          }
+          if (!deps.catalogRoutes) {
+            notImplementedLane("G03", pathname);
+          }
+          const res = await deps.catalogRoutes.handle(rc);
+          if (res) return res;
+          throw new AppError("NOT_FOUND", "Catalog/contribution endpoint not found.");
         }
 
         // 6. Unknown /api/* MUST return structured 404 JSON, never SPA HTML 200

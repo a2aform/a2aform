@@ -2,6 +2,8 @@
 
 一条表单链接，让申请人和自己的 AI 看懂同一份要求。助手先检查材料，申请人核对后提交。经办人只退有问题的一项，补件沿用原单。
 
+**手动派工**　[执行 Skill](docs/skills/a2aform-catalog/SKILL.md) · [逐项任务卡](docs/skills/a2aform-catalog/references/tasks.md) 涵盖全球表单目录、开源下载、投稿和独立验收。这些文件描述待实现和待验收的工作。每个独立会话只接负责人指定的一张卡。
+
 **当前版本已包含可运行的 Web 应用和 Cloudflare Worker。** 仓库包含 React 网页（申请人、经办人和管理员界面，支持简体中文、English、日本語、Español）、TypeScript Worker（REST API、MCP 与 A2A 端点）、D1 迁移、OpenAPI、四语样例和验收工具。本地可以用 `wrangler dev --local` 启动。MVP 验收尚未完成：部分用例需要预发布环境或真实助手客户端，见[已知问题](docs/delivery/known-issues.md)和[验收执行记录](qa/results/acceptance-results.csv)。第三方品牌助手连接器尚未实测。开发分工见 [Grok 开工单](GROK.md)。
 
 A2A Form is an open-source application for form intake, user-confirmed submission and targeted corrections, with a React web app and a TypeScript Cloudflare Worker that can be run locally. The repository also includes the specification, contracts and test kit. The application targets Cloudflare Workers. [Apache-2.0](LICENSE).

@@ -2,8 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import { createWorkerHandler } from "../../../apps/worker/src/router.ts";
 import {
   AppError,
+  CATALOG_PERMISSIONS,
   CASE_STATUSES,
+  CONTRIBUTION_STATUSES,
+  DECLARATIVE_RULE_OPS,
+  EXTENDED_FIELD_TYPES,
+  EXTENDED_ROLES,
+  SIMULATION_SCENARIO_IDS,
   SUPPORTED_LOCALES,
+  TEMPLATE_LIFECYCLE_STATUSES,
+  createCatalogFixtureFakeClient,
   createFixtureFakeClient,
   errorResponse,
   formatErrorEnvelope,
@@ -335,5 +343,146 @@ describe("worker router", () => {
       dummyCtx,
     );
     expect(mounted.status).toBe(200);
+
+    const catalogSpa = await worker.fetch!(
+      cfReq("https://forms.example.org/catalog?lang=ja"),
+      env,
+      dummyCtx,
+    );
+    expect(catalogSpa.status).toBe(200);
+  });
+});
+
+describe("G00-A catalog & exchange frozen contracts", () => {
+  it("exposes complete frozen field, rule, role, permission, lifecycle, and 13 scenario enums", () => {
+    expect(EXTENDED_FIELD_TYPES.length).toBeGreaterThanOrEqual(29);
+    expect(DECLARATIVE_RULE_OPS).toHaveLength(26);
+    expect(SIMULATION_SCENARIO_IDS).toHaveLength(13);
+    expect(SIMULATION_SCENARIO_IDS).toContain("asset-interest-disclosure");
+    expect(TEMPLATE_LIFECYCLE_STATUSES).toHaveLength(7);
+    expect(CONTRIBUTION_STATUSES).toHaveLength(10);
+    expect(EXTENDED_ROLES).toHaveLength(13);
+    expect(CATALOG_PERMISSIONS).toHaveLength(25);
+  });
+
+  it("validates positive & negative catalog search, download license, contribution idempotency, self-review, revision conflict, and revocation", async () => {
+    let seq = 0;
+    const client = createCatalogFixtureFakeClient({
+      clock: {
+        now: () => new Date("2026-12-25T03:00:00Z"),
+        nowIso: () => "2026-12-25T03:00:00.000Z",
+      },
+      idGen: { nextId: (p) => `${p}_${++seq}` },
+    });
+
+    // DS160 and DS-160 hit the same resource
+    const q1 = await client.searchCatalog({ q: "DS160" });
+    const q2 = await client.searchCatalog({ q: "ds-160" });
+    expect(q1.items.map((i) => i.id)).toEqual(["us-ds160"]);
+    expect(q2.items.map((i) => i.id)).toEqual(["us-ds160"]);
+
+    // Practice-only / index-only resource rejects blank download
+    await expect(client.downloadCatalogTemplate("us-ds160", "1.0.0")).rejects.toMatchObject({
+      code: "LICENSE_RESTRICTED",
+      status: 403,
+    });
+
+    // Blank redistributable template succeeds anonymous download without officialIntakeAuthorized
+    const dl = await client.downloadCatalogTemplate("onboarding", "1.0.0");
+    expect(dl.license.officialIntakeAuthorized).toBe(false);
+    expect(dl.definition?.slug).toBe("onboarding");
+
+    // Expired cursor returns 410 CURSOR_EXPIRED
+    await expect(client.getCatalogManifest("expired")).rejects.toMatchObject({
+      code: "CURSOR_EXPIRED",
+      status: 410,
+    });
+
+    // Anonymous contribution rejected
+    const reqBody = {
+      kind: "blank_template" as const,
+      confirmedOutbound: true as const,
+      title: "入职现场领用版",
+      purpose: "员工入职信息收集",
+      jurisdiction: "GLOBAL",
+      language: "zh-CN",
+      category: "hr",
+      attribution: "Self-hosted Org A",
+      license: {
+        spdxId: "Apache-2.0",
+        reusePolicy: "blank_redistributable" as const,
+        indexAllowed: true,
+        redistributeOriginalAllowed: true,
+        templateReuseAllowed: true,
+        derivativeAllowed: true,
+        translationAllowed: true,
+        officialIntakeAuthorized: false,
+      },
+    };
+    await expect(
+      client.createContribution("anonymous", reqBody, "idem-ctb-00000001"),
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED", status: 401 });
+
+    // Idempotent contribution creation & payload conflict
+    const r1 = await client.createContribution("author_a", reqBody, "idem-ctb-00000001");
+    const r2 = await client.createContribution("author_a", reqBody, "idem-ctb-00000001");
+    expect(r2.contributionId).toBe(r1.contributionId);
+    await expect(
+      client.createContribution("author_a", { ...reqBody, title: "Changed" }, "idem-ctb-00000001"),
+    ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT", status: 409 });
+
+    // Self-review forbidden
+    await expect(
+      client.decideReview(
+        "author_a",
+        r1.contributionId,
+        { reviewedRevision: 1, decision: "APPROVE", reason: "self" },
+        "idem-rev-00000001",
+      ),
+    ).rejects.toMatchObject({ code: "SELF_REVIEW_FORBIDDEN", status: 403 });
+
+    // Reviewer 1 requests changes -> author submits revision 2 -> stale rev 1 decision rejected -> reviewer 2 approves rev 2
+    await client.decideReview(
+      "reviewer_1",
+      r1.contributionId,
+      { reviewedRevision: 1, decision: "REQUEST_CHANGES", reason: "Add attribution notes" },
+      "idem-rev-00000002",
+    );
+    const rev2 = await client.createContributionRevision(
+      "author_a",
+      r1.contributionId,
+      { expectedRevision: 1, versionNotes: "Added attribution" },
+      "idem-upd-00000001",
+    );
+    expect(rev2.revision).toBe(2);
+
+    await expect(
+      client.decideReview(
+        "reviewer_2",
+        r1.contributionId,
+        { reviewedRevision: 1, decision: "APPROVE", reason: "stale" },
+        "idem-rev-00000003",
+      ),
+    ).rejects.toMatchObject({ code: "REVISION_CONFLICT", status: 409 });
+
+    const approved = await client.decideReview(
+      "reviewer_2",
+      r1.contributionId,
+      { reviewedRevision: 2, decision: "APPROVE", reason: "Verified clean" },
+      "idem-rev-00000004",
+    );
+    expect(approved.status).toBe("PUBLISHED");
+    expect(approved.publishedCatalogId).toBeTruthy();
+
+    // Delist/revocation blocks further download
+    await client.decideReview(
+      "reviewer_2",
+      r1.contributionId,
+      { reviewedRevision: 2, decision: "DELIST", reason: "Withdrawn upstream" },
+      "idem-rev-00000005",
+    );
+    await expect(
+      client.downloadCatalogTemplate(approved.publishedCatalogId!, approved.publishedVersion!),
+    ).rejects.toMatchObject({ code: "RESOURCE_REVOKED", status: 410 });
   });
 });

@@ -97,9 +97,83 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
 
   let content: ReactNode;
   switch (route.kind) {
-    case "home":
-      content = <HomePage />;
+    case "home": {
+      const CustomHome = mounts.HomePage;
+      content = CustomHome ? <CustomHome onNavigate={navigate} /> : <HomePage />;
       break;
+    }
+    case "catalog": {
+      const CatalogPage = mounts.CatalogPage;
+      content = CatalogPage ? <CatalogPage onNavigate={navigate} /> : <HomePage />;
+      break;
+    }
+    case "catalogItem": {
+      const CatalogItemPage = mounts.CatalogItemPage;
+      content = CatalogItemPage ? (
+        <CatalogItemPage resourceId={route.resourceId} onNavigate={navigate} />
+      ) : (
+        <HomePage />
+      );
+      break;
+    }
+    case "simulate": {
+      const SimulatePage = mounts.SimulatePage;
+      content = SimulatePage ? (
+        <SimulatePage slug={route.slug} onNavigate={navigate} />
+      ) : (
+        <HomePage />
+      );
+      break;
+    }
+    case "workspace": {
+      const WorkspacePage = mounts.WorkspacePage;
+      content = WorkspacePage ? (
+        <WorkspacePage section={route.section} onNavigate={navigate} />
+      ) : (
+        <ApplicantApp
+          key={`workspace-${initialLocale}`}
+          slug="relocation"
+          client={applicantClient}
+          initialLocale={initialLocale}
+          initialRoute={{ name: "my-cases" }}
+        />
+      );
+      break;
+    }
+    case "downloads": {
+      const DownloadsPage = mounts.DownloadsPage;
+      content = DownloadsPage ? <DownloadsPage onNavigate={navigate} /> : <HomePage />;
+      break;
+    }
+    case "builder": {
+      const BuilderPage = mounts.BuilderPage;
+      content = BuilderPage ? (
+        <BuilderPage slug={route.slug} onNavigate={navigate} />
+      ) : route.slug ? (
+        <AdminFormEditor slug={route.slug} onNavigate={navigate} />
+      ) : (
+        <AdminFormsList onNavigate={navigate} />
+      );
+      break;
+    }
+    case "contributions": {
+      const ContributionsPage = mounts.ContributionsPage;
+      content = ContributionsPage ? (
+        <ContributionsPage contributionId={route.contributionId} onNavigate={navigate} />
+      ) : (
+        <AdminFormsList onNavigate={navigate} />
+      );
+      break;
+    }
+    case "reviews": {
+      const ReviewsPage = mounts.ReviewsPage;
+      content = ReviewsPage ? (
+        <ReviewsPage reviewId={route.reviewId} onNavigate={navigate} />
+      ) : (
+        <StaffConsoleApp view="staff-queue" onNavigate={navigate} />
+      );
+      break;
+    }
     case "form": {
       const FormPage = mounts.FormPage;
       const initialRoute: ApplicantRoute = queryCaseId
