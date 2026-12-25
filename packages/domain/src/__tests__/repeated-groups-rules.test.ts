@@ -123,4 +123,50 @@ describe("repeated group precheck validation", () => {
     assert.equal(r.passed, true);
     assert.deepEqual(r.issueMap, {});
   });
+
+  it("validates attachment children inside repeated group items (slice 5)", () => {
+    const formWithAtt: FormDefinition = {
+      ...FORM,
+      fields: [
+        FORM.fields[0]!,
+        {
+          ...FORM.fields[1]!,
+          fields: [
+            ...(FORM.fields[1]!.fields ?? []),
+            { key: "receipt", type: "attachment", required: true },
+          ],
+        },
+      ],
+    };
+    const item = { title: "Hotel", amount: 120, spentOn: "2026-05-01", category: "travel" };
+    const rMissing = evaluatePrecheck(
+      makeState({ applicantName: "Alice" }, { expenses: [item] }),
+      formWithAtt,
+      noAtt,
+    );
+    assert.equal(rMissing.passed, false);
+    assert.equal(rMissing.issueMap["expenses[0].receipt"], "MISSING");
+
+    const rUnsafe = evaluatePrecheck(
+      makeState({ applicantName: "Alice", "expenses[0].receipt": "att_bad" }, { expenses: [item] }),
+      formWithAtt,
+      (k, id) =>
+        k === "expenses[0].receipt" && id === "att_bad"
+          ? { attachmentId: "att_bad", fieldKey: k, fileName: "bad.pdf", scanStatus: "REJECTED" }
+          : undefined,
+    );
+    assert.equal(rUnsafe.passed, false);
+    assert.equal(rUnsafe.issueMap["expenses[0].receipt"], "UNSAFE_ATTACHMENT");
+
+    const rPass = evaluatePrecheck(
+      makeState({ applicantName: "Alice", "expenses[0].receipt": "att_ok" }, { expenses: [item] }),
+      formWithAtt,
+      (k, id) =>
+        k === "expenses[0].receipt" && id === "att_ok"
+          ? { attachmentId: "att_ok", fieldKey: k, fileName: "ok.pdf", scanStatus: "CLEAN" }
+          : undefined,
+    );
+    assert.equal(rPass.passed, true);
+    assert.deepEqual(rPass.issueMap, {});
+  });
 });

@@ -85,8 +85,11 @@ describe("repeated groups slice 2: admin editor model", () => {
     expect(codes({ ...ok, maxItems: 51 })).toEqual(["GROUP_MAX_ITEMS_INVALID"]);
     expect(codes({ ...ok, minItems: 1.5 })).toEqual(["GROUP_MIN_ITEMS_INVALID"]);
     expect(codes({ ...ok, required: true, minItems: 0 })).toEqual(["GROUP_MIN_ITEMS_INVALID"]);
-    expect(codes({ ...ok, fields: [newGroupChild("text", "Bad key"), newGroupChild("text", "dup"), newGroupChild("text", "dup"), newGroupChild("attachment", "file"), newGroupChild("select", "sel")] }))
+    expect(codes({ ...ok, fields: [newGroupChild("text", "Bad key"), newGroupChild("text", "dup"), newGroupChild("text", "dup"), newGroupChild("unknown" as never, "file"), newGroupChild("select", "sel")] }))
       .toEqual(["FIELD_KEY_INVALID@0", "FIELD_KEY_DUPLICATE@1", "FIELD_KEY_DUPLICATE@2", "GROUP_CHILD_TYPE_INVALID@3", "SELECT_OPTIONS_INVALID@4"]);
+    expect(codes({ ...ok, fields: [newGroupChild("attachment", "receipt")] })).toEqual([]);
+    expect(codes({ ...ok, fields: [{ ...newGroupChild("attachment", "receipt"), acceptedMediaTypes: [], maxBytes: 0 }] }))
+      .toEqual(["ATTACHMENT_MEDIA_TYPES_INVALID@0", "ATTACHMENT_MAX_BYTES_INVALID@0"]);
     expect(codes(ok, [ok, { ...ok }])).toEqual(["FIELD_KEY_DUPLICATE"]);
     expect(groupEditorIssues(newField("text", "x"))).toEqual([]);
   });

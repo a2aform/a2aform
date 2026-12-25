@@ -67,13 +67,23 @@ export function normalizeDraft(input: unknown, slug: string): { draft: FormDraft
     return out;
   };
 
-  const fieldText = (f: Raw, key: "label" | "help"): LocalizedText | undefined => {
+  // Repeated groups leftover: in legacy locales-map drafts, child texts live under the group's
+  // entry in locales[l].fields[..].fields, not at the top level.
+  const localeEntry = (l: Locale, f: Raw, parentKey?: string): Raw | undefined => {
+    const top = ((locales?.[l]?.fields as Raw[] | undefined) ?? []);
+    if (parentKey === undefined) return top.find((x) => x.key === f.key);
+    const parent = top.find((x) => x.key === parentKey);
+    const kids = parent && Array.isArray(parent.fields) ? (parent.fields as Raw[]) : [];
+    return kids.find((x) => x.key === f.key) ?? top.find((x) => x.key === f.key);
+  };
+
+  const fieldText = (f: Raw, key: "label" | "help", parentKey?: string): LocalizedText | undefined => {
     const base = f[key];
     if (isLocalizedObject(base)) return { ...(base as LocalizedText) };
     const out: LocalizedText = {};
     if (locales) {
       for (const l of LOCALES) {
-        const lf = ((locales[l]?.fields as Raw[] | undefined) ?? []).find((x) => x.key === f.key);
+        const lf = localeEntry(l, f, parentKey);
         const v = lf?.[key];
         if (typeof v === "string" && v.trim()) out[l] = v;
       }
@@ -83,16 +93,16 @@ export function normalizeDraft(input: unknown, slug: string): { draft: FormDraft
   };
 
   const rawFields = Array.isArray(raw.fields) ? (raw.fields as Raw[]) : [];
-  const normalizeField = (f: Raw): FieldDefinition => {
+  const normalizeField = (f: Raw, parentKey?: string): FieldDefinition => {
     const out: FieldDefinition = {
       ...(f as unknown as FieldDefinition),
       key: String(f.key ?? ""),
       type: (f.type as FieldType) ?? "text",
       required: Boolean(f.required),
       webOnly: Boolean(f.webOnly),
-      label: fieldText(f, "label") ?? {},
+      label: fieldText(f, "label", parentKey) ?? {},
     };
-    const help = fieldText(f, "help");
+    const help = fieldText(f, "help", parentKey);
     if (help) out.help = help;
     else delete out.help;
     if (Array.isArray(f.options)) {
@@ -102,7 +112,7 @@ export function normalizeDraft(input: unknown, slug: string): { draft: FormDraft
         else {
           if (locales) {
             for (const l of LOCALES) {
-              const lf = ((locales[l]?.fields as Raw[] | undefined) ?? []).find((x) => x.key === f.key);
+              const lf = localeEntry(l, f, parentKey);
               const lo = ((lf?.options as Raw[] | undefined) ?? []).find((x) => x.value === o.value);
               if (typeof lo?.label === "string") label[l] = lo.label;
             }
@@ -116,7 +126,7 @@ export function normalizeDraft(input: unknown, slug: string): { draft: FormDraft
     // labels, help and option labels are editable. Other fields are left as before.
     if (out.type === "group" && Array.isArray(f.fields)) {
       const kids = f.fields as Raw[];
-      out.fields = kids.map((c) => normalizeField(c));
+      out.fields = kids.map((c) => normalizeField(c, out.key));
     }
     return out;
   };
@@ -169,10 +179,15 @@ export function newField(type: FieldType, key = ""): FieldDefinition {
 export function newGroupChild(type: FieldType, key = ""): FieldDefinition {
   const c: FieldDefinition = { key, type, required: false, webOnly: false, label: {} };
   if (type === "select") c.options = [];
+  if (type === "attachment") {
+    c.maxBytes = MAX_ATTACHMENT_BYTES;
+    c.acceptedMediaTypes = [...MEDIA_TYPES];
+    c.pasteAllowed = false;
+  }
   return c;
 }
 
-export const GROUP_CHILD_TYPES: FieldType[] = ["text", "textarea", "number", "date", "boolean", "select"];
+export const GROUP_CHILD_TYPES: FieldType[] = ["text", "textarea", "number", "date", "boolean", "select", "attachment"];
 export const MAX_GROUP_ITEMS = 50;
 
 export interface GroupEditorIssue {
@@ -205,6 +220,15 @@ export function groupEditorIssues(f: FieldDefinition, allFields: FieldDefinition
     else if (children.filter((x) => x.key === c.key).length > 1) out.push({ code: "FIELD_KEY_DUPLICATE", child: j });
     if (c.type === "group") out.push({ code: "GROUP_NESTED_NOT_SUPPORTED", child: j });
     else if (!GROUP_CHILD_TYPES.includes(c.type)) out.push({ code: "GROUP_CHILD_TYPE_INVALID", child: j });
+    if (c.type === "attachment") {
+      const mt = c.acceptedMediaTypes;
+      if (!Array.isArray(mt) || mt.length === 0 || new Set(mt).size !== mt.length || mt.some((t) => !(MEDIA_TYPES as readonly string[]).includes(t))) {
+        out.push({ code: "ATTACHMENT_MEDIA_TYPES_INVALID", child: j });
+      }
+      if (!Number.isInteger(c.maxBytes) || (c.maxBytes as number) < 1 || (c.maxBytes as number) > MAX_ATTACHMENT_BYTES) {
+        out.push({ code: "ATTACHMENT_MAX_BYTES_INVALID", child: j });
+      }
+    }
     if (c.type === "select") {
       const opts = c.options ?? [];
       if (opts.length === 0 || new Set(opts.map((o) => o.value)).size !== opts.length) out.push({ code: "SELECT_OPTIONS_INVALID", child: j });
@@ -242,6 +266,14 @@ export function changeGroupChildType(c: FieldDefinition, type: FieldType): Field
   const out: FieldDefinition = { ...c, type };
   if (type !== "select") delete out.options;
   else out.options = out.options ?? [];
+  if (type !== "attachment") {
+    delete out.maxBytes;
+    delete out.acceptedMediaTypes;
+  } else {
+    out.maxBytes = out.maxBytes ?? MAX_ATTACHMENT_BYTES;
+    out.acceptedMediaTypes = out.acceptedMediaTypes ?? [...MEDIA_TYPES];
+    out.pasteAllowed = false;
+  }
   return out;
 }
 

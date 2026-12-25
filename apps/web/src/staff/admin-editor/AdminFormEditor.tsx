@@ -1,5 +1,5 @@
 // A2A Form · 管理后台 SPA：表单草案编辑、字段与四语内容、校验规则、预览、发布新版本与入口开关。
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useI18n } from "../../lib/i18n.tsx";
 import {
   adminRequest,
@@ -49,6 +49,17 @@ interface DraftInfo {
   issues: Issue[];
   publishCheck: PublishCheck;
 }
+interface PreviewField {
+  key: string;
+  label: string;
+  type: string;
+  required: boolean;
+  help?: string;
+  options?: { value: string; label: string }[];
+  /** Repeated groups: child fields. */
+  fields?: PreviewField[];
+}
+
 interface Scenario {
   name: "normal" | "missing" | "exception";
   locale: Locale;
@@ -57,10 +68,10 @@ interface Scenario {
     title: string;
     recipient: string;
     purpose: string;
-    fields: { key: string; label: string; type: string; required: boolean; help?: string; options?: { value: string; label: string }[] }[];
+    fields: PreviewField[];
     rules: RuleDefinition[];
   };
-  sample: { fields: Record<string, string>; attachments: Record<string, string>; issues: { key: string; code: string }[] };
+  sample: { fields: Record<string, string | Record<string, string>[]>; attachments: Record<string, string>; issues: { key: string; code: string }[] };
 }
 
 const FIELD_TYPES: FieldType[] = ["text", "textarea", "date", "number", "boolean", "select", "attachment", "group"];
@@ -615,6 +626,25 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
                           </div>
                           <LocalizedInputs legend={t("admin.field.label")} value={c.label} testId={cp + "-label"} onChange={(v) => setChild(j, (x) => { x.label = v; })} />
                           <LocalizedInputs legend={t("admin.field.help")} value={c.help} testId={cp + "-help"} onChange={(v) => setChild(j, (x) => { if (Object.keys(v).length) x.help = v; else delete x.help; })} />
+                          {c.type === "attachment" ? (
+                            <div className="admin-grid-3" data-testid={cp + "-attachment"}>
+                              <div className="a2a-field">
+                                <label className="a2a-label" htmlFor={cp + "-mb"}>{t("admin.field.maxMb")}</label>
+                                <input id={cp + "-mb"} className="a2a-input" type="number" min={0.1} max={10} step={0.1} data-testid={cp + "-maxmb"} value={c.maxBytes ? Math.round((c.maxBytes / (1024 * 1024)) * 100) / 100 : ""} onChange={(e) => setChild(j, (x) => { x.maxBytes = e.target.value === "" ? 0 : Math.round(Number(e.target.value) * 1024 * 1024); })} />
+                              </div>
+                              <fieldset className="admin-localized">
+                                <legend>{t("admin.field.mediaTypes")}</legend>
+                                <div className="admin-checks">
+                                  {MEDIA_TYPES.map((m) => (
+                                    <label key={m} className="admin-check">
+                                      <input type="checkbox" data-testid={cp + "-media-" + m.split("/")[1]} checked={(c.acceptedMediaTypes ?? []).includes(m)} onChange={(e) => setChild(j, (x) => { const cur = x.acceptedMediaTypes ?? []; x.acceptedMediaTypes = e.target.checked ? [...new Set([...cur, m])] : cur.filter((y) => y !== m); })} />
+                                      {t("admin.media." + m.split("/")[1])}
+                                    </label>
+                                  ))}
+                                </div>
+                              </fieldset>
+                            </div>
+                          ) : null}
                           {c.type === "select" ? (
                             <fieldset className="admin-localized" data-testid={cp + "-options"}>
                               <legend>{t("admin.field.options")}</legend>
@@ -865,7 +895,37 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
                   return (
                     <div key={f.key}>
                       <dt className="a2a-dt">{f.label}{f.required ? " *" : ""}</dt>
-                      <dd className="a2a-dd">{v ?? "—"}{issue ? <span className="a2a-badge a2a-badge-attention"> {issue.code}</span> : null}</dd>
+                      <dd className="a2a-dd" data-testid={`admin-preview-value-${f.key}`}>
+                        {f.type === "group" && Array.isArray(v) ? (
+                          <div className="a2a-group-summary" data-testid={`admin-preview-group-${f.key}`}>
+                            {v.length === 0 ? "—" : v.map((item, idx) => (
+                              <div key={idx} className="a2a-group-summary-item">
+                                <div className="a2a-group-summary-title">{t("group.itemTitle", { index: idx + 1 })}</div>
+                                <dl className="a2a-dl a2a-group-summary-dl">
+                                  {(f.fields ?? []).map((child) => {
+                                    const cv = item?.[child.key];
+                                    const shown =
+                                      cv === undefined || cv === null || cv === ""
+                                        ? "—"
+                                        : child.type === "boolean"
+                                          ? t(cv === "true" ? "common.yes" : "common.no")
+                                          : child.type === "select"
+                                            ? child.options?.find((o) => o.value === cv)?.label ?? cv
+                                            : cv;
+                                    return (
+                                      <React.Fragment key={child.key}>
+                                        <dt className="a2a-dt">{child.label}</dt>
+                                        <dd className={child.type === "textarea" ? "a2a-dd a2a-prewrap" : "a2a-dd"}>{shown}</dd>
+                                      </React.Fragment>
+                                    );
+                                  })}
+                                </dl>
+                              </div>
+                            ))}
+                          </div>
+                        ) : Array.isArray(v) ? String(v.length) : (v ?? "—")}
+                        {issue ? <span className="a2a-badge a2a-badge-attention"> {issue.code}</span> : null}
+                      </dd>
                     </div>
                   );
                 })}

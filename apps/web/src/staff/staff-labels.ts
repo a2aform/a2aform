@@ -41,8 +41,44 @@ export function staffFieldInfo(form: StaffFormInfo | null | undefined, key: stri
 
 /** Localized field or attachment label of the case's form; the key only when no label exists. */
 export function staffFieldLabel(form: StaffFormInfo | null | undefined, key: string, locale: string): string {
+  const m = /^([^[]+)\[(\d+)\](?:\.(.+))?$/.exec(key);
+  if (m) {
+    const g = staffFieldInfo(form, m[1]!);
+    const dl = form?.defaultLanguage;
+    const gLabel = pickLocalized(g?.label, locale, dl) || m[1]!;
+    const idx = Number(m[2]!) + 1;
+    if (!m[3]) return `${gLabel} #${idx}`;
+    const c = g?.fields?.find((x) => x.key === m[3]);
+    const cLabel = pickLocalized(c?.label, locale, dl) || m[3]!;
+    return `${gLabel} #${idx} · ${cLabel}`;
+  }
   const f = staffFieldInfo(form, key);
   return pickLocalized(f?.label, locale, form?.defaultLanguage) || key;
+}
+
+/**
+ * Round 24: a correction target as the reviewer picked it: a plain field, a whole repeated group,
+ * one item (groupKey[index]) or one child of one item (groupKey[index].childKey), localized.
+ */
+export function staffCorrectionTargetLabel(
+  form: StaffFormInfo | null | undefined,
+  key: string,
+  locale: string,
+  t: Translate,
+): string {
+  const m = /^([^[]+)\[(\d+)\](?:\.(.+))?$/.exec(key);
+  if (m) {
+    const g = staffFieldInfo(form, m[1]!);
+    const gLabel = pickLocalized(g?.label, locale, form?.defaultLanguage) || m[1]!;
+    const item = t("staffConsole.groupItem", { index: Number(m[2]!) + 1 });
+    if (!m[3]) return gLabel + " · " + item;
+    const c = g?.fields?.find((x) => x.key === m[3]);
+    const cLabel = pickLocalized(c?.label, locale, form?.defaultLanguage) || m[3]!;
+    return gLabel + " · " + item + " · " + cLabel;
+  }
+  const label = staffFieldLabel(form, key, locale);
+  const f = staffFieldInfo(form, key);
+  return f?.type === "group" ? label + " (" + t("staffConsole.correctionWholeGroup") + ")" : label;
 }
 
 export function staffFormTitle(form: StaffFormInfo | null | undefined, locale: string, fallback: string): string {
@@ -143,11 +179,19 @@ function childValue(child: StaffFormFieldInfo | undefined, value: unknown, local
  * stored child keys the definition does not describe. Returns null when the value is not an array,
  * so callers can fall back to the plain value rendering.
  */
-export function staffGroupItems(form: StaffFormInfo | null | undefined, key: string, value: unknown, locale: string, t: Translate): StaffGroupItemRow[] | null {
+export function staffGroupItems(
+  form: StaffFormInfo | null | undefined,
+  key: string,
+  value: unknown,
+  locale: string,
+  t: Translate,
+  attachments?: ReadonlyArray<{ key: string; fileName: string }>,
+): StaffGroupItemRow[] | null {
   if (!Array.isArray(value)) return null;
   const group = staffFieldInfo(form, key);
   const children = group?.fields ?? [];
   const dl = form?.defaultLanguage ?? "zh-CN";
+  const attMap = new Map((attachments ?? []).map((a) => [a.key, a.fileName]));
   return value.map((item, index) => {
     const obj = item && typeof item === "object" && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
     const known = new Set(children.map((c) => c.key));
@@ -156,10 +200,11 @@ export function staffGroupItems(form: StaffFormInfo | null | undefined, key: str
       index,
       children: keys.map((ck) => {
         const child = children.find((c) => c.key === ck);
+        const attName = child?.type === "attachment" ? attMap.get(`${key}[${index}].${ck}`) : undefined;
         return {
           key: ck,
           label: pickLocalized(child?.label, locale, dl) || ck,
-          value: childValue(child, obj[ck], locale, dl, t),
+          value: child?.type === "attachment" ? (attName ?? t("common.none")) : childValue(child, obj[ck], locale, dl, t),
           multiline: child?.type === "textarea",
         };
       }),

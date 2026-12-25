@@ -174,6 +174,20 @@ export function evaluatePrecheck(
         const rec = item as Record<string, unknown>;
         for (const child of children) {
           const itemKey = `${field.key}[${i}].${child.key}`;
+          if (child.type === "attachment") {
+            const attId = data[itemKey];
+            if (!attId) {
+              if (child.required) issues[itemKey] = "MISSING";
+            } else {
+              const meta = lookupAttachment(itemKey, attId);
+              if (!meta || meta.scanStatus === "PENDING") {
+                issues[itemKey] = "INVALID_ATTACHMENT";
+              } else if (meta.scanStatus === "REJECTED") {
+                issues[itemKey] = "UNSAFE_ATTACHMENT";
+              }
+            }
+            continue;
+          }
           const rawVal = rec[child.key];
           const isEmpty =
             rawVal === undefined ||

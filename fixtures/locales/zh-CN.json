@@ -24,6 +24,7 @@
   "action.chooseFile": "选择文件",
   "action.replaceProof": "更换签署证明",
   "action.openFile": "查看完整文件",
+  "action.removeFile": "移除文件",
   "action.retry": "重试",
   "action.contact": "联系经办人",
   "action.web": "在网页上继续",
@@ -476,6 +477,11 @@
   "staffConsole.correctionState.OPEN": "等待申请人补交",
   "staffConsole.correctionState.RESOLVED": "已补交",
   "staffConsole.correctionState.ESCALATED": "待专员跟进",
+  "staffConsole.correctionRequestedAt": "发起时间：{time}",
+  "staffConsole.correctionResolvedAt": "完成时间：{time}",
+  "staffConsole.correctionClosure.RESUBMITTED": "申请人已重新提交",
+  "staffConsole.correctionClosure.SPECIALIST_RESOLVED": "专员已处理",
+  "staffConsole.correctionClosure.WITHDRAWN": "案件已撤回",
   "staffConsole.requestCorrectionTitle": "要求补件",
   "staffConsole.reasonPlaceholder": "请说明哪一项需要修改或补交……",
   "staffConsole.requestCorrection": "要求补件",
@@ -547,5 +553,9 @@
   "admin.issue.NON_GROUP_PROPS": "只有重复分组可以设置子字段或最少/最多项数。",
   "admin.issue.FIELD_TYPE_INVALID": "未知的字段类型。",
   "staffConsole.groupItem": "第 {index} 项",
-  "staffConsole.groupNoItems": "无项目"
+  "staffConsole.groupNoItems": "无项目",
+  "staffConsole.correctionWholeGroup": "整个分组",
+  "correction.scopeWholeGroup": "可以修改这个分组的所有条目，也可以增删条目。",
+  "correction.scopeItem": "只能修改第 {index} 项；其他条目和其他内容保持不变。",
+  "correction.scopeChild": "只能修改第 {index} 项的“{child}”；其他内容保持不变。"
 }

@@ -486,7 +486,7 @@ export function createG02AuthResolver(resolver: PrincipalResolver, allowLocalNoO
         action = "precheckCase";
       } else if (url.pathname.endsWith("/confirmations")) {
         action = "requestConfirmation";
-      } else if (url.pathname.endsWith("/attachments")) {
+      } else if (url.pathname.endsWith("/attachments") || url.pathname.includes("/attachments/")) {
         action = "putAttachment";
       } else if (method === "POST" && url.pathname.endsWith("/cases")) {
         action = "createCase";

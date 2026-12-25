@@ -144,8 +144,20 @@ export function validateDefinition(draft: FormDraft): DefinitionIssue[] {
           }
           if (typeof c.required !== "boolean") issues.push(issue("FIELD_REQUIRED_INVALID", cPath + ".required", { key: c.key }));
           if (typeof c.webOnly !== "boolean") issues.push(issue("FIELD_WEBONLY_INVALID", cPath + ".webOnly", { key: c.key }));
-          if (c.acceptedMediaTypes !== undefined) issues.push(issue("NON_ATTACHMENT_MEDIA_TYPES", cPath + ".acceptedMediaTypes", { key: c.key }));
-          if (c.maxBytes !== undefined) issues.push(issue("NON_ATTACHMENT_MAX_BYTES", cPath + ".maxBytes", { key: c.key }));
+          if (c.type === "attachment") {
+            const mt = c.acceptedMediaTypes;
+            if (!Array.isArray(mt) || mt.length === 0 || new Set(mt).size !== mt.length || mt.some((t) => !(MEDIA_TYPES as readonly string[]).includes(t))) {
+              issues.push(issue("ATTACHMENT_MEDIA_TYPES_INVALID", cPath + ".acceptedMediaTypes", { key: c.key }));
+            }
+            if (!Number.isInteger(c.maxBytes) || (c.maxBytes as number) < 1 || (c.maxBytes as number) > MAX_ATTACHMENT_BYTES) {
+              issues.push(issue("ATTACHMENT_MAX_BYTES_INVALID", cPath + ".maxBytes", { key: c.key }));
+            }
+            if (c.pasteAllowed) issues.push(issue("PASTE_NOT_ALLOWED", cPath + ".pasteAllowed", { key: c.key }));
+          } else {
+            if (c.acceptedMediaTypes !== undefined) issues.push(issue("NON_ATTACHMENT_MEDIA_TYPES", cPath + ".acceptedMediaTypes", { key: c.key }));
+            if (c.maxBytes !== undefined) issues.push(issue("NON_ATTACHMENT_MAX_BYTES", cPath + ".maxBytes", { key: c.key }));
+          }
+          if (c.webOnly && c.pasteAllowed) issues.push(issue("PASTE_NOT_ALLOWED", cPath + ".pasteAllowed", { key: c.key }));
           if (c.fields !== undefined || c.minItems !== undefined || c.maxItems !== undefined) {
             issues.push(issue("NON_GROUP_PROPS", cPath, { key: c.key }));
           }

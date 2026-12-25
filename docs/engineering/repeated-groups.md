@@ -44,7 +44,7 @@ export interface FieldDefinition {
 - `type === "group"` **must** define a non-empty `fields` array of child `FieldDefinition` items.
 - Allowed child field types in Slice 1: `text`, `textarea`, `number`, `date`, `boolean`, `select`.
 - Nested groups (`child.type === "group"`) are **rejected** (`GROUP_NESTED_NOT_SUPPORTED`).
-- Attachments inside groups (`child.type === "attachment"`) are **deferred** to Slice 5 and rejected in Slice 1 (`GROUP_CHILD_TYPE_INVALID`).
+- Attachments inside groups (`child.type === "attachment"`) are **supported** as of Slice 5 (with `acceptedMediaTypes` and `maxBytes` validated identically to top-level attachments, and `pasteAllowed` disallowed).
 - Child field keys must match `FIELD_KEY` and be unique within the group.
 - `minItems`: optional integer `>= 0`. If omitted, effective minimum is `1` when `group.required === true`, else `0`. If `group.required === true` and `minItems === 0`, definition validation rejects it (`GROUP_MIN_ITEMS_INVALID`).
 - `maxItems`: optional integer `>= 1` and `<= 50` (safety bound against unbounded payloads); when both `minItems` and `maxItems` are set, `minItems <= maxItems`.
@@ -128,16 +128,50 @@ Validation issues inside a repeated group use a deterministic, parseable key for
 
 ---
 
-## 6. Corrections Scoped to One Item (Deferred — Slice 4)
+## 6. Corrections Scoped to One Item (Slice 4)
 
-In a later slice, staff reviewers will be able to request corrections scoped to:
+Staff reviewers can request a correction scoped to:
 - a whole group (`groupKey`),
 - a single item (`groupKey[index]`), or
 - a single child field within an item (`groupKey[index].childKey`).
 
-`originals_json` will store the canonical JSON of the targeted item/child at submission time, and `patchCase()` + precheck will enforce that only the targeted item/child is edited and that it actually changed before resubmission.
+The index is 0-based and refers to the item position in the latest formal submission, the same format precheck issues use (section 4.1).
 
----
+### 6.1 Reviewer request
+
+- `POST /api/v1/cases/:caseId/corrections` accepts scoped keys in `keys` together with plain field keys. A scoped key must name a group field of the locked form version and an item that exists in the latest submission; a child key must be a declared child of that group. Otherwise the request returns 422 `FIELD_NOT_ALLOWED`.
+- The staff console lists, for every submitted group, the whole group, each item, and each child of each item, with localized labels (for example `Family members · Item #2 · Name`).
+
+### 6.2 Stored originals
+
+`originals_json` stores, for each requested key, the targeted value at submission time: the whole array for `groupKey`, the item object for `groupKey[index]`, and the child value (or `null`) for `groupKey[index].childKey`. Comparisons use a canonical form (object keys sorted; missing, `null` and blank strings treated as empty).
+
+### 6.3 patchCase
+
+- A group that is targeted only by item/child scopes may be patched as a whole array (the existing PATCH shape, also used by MCP/A2A agents), but the server compares the new array with the currently stored array:
+  - the number of items must not change (no adding or removing items, no clearing the group);
+  - items that are not targeted must stay equal;
+  - in an item targeted only by child scopes, every child except the targeted ones must stay equal.
+- A violation returns 403 `FIELD_NOT_ALLOWED` and nothing is written. Other top-level fields stay restricted to the requested keys as before.
+- A whole-group key (`groupKey`) allows editing the whole group, including adding and removing items within min/max.
+- Agents remain unable to write `webOnly` children; their previously saved values are kept by item position. The applicant can always complete the correction on the web.
+
+### 6.4 Precheck
+
+While a correction with group scopes (or a whole-group key) is open, precheck also checks the current data against the submission the correction refers to (`corrections.source_version`):
+- each targeted group, item or child must differ from its submitted value, otherwise `REPLACEMENT_REQUIRED` (BLOCKING) on that key;
+- nothing outside the requested scope may differ, otherwise `CORRECTION_SCOPE_VIOLATION` (BLOCKING) on the changed key.
+Both messages are returned in zh-CN, en, ja or es according to the request language.
+
+### 6.5 Applicant CorrectionView
+
+- A group targeted by item/child scopes is shown with all its items. Only the targeted item, or the targeted child, is editable; other items and children are shown read-only. Add/remove buttons appear only for a whole-group correction.
+- A short note says what may be changed. Precheck issues with scoped keys are labelled with the group label, item number and child label.
+- Groups outside the correction are listed read-only item by item.
+
+### 6.6 Confirmation
+
+As before, only the applicant confirms and submits on the confirmation page. Agents can patch a case under an open correction but cannot confirm or submit.
 
 ## 7. MCP / A2A Contracts (Deferred — Slice 3)
 
@@ -186,5 +220,29 @@ All three columns already accept nested JSON arrays and objects. Existing rows r
 | **Slice 1 (this PR)** | Design doc; `group` field model, definition validation, manifest, translation checks; D1 storage & PATCH validation; precheck with `groupKey[index].childKey` and `TOO_FEW_ITEMS`/`TOO_MANY_ITEMS`; applicant web UI (add/remove within min/max, reload persistence, confirmation & status display); four-locale copy; unit, worker & Playwright tests. | No |
 | **Slice 2** | Admin form editor support for `group` fields and child fields; staff review console display for repeated groups. | No |
 | **Slice 3** | MCP & A2A contracts (`openapi.yaml`, `agent-integration.md`), agent field filtering for group/child `webOnly`, Copy-to-AI paste support. | No |
-| **Slice 4** | Item-scoped corrections (`groupKey[index]` / `groupKey[index].childKey`) in reviewer request, `patchCase`, precheck, and `CorrectionView`. | No |
-| **Slice 5** | Attachments inside repeated groups (per-item upload, scan, preview, cleanup, snapshot). | TBD |
+| **Slice 4** | Item-scoped corrections (`groupKey`, `groupKey[index]` / `groupKey[index].childKey`) in reviewer request (staff console and API), `patchCase`, precheck, `CorrectionView`, and MCP/A2A patches under an open correction. Leftovers fixed: server-rendered staff pages, admin preview placeholder, legacy locales-map child labels. | No |
+| **Slice 5** | Attachments inside repeated groups (per-item upload, scan, preview, cleanup, snapshot, `DELETE /attachments/:key`, MCP/A2A upload). | No |
+
+---
+
+## 12. Slice 5: Attachments Inside Repeated Groups
+
+### 12.1 `case_files.field_key` Convention (No Migration)
+
+- Group item attachments use the deterministic, item-indexed key format `<groupKey>[<index>].<childKey>` (0-based integer `index`, e.g. `expenses[0].receipt`).
+- This matches the precheck issue key format (Section 4.1) and is strictly disjoint from flat field keys (`/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/`).
+- **No D1 schema migration is required**: `uploads.field_key`, `case_files.field_key`, and `submission_files.field_key` are already `TEXT NOT NULL` with no length or regex `CHECK` constraint, and are already indexed by `PRIMARY KEY (tenant_id, case_id, field_key)`, `PRIMARY KEY (tenant_id, case_id, version, field_key)`, and `uploads_by_case (tenant_id, case_id, field_key, state)`.
+- `DELETE /api/v1/cases/:caseId/attachments/:key` records idempotency in `idempotency` using `method = 'POST'` and `path = '/api/v1/cases/:caseId/attachments/<encodedKey>#delete'` so the existing `CHECK (method IN ('POST','PATCH'))` constraint needs no migration.
+
+### 12.2 Upload, Scan, Authorization, and Snapshots
+
+- `POST /api/v1/cases/:caseId/attachments` and MCP/A2A `upload_attachment` accept `key = "<groupKey>[<index>].<childKey>"`.
+- Server-side validation in `D1CaseRepository.putAttachment()` verifies that `groupKey` is a `group` field, `childKey` is an `attachment` child, the item `index` exists in `cases.fields_json`, and the uploaded file satisfies the child's `acceptedMediaTypes`, `maxBytes`, magic-byte sniff, and heuristic security scan.
+- Authorization remains strictly per tenant, per case, and per applicant. For MCP/A2A agents, a group item attachment is forbidden (`403 FIELD_NOT_ALLOWED`) and omitted from `get_case` if either the parent group or the attachment child has `webOnly: true`, or if neither `groupKey` nor `key` is in `allowedFields`. Agents still cannot confirm or submit.
+- `computeSnapshotRef()` and `submission_files` freeze `<groupKey>[<index>].<childKey>` bindings identically to flat attachments. Confirmation, status, and staff review views render group item attachments inline inside each item and with localized `<Group label> #<n> · <Child label>` labels in attachment lists; staff download uses URL-encoded keys on `GET /api/v1/cases/:caseId/submissions/:receiptId/files/:key`.
+
+### 12.3 Cleanup & Historical Receipt Protection
+
+- **Group shortened or cleared (`PATCH /api/v1/cases/:caseId`)**: any `case_files` binding matching `<groupKey>[idx].*` with `idx >= newItems.length` (or any `idx` when cleared to `null`) is deleted from `case_files` in the same atomic D1 batch.
+- **Explicit file removal (`DELETE /api/v1/cases/:caseId/attachments/:key`)**: removes the `case_files` binding atomically, increments `cases.version`, and invalidates any open confirmation. When removing a non-last item with a bound attachment in the applicant web UI, the UI unbinds that item's attachment before saving the shortened list so a shifted item never inherits the removed item's file.
+- **Safe orphan cleanup**: whenever a `case_files` binding is removed, its `uploads` row is transitioned to `PURGE_PENDING` only when `NOT EXISTS` in `submission_files` and `NOT EXISTS` in `case_files`. Unreferenced `PURGE_PENDING` objects are blocked from further reads immediately and purged from R2 and `uploads` by the G07 `cleanupFiles()` job. Files referenced by any historical `submission_files` row remain `READY` so prior receipts remain intact.
