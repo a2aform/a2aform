@@ -21,7 +21,42 @@
 - Replace in-memory stores in Worker wiring (G02 `InMemoryIdentityStore`, G05 `MemoryStaffStore`, G07 `MemoryOutboxStore`/`MemoryUploadMetadata`) with D1-backed implementations
 - Wire G02 local test auth hook (`E2E_AUTH_DIR`) and run full Playwright E2E suite against local `wrangler dev` with seeded D1
 
+## Round 4 — Remaining Local Acceptance (`integration/round4`)
+- Extraction correction, custom domain binding routes, anonymous session scope, redacted request logs, HTTPS redirect
+- AF-011 intermittent 403 traced to parallel AF-041 channel toggle; AF-041 isolated on its own form
+- Full Playwright 4 projects: 204 passed, 0 real failures; AF-056 20 x 900 s PASS
+- Acceptance 48 PASS / 8 NOT_RUN; staging deployment not started
+
+## Round 5 — Client discovery, release guards and delivery docs (`integration/round5`)
+- AF-003 reference assistant discovery client and cross-origin acceptance run: PASS
+- AF-048 environment config rendering, separation review and release guard: PASS (templates, fictional resources)
+- AF-034 local same-core comparison and AF-050 local rollback rehearsal prepared; both remain NOT_RUN pending staging
+- Delivery docs added; acceptance 50 PASS / 6 NOT_RUN
+
+## Round 6 — AF-003 review, homepage fix, README (`integration/round6`)
+- AF-003 returned to NOT_RUN: round 5 evidence came from the repository reference client; a real assistant client run is still needed
+- Homepage duplicate navigation removed and homepage styled with the shared application styles (zh-CN, en, ja, es), with regression tests
+- README updated for the working web app and Worker
+- Full Playwright 4 projects: 244 passed, 0 real failures; acceptance 49 PASS / 7 NOT_RUN
+
 ## Phase 3 — Cloudflare Staging & Production Rollout
 - Provision isolated staging D1, R2, Queues + DLQ, Cron, OIDC, and Mail secrets via private `a2aform/saas`
 - Execute live `pnpm smoke`, full 56-case acceptance run (54 P0 + 2 P1), and AF-056 20-VU 15-minute load test
 - Promote verified artifact SHA to production
+
+## Round 13 — Cost estimate amounts and acceptance gap recheck (`docs/cost-acceptance-r13`)
+- Cost estimate now includes unit prices with sources (checked 2026-12-23) and monthly amounts for a small pilot and the 20-concurrent-user load target
+- AF-032 and AF-053 local drills rerun; both remain NOT_RUN (no local accounts or offline package; no real DNS/certificate verification or customer-domain login)
+- LLM-driven MCP client run recorded for AF-051 and AF-003 as client evidence; both remain NOT_RUN pending an approved assistant
+- Acceptance 49 PASS / 7 NOT_RUN
+
+## Rounds 20–23 — Repeated groups and staging deployments (2026-12-25, `integration/round23` `d0d4423`)
+- Repeated groups, all five slices completed and deployed to staging with their rounds:
+  - Slice 1 (round 20, PR #46): group field model, validation, storage, applicant add/remove, per-item precheck, confirmation and status views. Complete.
+  - Slice 2 (round 21, PR #48): admin form editor support and reviewer case view. Complete.
+  - Slice 3 (round 22, PR #51): MCP and A2A contracts, `webOnly` child filtering. Complete. Copy-to-AI paste for groups is still not enabled.
+  - Slice 4 (round 23, PR #54): corrections scoped to a group, one item or one child; leftovers fixed (server-rendered staff pages, admin preview samples, legacy locales-map child labels). Complete.
+  - Slice 5 (round 23, PR #55): attachments inside repeated groups. Complete.
+- Other round 20–22 changes: inbox applicant name (#43), relocation wording by slug (#44), initial `<html lang>` (#45), admin create/list stability (#49), lost-fill WebKit e2e fix (#52).
+- Staging https://a2aform.com runs round 23 `d0d4423` (Worker `02c314f8`), rollback `66084285` (round 22).
+- Still open: R2 file storage is not available on staging (`/readyz` 503, uploads 503); PostgreSQL and RustFS/S3 backends are not implemented; acceptance remains 49 PASS / 7 NOT_RUN (AF-003, AF-032, AF-034, AF-043, AF-050, AF-051, AF-053).

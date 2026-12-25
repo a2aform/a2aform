@@ -64,7 +64,7 @@ export function renderEditor(t: Translator, o: EditorOptions): string {
         "</div>",
     ).join("") +
     "</div>";
-  const types = ["text", "date", "number", "boolean", "select", "attachment"];
+  const types = ["text", "textarea", "date", "number", "boolean", "select", "attachment"];
   const fieldRows = d.fields
     .map((f: FieldDefinition, i) => {
       const p = "field." + i + ".";
@@ -91,7 +91,7 @@ export function renderEditor(t: Translator, o: EditorOptions): string {
   const rules = d.rules
     .map(
       (r, i) =>
-        "<tr><td>" + esc(r.op) + '</td><td class="mono">' + esc(r.keys.join(", ")) + "</td><td>" + esc(r.code) + "</td><td>" + esc((r.accepts ?? []).join(", ")) +
+        "<tr><td>" + esc(r.op) + '</td><td class="mono">' + esc(r.keys.join(", ")) + "</td><td>" + esc(r.code) + "</td><td>" + esc(ruleParams(r)) +
         '</td><td><label class="check"><input type="checkbox" name="rule.' + i + '.remove">✕</label><input type="hidden" name="rule.' + i + '.json" value="' + esc(JSON.stringify(r)) + '"></td></tr>',
     )
     .join("");
@@ -115,8 +115,15 @@ export function renderEditor(t: Translator, o: EditorOptions): string {
     "<h3>fields</h3>" + fieldRows +
     '<fieldset><legend>+</legend><div class="row"><div><label for="new-key">key</label><input id="new-key" name="new.key"></div><div><label for="new-type">type</label><select id="new-type" name="new.type">' + types.map((x) => "<option>" + x + "</option>").join("") + "</select></div></div></fieldset>" +
     '<h3>rules</h3><table><tbody>' + rules + "</tbody></table>" +
-    '<fieldset><legend>+</legend><div class="row"><div><label for="nr-op">op</label><select id="nr-op" name="newRule.op"><option value="">—</option><option>dateOrder</option><option>allowedEvidence</option><option>matchingDocumentNumber</option><option>allPartiesSigned</option></select></div>' +
-    '<div><label for="nr-keys">keys</label><input id="nr-keys" name="newRule.keys"></div><div><label for="nr-code">code</label><input id="nr-code" name="newRule.code"></div><div><label for="nr-acc">accepts</label><input id="nr-acc" name="newRule.accepts"></div></div></fieldset>' +
+    '<fieldset><legend>+</legend><div class="row"><div><label for="nr-op">op</label><select id="nr-op" name="newRule.op"><option value="">—</option><option>dateOrder</option><option>allowedEvidence</option><option>matchingDocumentNumber</option><option>allPartiesSigned</option><option>required</option><option>format</option><option>length</option><option>numericRange</option><option>pattern</option><option>compare</option><option>requiredWhen</option><option>attachmentMatchesField</option></select></div>' +
+    '<div><label for="nr-keys">keys</label><input id="nr-keys" name="newRule.keys"></div><div><label for="nr-code">code</label><input id="nr-code" name="newRule.code"></div><div><label for="nr-acc">accepts</label><input id="nr-acc" name="newRule.accepts"></div></div>' +
+    '<div class="row" data-testid="generic-rule-params"><div><label for="nr-format">format</label><select id="nr-format" name="newRule.format"><option value="">—</option><option>email</option><option>phone</option><option>idNumber</option></select></div>' +
+    '<div><label for="nr-minlen">minLength</label><input id="nr-minlen" name="newRule.minLength" type="number" min="0"></div><div><label for="nr-maxlen">maxLength</label><input id="nr-maxlen" name="newRule.maxLength" type="number" min="0"></div>' +
+    '<div><label for="nr-min">min</label><input id="nr-min" name="newRule.min" type="number" step="any"></div><div><label for="nr-max">max</label><input id="nr-max" name="newRule.max" type="number" step="any"></div>' +
+    '<div><label for="nr-pattern">pattern</label><input id="nr-pattern" name="newRule.pattern" maxlength="120"></div>' +
+    '<div><label for="nr-compare">compare</label><select id="nr-compare" name="newRule.compare"><option value="">—</option><option>eq</option><option>neq</option><option>lt</option><option>lte</option><option>gt</option><option>gte</option></select></div>' +
+    '<div><label for="nr-whenkey">when.key</label><input id="nr-whenkey" name="newRule.whenKey"></div><div><label for="nr-wheneq">when.equals</label><input id="nr-wheneq" name="newRule.whenEquals"></div></div></fieldset>' +
+    '<label for="manualReviewFieldKey">manualReviewFieldKey</label><select id="manualReviewFieldKey" name="manualReviewFieldKey"><option value="">—</option>' + d.fields.filter((f) => f.type === "attachment").map((f) => "<option" + (d.manualReviewFieldKey === f.key ? " selected" : "") + ">" + esc(f.key) + "</option>").join("") + "</select>" +
     '<p><button class="btn" type="submit">💾</button></p></form>' +
 
     '<section class="card" style="margin-top:16px"><h2>' + esc(t("publish.checks")) + "</h2>" + issuesList(o.publishCheck.issues) +
@@ -158,7 +165,9 @@ export function renderPreview(t: Translator, L: Locale, slug: string, scenarios:
             "</ul>",
         )
         .join("") +
-      "</section>"
+      '<h3>rules</h3><ul data-testid="preview-rules">' +
+      list[0]!.manifest.rules.map((r) => "<li><span class=\"mono\">" + esc(r.op) + "</span> " + esc(r.keys.join(", ")) + " · " + esc(r.code) + (ruleParams(r) ? " · " + esc(ruleParams(r)) : "") + "</li>").join("") +
+      "</ul></section>"
     );
   }).join("");
   return (
@@ -167,4 +176,18 @@ export function renderPreview(t: Translator, L: Locale, slug: string, scenarios:
     issuesList(issues) +
     '<div class="grid cols">' + byLocale + "</div>"
   );
+}
+
+/** 后台规则表中展示通用规则参数。 */
+export function ruleParams(r: FormDraft["rules"][number]): string {
+  const parts: string[] = [...(r.accepts ?? [])];
+  if (r.format) parts.push("format=" + r.format);
+  if (r.minLength !== undefined) parts.push("minLength=" + r.minLength);
+  if (r.maxLength !== undefined) parts.push("maxLength=" + r.maxLength);
+  if (r.min !== undefined) parts.push("min=" + r.min);
+  if (r.max !== undefined) parts.push("max=" + r.max);
+  if (r.pattern !== undefined) parts.push("pattern=" + r.pattern);
+  if (r.compare) parts.push("compare=" + r.compare);
+  if (r.when) parts.push("when " + r.when.key + "=" + String(r.when.equals));
+  return parts.join(", ");
 }

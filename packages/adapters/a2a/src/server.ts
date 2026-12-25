@@ -13,10 +13,12 @@ import {
   type VerifiedDomainRegistry,
   type VerifiedTenantOrigin,
 } from "../../../../apps/worker/src/agents/contracts.ts";
-import { resolveFormUrl } from "../../../../apps/worker/src/agents/domain-resolver.ts";
+import { assertFormUrlOriginAllowed, resolveFormUrl } from "../../../../apps/worker/src/agents/domain-resolver.ts";
 import { AdapterIdempotencyStore } from "../../../../apps/worker/src/agents/idempotency.ts";
 import {
+  agentRequestLocale,
   assertFormChannelEnabled,
+  channelDisabledMessage,
   authorizeAgentRequest,
   buildWwwAuthenticateHeader,
   sanitizeCaseForAgent,
@@ -28,6 +30,7 @@ import {
   type A2AMessage,
   type A2ATask,
 } from "./types.ts";
+import { fileStorageMessage } from "../../../adapters/files/unavailable.ts";
 
 export interface A2ATaskStore {
   get(taskId: string): Promise<StoredA2ATask | null>;
@@ -257,7 +260,7 @@ export class A2AFormProtocolServer {
       return jsonRpcError(null, -32003, ae.message, ae.toBody(), 503);
     }
     if (!tenant.a2aEnabled) {
-      const ae = new AgentError(403, "CHANNEL_DISABLED", "A2A channel is disabled for this tenant.", requestId);
+      const ae = new AgentError(403, "CHANNEL_DISABLED", channelDisabledMessage("a2a", agentRequestLocale(undefined, request.headers.get("accept-language")), "tenant"), requestId);
       return jsonRpcError(null, -32003, ae.message, ae.toBody(), 403);
     }
 
@@ -316,6 +319,38 @@ export class A2AFormProtocolServer {
             { "WWW-Authenticate": buildWwwAuthenticateHeader(tenant) },
           );
         }
+        if (err.code === "FILE_STORAGE_UNAVAILABLE") {
+          let loc: string = negotiateLocale(request.headers.get("accept-language"), "zh-CN");
+          try {
+            const p = (rpc.params ?? {}) as Record<string, unknown>;
+            const msg = (p.message ?? {}) as Record<string, unknown>;
+            const parts = Array.isArray(msg.parts) ? (msg.parts as Array<Record<string, unknown>>) : [];
+            for (const part of parts) {
+              const data = part?.data as Record<string, unknown> | undefined;
+              if (data && typeof data.locale === "string" && ["zh-CN", "en", "ja", "es"].includes(data.locale)) loc = data.locale;
+            }
+          } catch {
+            // keep header/default locale
+          }
+          const localized = new AgentError(err.status, err.code, fileStorageMessage(loc, "upload"), err.requestId, err.key);
+          return jsonRpcError(rpc.id, -32000, localized.message, localized.toBody(), localized.status);
+        }
+        if (err.code === "CHANNEL_DISABLED" || /^(MCP|A2A)( channel| access)? is disabled/.test(err.message)) {
+          let explicit: unknown;
+          try {
+            const p = (rpc.params ?? {}) as Record<string, unknown>;
+            const msg = (p.message ?? {}) as Record<string, unknown>;
+            const parts = Array.isArray(msg.parts) ? (msg.parts as Array<Record<string, unknown>>) : [];
+            for (const part of parts) {
+              const data = part?.data as Record<string, unknown> | undefined;
+              if (data && typeof data.locale === "string") explicit = data.locale;
+            }
+          } catch {
+            // header/default locale
+          }
+          const localized = new AgentError(err.status, err.code, channelDisabledMessage("a2a", agentRequestLocale(explicit, request.headers.get("accept-language")), /tenant/.test(err.message) ? "tenant" : "form"), err.requestId, err.key);
+          return jsonRpcError(rpc.id, -32000, localized.message, localized.toBody(), localized.status);
+        }
         return jsonRpcError(rpc.id, -32000, err.message, err.toBody(), err.status);
       }
       const unexpected = new AgentError(500, "INTERNAL_ERROR", "Unexpected A2A adapter error.", requestId);
@@ -339,6 +374,7 @@ export class A2AFormProtocolServer {
       if (resolved.tenant.tenantId !== tenant.tenantId) {
         throw new AgentError(403, "CROSS_TENANT_FORM_URL", "formUrl belongs to another tenant.", requestId);
       }
+      await assertFormUrlOriginAllowed(payload.formUrl, request, tenant, this.deps.domains, requestId);
       resolvedSlug = resolved.slug;
       resolvedFormUrl = resolved.canonicalFormUrl;
     }
@@ -438,6 +474,7 @@ export class A2AFormProtocolServer {
 
     // Mutating / form.prepare actions
     return this.executePrepareAction(
+      request,
       ctx,
       tenant,
       storedTask,
@@ -462,7 +499,7 @@ export class A2AFormProtocolServer {
     if (payload.action === "get_form") {
       if (!resolvedSlug) throw new AgentError(400, "INVALID_INPUT", "formUrl is required.", requestId);
       const res = await this.deps.cases.getManifest(ctx, resolvedSlug, locale);
-      assertFormChannelEnabled(res.manifest, "a2a", requestId);
+      assertFormChannelEnabled(res.manifest, "a2a", requestId, locale);
       return { formUrl: resolvedFormUrl, locale: res.locale, manifest: res.manifest };
     }
     if (payload.action === "list_my_cases") {
@@ -476,6 +513,7 @@ export class A2AFormProtocolServer {
   }
 
   private async executePrepareAction(
+    request: Request,
     ctx: AgentPrincipalContext,
     tenant: VerifiedTenantOrigin,
     existingTask: StoredA2ATask | undefined,
@@ -489,14 +527,24 @@ export class A2AFormProtocolServer {
   ): Promise<A2ATask> {
     const nowIso = this.now().toISOString();
     let caseId = payload.caseId ?? existingTask?.caseId;
-    const formUrl = resolvedFormUrl ?? existingTask?.formUrl;
+    let formUrl = resolvedFormUrl ?? existingTask?.formUrl;
+    if (!resolvedFormUrl && formUrl) {
+      // A task stored before origin checks may carry a foreign formUrl; never echo it back.
+      try {
+        const stored = resolveFormUrl(formUrl, this.deps.domains, requestId);
+        if (stored.tenant.tenantId !== tenant.tenantId) throw new Error("cross-tenant");
+        await assertFormUrlOriginAllowed(formUrl, request, tenant, this.deps.domains, requestId);
+      } catch {
+        formUrl = undefined;
+      }
+    }
     let currentCase = caseId ? (await this.deps.cases.getCase(ctx, caseId, locale)).record : undefined;
     const receiptCountAtStart = existingTask?.receiptCountAtStart ?? (currentCase?.receipts.length ?? 0);
 
     // Ensure form channel is enabled if formUrl/slug known
     if (resolvedSlug) {
       const m = await this.deps.cases.getManifest(ctx, resolvedSlug, locale);
-      assertFormChannelEnabled(m.manifest, "a2a", requestId);
+      assertFormChannelEnabled(m.manifest, "a2a", requestId, locale);
     }
 
     if (payload.action === "create_case") {
@@ -539,7 +587,7 @@ export class A2AFormProtocolServer {
       if (!currentCase) {
         if (!resolvedSlug) throw new AgentError(400, "INVALID_INPUT", "formUrl or caseId is required.", requestId);
         const m = await this.deps.cases.getManifest(ctx, resolvedSlug, locale);
-        assertFormChannelEnabled(m.manifest, "a2a", requestId);
+        assertFormChannelEnabled(m.manifest, "a2a", requestId, locale);
         const { key } = this.idempotency.resolveKey(`a2a:prep_create:${taskId}`, { resolvedSlug, v: m.manifest.formVersion });
         currentCase = await this.deps.cases.createCase(ctx, resolvedSlug, m.manifest.formVersion, key);
         caseId = currentCase.caseId;

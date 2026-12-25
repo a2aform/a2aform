@@ -1,10 +1,33 @@
 import type {
   D1CaseRepository} from "../../../../packages/adapters/d1/src/index.ts";
+import { fileStorageMessage } from "../../../../packages/adapters/files/unavailable.ts";
+import { localizeCaseCorrectionReason } from "../../../../packages/forms/src/correction-reason.ts";
 import {
   RepositoryError,
   type TenantContext,
   type UploadMetadata,
 } from "../../../../packages/adapters/d1/src/index.ts";
+
+/**
+ * Adds same-origin, relative discovery endpoints to the served manifest so an assistant
+ * that started from the ordinary form link can find the MCP endpoint, the A2A endpoint and
+ * the Agent Card. Relative paths only: nothing points at another origin. Channels that the
+ * form disables are omitted. The stored definition is not changed.
+ */
+export function withDiscoveryEndpoints(manifest: Record<string, unknown>, slug: string): Record<string, unknown> {
+  const caps = (manifest.capabilities ?? {}) as { mcp?: boolean; a2a?: boolean };
+  const endpoints: Record<string, string> = {
+    form: `/f/${slug}`,
+    manifest: `/api/v1/forms/${slug}/manifest`,
+  };
+  if (caps.mcp !== false) endpoints.mcp = "/mcp";
+  if (caps.a2a !== false) {
+    endpoints.a2a = "/a2a";
+    endpoints.agentCard = "/.well-known/agent-card.json";
+  }
+  const { endpoints: _drop, ...rest } = manifest;
+  return { ...rest, endpoints };
+}
 
 export interface AuthResolver {
   resolve(request: Request): Promise<TenantContext | null>;
@@ -17,6 +40,8 @@ export interface AttachmentIngress {
     fieldKey: string;
     file: File;
   }): Promise<UploadMetadata>;
+  /** False when no durable file storage is configured on a hosted deployment; uploads then fail closed. */
+  storageAvailable?: boolean;
 }
 
 export interface CasesRouterDeps {
@@ -114,6 +139,21 @@ function jsonResponse(
   });
 }
 
+// 409 when confirming a link that was already used (or invalidated). The repository
+// message is English; the API answers in the request language. Code and status are unchanged.
+const CONFIRMATION_NO_LONGER_VALID = "This confirmation is no longer valid.";
+const CONFIRMATION_NO_LONGER_VALID_MESSAGES: Record<string, string> = {
+  "zh-CN": "此确认链接已不能再用于确认，可能已提交过或已失效。请查看申请进度，或重新检查后再申请确认。",
+  en: "This confirmation link can no longer be used to confirm. It may already have been submitted or is no longer valid. Check the application status, or run the checks again.",
+  ja: "この確認リンクはもう確認に使えません。すでに提出済みか、無効になっています。申請状況を確認するか、もう一度チェックしてください。",
+  es: "Este enlace de confirmación ya no se puede usar para confirmar. Puede que ya se haya enviado o que ya no sea válido. Revisa el estado de la solicitud o repite la comprobación.",
+};
+function confirmationNoLongerValidMessage(locale: string | null | undefined): string {
+  const l = (locale ?? "").toLowerCase();
+  const key = l.startsWith("zh") ? "zh-CN" : l.startsWith("ja") ? "ja" : l.startsWith("es") ? "es" : l.startsWith("en") ? "en" : "zh-CN";
+  return CONFIRMATION_NO_LONGER_VALID_MESSAGES[key]!;
+}
+
 function errorResponse(
   status: number,
   code: string,
@@ -192,6 +232,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
     const caseSubMatch = pathname.match(
       /^\/api\/v1\/cases\/([^/]+)\/(attachments|prechecks|confirmations|corrections|review|withdraw)$/,
     );
+    const caseAttachKeyMatch = pathname.match(/^\/api\/v1\/cases\/([^/]+)\/attachments\/([^/]+)$/);
     const corrResolveMatch = pathname.match(/^\/api\/v1\/cases\/([^/]+)\/corrections\/resolve$/);
     const confirmPageMatch = pathname.match(/^\/confirm\/([^/]+)$/);
     const confirmApproveMatch = pathname.match(/^\/api\/v1\/confirmations\/([^/]+)\/approve$/);
@@ -203,6 +244,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
       !formCasesMatch &&
       !caseMatch &&
       !caseSubMatch &&
+      !caseAttachKeyMatch &&
       !corrResolveMatch &&
       !confirmPageMatch &&
       !confirmApproveMatch &&
@@ -252,7 +294,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
           return rest;
         })();
         const { allowedApplicants: _stripAllowed, ...localized } = rawLocalized as Record<string, unknown>;
-        return jsonResponse(localized, 200, lang);
+        return jsonResponse(withDiscoveryEndpoints(localized, manifestMatch[1]!), 200, lang);
       }
 
       // 2. GET / POST /api/v1/forms/:slug/cases
@@ -281,7 +323,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
         const caseId = decodeURIComponent(caseMatch[1]!);
         if (method === "GET") {
           const view = await repo.getCase(ctx, caseId);
-          return jsonResponse(view, 200, reqLang);
+          return jsonResponse(localizeCaseCorrectionReason(view, reqLang), 200, reqLang);
         }
         if (method === "PATCH") {
           const idemKey = requireIdempotencyHeader(request);
@@ -298,7 +340,7 @@ export function createCasesRouter(deps: CasesRouterDeps) {
             caseId,
             {
               version,
-              fields: body.fields as Record<string, string | number | boolean | null> | undefined,
+              fields: body.fields as Record<string, string | number | boolean | null | Array<Record<string, string | number | boolean | null>>> | undefined,
               manualReviewReason:
                 "manualReviewReason" in body
                   ? (body.manualReviewReason as "alternativeUnavailable" | null)
@@ -311,6 +353,24 @@ export function createCasesRouter(deps: CasesRouterDeps) {
         return errorResponse(405, "METHOD_NOT_ALLOWED", "Method not allowed.", requestId, reqLang);
       }
 
+      // 3b. DELETE /api/v1/cases/:caseId/attachments/:key
+      if (caseAttachKeyMatch) {
+        const caseId = decodeURIComponent(caseAttachKeyMatch[1]!);
+        const attKey = decodeURIComponent(caseAttachKeyMatch[2]!);
+        if (method !== "DELETE") {
+          return errorResponse(405, "METHOD_NOT_ALLOWED", "Method not allowed.", requestId, reqLang);
+        }
+        const idemKey = requireIdempotencyHeader(request);
+        const qVer = url.searchParams.get("version");
+        let version = qVer !== null ? Number(qVer) : NaN;
+        if (!Number.isInteger(version) || version < 1) {
+          const body = await parseJsonObject(request).catch(() => ({}));
+          version = requireVersion(body as Record<string, unknown>);
+        }
+        const view = await repo.deleteAttachment(ctx, caseId, { version, key: attKey }, idemKey);
+        return jsonResponse(view, 200, reqLang);
+      }
+
       // 4. Case sub-routes
       if (caseSubMatch) {
         const caseId = decodeURIComponent(caseSubMatch[1]!);
@@ -321,6 +381,16 @@ export function createCasesRouter(deps: CasesRouterDeps) {
         const idemKey = requireIdempotencyHeader(request);
 
         if (sub === "attachments") {
+          if (attachments && attachments.storageAvailable === false) {
+            // Fail closed before any attachment record (including the JSON binding fallback) is written.
+            return errorResponse(
+              503,
+              "FILE_STORAGE_UNAVAILABLE",
+              fileStorageMessage(reqLang, "upload"),
+              requestId,
+              reqLang,
+            );
+          }
           const contentType = request.headers.get("Content-Type") ?? "";
           if (contentType.includes("multipart/form-data")) {
             if (!attachments) {
@@ -505,13 +575,19 @@ export function createCasesRouter(deps: CasesRouterDeps) {
           decodeURIComponent(reviewerCaseMatch[1]!),
           ver && Number.isInteger(ver) ? ver : undefined,
         );
-        return jsonResponse(detail, 200, reqLang);
+        return jsonResponse(localizeCaseCorrectionReason(detail, reqLang), 200, reqLang);
       }
 
       return null;
     } catch (err) {
       if (err instanceof RepositoryError) {
-        return errorResponse(err.status, err.code, err.message, requestId, reqLang, err.key);
+        const message =
+          err.code === "FILE_STORAGE_UNAVAILABLE"
+            ? fileStorageMessage(reqLang, "upload")
+            : err.code === "CONFIRMATION_INVALIDATED" && err.status === 409 && err.message === CONFIRMATION_NO_LONGER_VALID
+              ? confirmationNoLongerValidMessage(reqLang)
+              : err.message;
+        return errorResponse(err.status, err.code, message, requestId, reqLang, err.key);
       }
       return errorResponse(500, "INTERNAL_ERROR", "An unexpected error occurred.", requestId, reqLang);
     }

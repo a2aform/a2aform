@@ -47,8 +47,15 @@ export function normalizeHostname(rawHost: string | null | undefined, allowLocal
     return trimmed.split(":")[0] ?? null;
   }
 
-  // Strip explicit :443 only; reject arbitrary ports in production host matching
-  const withoutDefaultPort = trimmed.endsWith(":443") ? trimmed.slice(0, -4) : trimmed;
+  // Strip any explicit numeric port. Intranet deployments are often reached on a non-default
+  // port (e.g. forms.intranet.test:8796 or 10.77.0.1:8796); the port does not select a tenant.
+  // Anything else containing ":" (non-numeric port, IPv6 literal) stays invalid.
+  const portSuffix = /^(.*):(\d{1,5})$/.exec(trimmed);
+  if (portSuffix) {
+    const port = Number(portSuffix[2]);
+    if (port < 1 || port > 65535) return null;
+  }
+  const withoutDefaultPort = portSuffix ? (portSuffix[1] ?? "") : trimmed;
   if (withoutDefaultPort.includes(":")) {
     return null;
   }
@@ -70,6 +77,17 @@ export interface CustomDomainServiceOptions {
   clock?: Clock;
   idGenerator?: IdGenerator;
   allowInsecureLocalhost?: boolean;
+  /**
+   * Local development only (APP_ENV=local): the local dev server is plain HTTP, so a verified,
+   * HTTPS-enabled custom host may be reached over HTTP while developing. Never set in staging/production.
+   */
+  allowInsecureHttpForVerifiedHosts?: boolean;
+  /**
+   * Offline intranet mode (APP_ENV=selfhosted, DEPLOYMENT_MODE=offline): a verified ACTIVE host
+   * may be reached over plain HTTP even though no HTTPS certificate exists on the intranet.
+   * Never set for hosted staging/production.
+   */
+  allowPlainHttpForActiveHosts?: boolean;
 }
 
 export class CustomDomainService {
@@ -78,6 +96,8 @@ export class CustomDomainService {
   private readonly clock: Clock;
   private readonly idGenerator: IdGenerator;
   private readonly allowInsecureLocalhost: boolean;
+  private readonly allowInsecureHttpForVerifiedHosts: boolean;
+  private readonly allowPlainHttpForActiveHosts: boolean;
 
   constructor(options: CustomDomainServiceOptions) {
     this.store = options.store;
@@ -85,6 +105,8 @@ export class CustomDomainService {
     this.clock = options.clock ?? defaultClock;
     this.idGenerator = options.idGenerator ?? defaultIdGenerator;
     this.allowInsecureLocalhost = options.allowInsecureLocalhost ?? false;
+    this.allowInsecureHttpForVerifiedHosts = options.allowInsecureHttpForVerifiedHosts ?? false;
+    this.allowPlainHttpForActiveHosts = options.allowPlainHttpForActiveHosts ?? false;
   }
 
   verificationTxtRecordName(hostname: string): string {
@@ -124,6 +146,12 @@ export class CustomDomainService {
         message: "Hostname is already bound to another organization.",
         requestId,
       });
+    }
+    // AF-053: re-requesting a hostname that is already ACTIVE for the same organization is
+    // idempotent. It must not reset the binding to PENDING or rotate the verification token,
+    // which would take the live custom domain out of service.
+    if (existing && existing.tenantId === tenantId && existing.state === "ACTIVE") {
+      return existing;
     }
 
     const token = `a2aform-verify=${this.idGenerator("tok")}`;
@@ -204,6 +232,50 @@ export class CustomDomainService {
     return { verified: true, record: active };
   }
 
+  /**
+   * AF-053: unbinds a hostname owned by the organization. The binding becomes DISABLED, stops
+   * serving on that host, and loses its verification token and HTTPS flag, so it cannot be
+   * re-activated by verifying again; rejoining requires a new request with a new TXT token.
+   * Unbinding an already DISABLED binding is idempotent.
+   */
+  async unbindDomainBinding(
+    tenantId: string,
+    rawHostname: string,
+    requestId?: string,
+  ): Promise<{ record: TenantHostRecord; previousState: TenantHostRecord["state"]; changed: boolean }> {
+    const hostname = normalizeHostname(rawHostname, false);
+    if (!hostname) {
+      throw new IdentityError({
+        code: "INVALID_HOSTNAME",
+        status: 400,
+        message: "Hostname is invalid.",
+        requestId,
+      });
+    }
+    const existing = await this.store.getHost(hostname);
+    if (!existing || existing.tenantId !== tenantId) {
+      throw new IdentityError({
+        code: "HOST_NOT_FOUND",
+        status: 404,
+        message: "Hostname binding not found.",
+        requestId,
+      });
+    }
+    if (existing.state === "DISABLED") {
+      return { record: existing, previousState: existing.state, changed: false };
+    }
+    const disabled: TenantHostRecord = {
+      hostname,
+      tenantId,
+      state: "DISABLED",
+      verificationToken: undefined,
+      verifiedAt: null,
+      httpsEnabled: false,
+    };
+    await this.store.putHost(disabled);
+    return { record: disabled, previousState: existing.state, changed: true };
+  }
+
   async resolveTenantByHost(
     rawHost: string | null | undefined,
     protocol: string,
@@ -220,7 +292,7 @@ export class CustomDomainService {
     }
 
     const isLocalhost = normalized === "localhost" || normalized === "127.0.0.1" || normalized.endsWith(".localhost");
-    if (protocol !== "https:" && !(this.allowInsecureLocalhost && isLocalhost)) {
+    if (protocol !== "https:" && !(this.allowInsecureLocalhost && isLocalhost) && !this.allowInsecureHttpForVerifiedHosts && !this.allowPlainHttpForActiveHosts) {
       throw new IdentityError({
         code: "HTTPS_REQUIRED",
         status: 400,
@@ -230,7 +302,8 @@ export class CustomDomainService {
     }
 
     const host = await this.store.getHost(normalized);
-    if (!host || host.state !== "ACTIVE" || host.verifiedAt == null || !host.httpsEnabled) {
+    const httpsReady = host?.httpsEnabled || this.allowPlainHttpForActiveHosts;
+    if (!host || host.state !== "ACTIVE" || host.verifiedAt == null || !httpsReady) {
       throw new IdentityError({
         code: "HOST_NOT_VERIFIED",
         status: 404,

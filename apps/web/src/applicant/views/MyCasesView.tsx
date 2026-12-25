@@ -1,7 +1,9 @@
 import React, { useMemo } from "react";
 import { useI18n } from "../../i18n";
 import { AlertBanner, Button, Card, StatusBadge } from "../../ui";
+import { grantPermissions } from "../grant-permissions";
 import type { AgentGrant, CaseSummary, Manifest } from "../types";
+import { isRelocationForm } from "../form-kind";
 
 export interface MyCasesViewProps {
   manifest: Manifest;
@@ -55,7 +57,7 @@ export function MyCasesView({
               >
                 <div className="a2a-stack" style={{ gap: "4px" }}>
                   <div className="a2a-row">
-                    <StatusBadge status={c.status} />
+                    <StatusBadge status={c.status} label={c.status === "ACCEPTED" && !isRelocationForm(manifest) ? t("status.ACCEPTED.generic") : undefined} />
                     <span className="a2a-mono" style={{ fontWeight: 600 }}>
                       {t("case.identifier", { caseId: c.caseId })}
                     </span>
@@ -95,17 +97,26 @@ export function MyCasesView({
           <div className="a2a-stack">
             {grants
               .filter((g) => !g.revoked)
-              .map((g) => (
+              .map((g) => {
+                const perms = grantPermissions(g);
+                return (
                 <Card key={g.grantId} title={g.agentName} muted>
                   <p className="a2a-small">{t("grant.summary", { name: g.agentName })}</p>
-                  <dl className="a2a-dl">
-                    <dt className="a2a-dt">{t("grant.scopeFields")}</dt>
+                  <dl className="a2a-dl" data-can-edit={String(perms.canEditFields)} data-can-upload={String(perms.canUploadAttachments)}>
+                    <dt className="a2a-dt">
+                      {t(perms.canEditFields ? "grant.scopeFields" : "grant.scopeFieldsRead")}
+                    </dt>
                     <dd className="a2a-dd">
                       {g.allowedFields.map((k) => fieldLabelMap.get(k) ?? k).join(" · ")}
                     </dd>
-                    <dt className="a2a-dt">{t("grant.scopeAttachments")}</dt>
+                    <dt className="a2a-dt">
+                      {t(perms.canUploadAttachments ? "grant.scopeAttachments" : "grant.scopeAttachmentsRead")}
+                    </dt>
                     <dd className="a2a-dd">
                       {g.allowedAttachments.map((k) => fieldLabelMap.get(k) ?? k).join(" · ")}
+                      {!perms.canUploadAttachments ? (
+                        <span className="a2a-small"> ({t("grant.uploadNotAllowed")})</span>
+                      ) : null}
                     </dd>
                   </dl>
                   <p className="a2a-small a2a-tabular">
@@ -121,7 +132,8 @@ export function MyCasesView({
                     </Button>
                   </div>
                 </Card>
-              ))}
+                );
+              })}
           </div>
         )}
       </Card>

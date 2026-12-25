@@ -4,8 +4,11 @@ export const LOCALES = ["zh-CN", "en", "ja", "es"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "zh-CN";
 
-export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "attachment";
-export const FIELD_TYPES: readonly FieldType[] = ["text", "date", "number", "boolean", "select", "attachment"];
+export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment" | "group";
+export const FIELD_TYPES: readonly FieldType[] = ["text", "date", "number", "boolean", "select", "textarea", "attachment", "group"];
+export type GroupChildFieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment";
+export const GROUP_CHILD_FIELD_TYPES: readonly GroupChildFieldType[] = ["text", "date", "number", "boolean", "select", "textarea", "attachment"];
+export const MAX_GROUP_ITEMS = 50;
 export const MEDIA_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const EVIDENCE_KINDS = ["signedPage", "electronicCompletion"] as const;
@@ -30,16 +33,44 @@ export interface FieldDefinition {
   acceptedMediaTypes?: string[];
   maxBytes?: number;
   options?: FieldOption[];
+  minItems?: number;
+  maxItems?: number;
+  fields?: FieldDefinition[];
 }
 
-export type RuleOp = "dateOrder" | "allowedEvidence" | "matchingDocumentNumber" | "allPartiesSigned";
-export const RULE_OPS: readonly RuleOp[] = ["dateOrder", "allowedEvidence", "matchingDocumentNumber", "allPartiesSigned"];
+export type LegacyRuleOp = "dateOrder" | "allowedEvidence" | "matchingDocumentNumber" | "allPartiesSigned";
+/** 通用规则：由机构在表单定义中配置，预检按定义执行，不依赖固定字段名。 */
+export type GenericRuleOp = "required" | "format" | "length" | "numericRange" | "pattern" | "compare" | "requiredWhen" | "attachmentMatchesField";
+export type RuleOp = LegacyRuleOp | GenericRuleOp;
+export const LEGACY_RULE_OPS: readonly LegacyRuleOp[] = ["dateOrder", "allowedEvidence", "matchingDocumentNumber", "allPartiesSigned"];
+export const GENERIC_RULE_OPS: readonly GenericRuleOp[] = ["required", "format", "length", "numericRange", "pattern", "compare", "requiredWhen", "attachmentMatchesField"];
+export const RULE_OPS: readonly RuleOp[] = [...LEGACY_RULE_OPS, ...GENERIC_RULE_OPS];
+export const VALUE_FORMATS = ["email", "phone", "idNumber"] as const;
+export type ValueFormat = (typeof VALUE_FORMATS)[number];
+export const COMPARE_OPS = ["eq", "neq", "lt", "lte", "gt", "gte"] as const;
+export type CompareOp = (typeof COMPARE_OPS)[number];
+export const MAX_PATTERN_LENGTH = 120;
+export const MAX_PATTERN_INPUT = 256;
 
 export interface RuleDefinition {
   op: RuleOp;
   keys: string[];
   code: string;
   accepts?: EvidenceKind[];
+  /** format 规则：email / phone / idNumber。 */
+  format?: ValueFormat;
+  /** length 规则：字符数下限与上限（含）。 */
+  minLength?: number;
+  maxLength?: number;
+  /** numericRange 规则：数值下限与上限（含）。 */
+  min?: number;
+  max?: number;
+  /** pattern 规则：受限安全正则（整体匹配）。 */
+  pattern?: string;
+  /** compare 规则：keys[0] 与 keys[1] 的比较关系。 */
+  compare?: CompareOp;
+  /** requiredWhen 规则：条件成立时 keys[0] 必填。 */
+  when?: { key: string; equals: string | number | boolean };
 }
 
 export interface Channels {
@@ -69,6 +100,8 @@ export interface FormDraft {
   reviewGroup: { defaultReviewerId: string | null; specialistId: string | null };
   fields: FieldDefinition[];
   rules: RuleDefinition[];
+  /** 允许人工复核例外（申请人无法提供该附件）的附件字段；未设置时按定义推断。 */
+  manualReviewFieldKey?: string;
 }
 
 export interface ManifestField {
@@ -83,6 +116,9 @@ export interface ManifestField {
   acceptedMediaTypes?: string[];
   maxBytes?: number;
   options?: { value: string; label: string }[];
+  minItems?: number;
+  maxItems?: number;
+  fields?: ManifestField[];
 }
 
 /** 与 fixtures/manifest.<locale>.json 结构一致的机器可读定义。 */

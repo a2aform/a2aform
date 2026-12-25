@@ -23,7 +23,7 @@ export type OAuthScope =
 
 export type AgentChannel = "mcp" | "a2a";
 
-export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "attachment";
+export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment" | "group";
 
 export interface FieldOption {
   value: string;
@@ -126,7 +126,11 @@ export interface CaseSummary {
   updatedAt: string;
 }
 
-export type FieldValue = string | number | boolean | null;
+export type ScalarFieldValue = string | number | boolean | null;
+/** One item of a repeated group answer: child key -> scalar value. */
+export type GroupItemValue = Record<string, ScalarFieldValue>;
+/** Repeated group answers are arrays of items (slice 1+). */
+export type FieldValue = ScalarFieldValue | GroupItemValue[];
 
 export interface CaseRecord extends CaseSummary {
   fields: Record<string, FieldValue>;
@@ -191,6 +195,17 @@ export interface VerifiedTenantOrigin {
  */
 export interface VerifiedDomainRegistry {
   resolveOrigin(origin: string): VerifiedTenantOrigin | null;
+  /**
+   * Optional: true when formOrigin is a verified ACTIVE domain of the tenant that serves
+   * requestOrigin (the origin the MCP/A2A request actually arrived on). Used to accept
+   * formUrl values on another verified domain of the same tenant. When absent, only the
+   * request's own origin is accepted for formUrl.
+   */
+  isFormOriginBoundToRequestTenant?(
+    formOrigin: string,
+    requestOrigin: string,
+    requestTenantId: string,
+  ): boolean | Promise<boolean>;
 }
 
 export interface AgentPrincipalContext {

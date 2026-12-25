@@ -89,7 +89,7 @@ describe("Integrated Worker wiring (G00 + G01 + G02 + G03 + G05 + G06 + G07)", (
     assert.equal(formPage.status, 200);
     assert.equal(
       formPage.headers.get("link"),
-      '</api/v1/forms/relocation/manifest>; rel="alternate"; type="application/json"',
+      '</api/v1/forms/relocation/manifest>; rel="alternate"; type="application/json", </mcp>; rel="mcp", </.well-known/agent-card.json>; rel="agent-card"; type="application/json"',
     );
   });
 

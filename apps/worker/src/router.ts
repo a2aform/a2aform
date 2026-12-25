@@ -53,6 +53,122 @@ function isStaticAssetPath(pathname: string): boolean {
   );
 }
 
+/**
+ * MCP Streamable HTTP clients POST JSON-RPC and send Accept listing both
+ * application/json and text/event-stream. Only such requests on /f/{slug} are
+ * treated as MCP; anything else keeps the browser behaviour.
+ */
+export function isMcpStreamablePost(request: Request): boolean {
+  if (request.method.toUpperCase() !== "POST") return false;
+  const ct = (request.headers.get("content-type") ?? "").toLowerCase();
+  const accept = (request.headers.get("accept") ?? "").toLowerCase();
+  return (
+    ct.includes("application/json") &&
+    accept.includes("application/json") &&
+    accept.includes("text/event-stream")
+  );
+}
+
+/** Same-origin discovery links advertised by the ordinary form page (relative paths only). */
+export function formLinkHeader(manifestHref: string): string {
+  return [
+    `<${manifestHref}>; rel="alternate"; type="application/json"`,
+    `</mcp>; rel="mcp"`,
+    `</.well-known/agent-card.json>; rel="agent-card"; type="application/json"`,
+  ].join(", ");
+}
+
+export function formLinkTags(manifestHref: string): string {
+  return [
+    `<link rel="alternate" type="application/json" href="${manifestHref}" />`,
+    `<link rel="mcp" href="/mcp" />`,
+    `<link rel="agent-card" type="application/json" href="/.well-known/agent-card.json" />`,
+  ].join("\n  ");
+}
+
+const SPA_HTML_LANGS = new Set(["zh-CN", "en", "ja", "es"]);
+
+/**
+ * Cookie that mirrors the language saved by the web app in localStorage
+ * ("a2aform.locale"), so the server can see the saved preference. It is only a
+ * display preference and is never used for identity or authorization.
+ */
+export const LOCALE_COOKIE = "a2aform_locale";
+
+export interface SpaHtmlLangChoice {
+  lang: string;
+  /** Request headers the served <html lang> depends on (for Vary). */
+  vary: string[];
+}
+
+function localeCookie(cookieHeader: string | null): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    if (part.slice(0, eq).trim() !== LOCALE_COOKIE) continue;
+    const raw = part.slice(eq + 1).trim().replace(/^"|"$/g, "");
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return null;
+}
+
+/**
+ * Server-rendered SPA shell language, with the same precedence the web app uses
+ * when it loads:
+ * 1. a ?lang= in the URL: a supported value is used as-is; any other value
+ *    (unsupported, empty) keeps the shell default zh-CN, as before;
+ * 2. without ?lang=, the saved preference if the browser sent it as the
+ *    a2aform_locale cookie (localStorage itself is not visible to the server);
+ * 3. otherwise the Accept-Language header (negotiated like the app does with
+ *    navigator.languages);
+ * 4. otherwise zh-CN.
+ */
+export function chooseSpaHtmlLang(url: URL, headers: Headers): SpaHtmlLangChoice {
+  const query = url.searchParams.get("lang");
+  if (query !== null) {
+    return { lang: SPA_HTML_LANGS.has(query) ? query : "zh-CN", vary: [] };
+  }
+  const saved = localeCookie(headers.get("cookie"));
+  if (saved && SPA_HTML_LANGS.has(saved)) {
+    return { lang: saved, vary: ["Cookie"] };
+  }
+  return {
+    lang: negotiateLocale(headers.get("accept-language")),
+    vary: ["Cookie", "Accept-Language"],
+  };
+}
+
+function addVary(headers: Headers, names: string[]): void {
+  if (names.length === 0) return;
+  const current = (headers.get("vary") ?? "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  if (current.includes("*")) return;
+  const lower = new Set(current.map((v) => v.toLowerCase()));
+  for (const n of names) {
+    if (!lower.has(n.toLowerCase())) {
+      current.push(n);
+      lower.add(n.toLowerCase());
+    }
+  }
+  headers.set("vary", current.join(", "));
+}
+
+/**
+ * Server-rendered SPA shell: put the chosen language on <html lang> so the
+ * document language is right before the app loads.
+ */
+export function applySpaHtmlLang(html: string, lang: string | null): string {
+  if (!lang || !SPA_HTML_LANGS.has(lang)) return html;
+  return html.replace(/<html\b([^>]*?)\slang=("[^"]*"|'[^']*')/i, (_m, pre: string) => `<html${pre} lang="${lang}"`);
+}
+
 function isRecognizedSpaRoute(pathname: string): boolean {
   return SPA_SHELL_PATTERNS.some((re) => re.test(pathname));
 }
@@ -168,6 +284,7 @@ export function createWorkerHandler(
           pathname.startsWith("/auth/") ||
           pathname.startsWith("/oauth/") ||
           pathname.startsWith("/.well-known/oauth-") ||
+          pathname === "/.well-known/openid-configuration" ||
           pathname.startsWith("/api/v1/me/grants")
         ) {
           if (!deps.identityRoutes) {
@@ -241,6 +358,26 @@ export function createWorkerHandler(
           throw new AppError("NOT_FOUND", "API endpoint not found.");
         }
 
+        // 6b. Ordinary form link as MCP entry: a Streamable HTTP POST (JSON-RPC with
+        // Accept: application/json, text/event-stream) to /f/{slug} is served by the same
+        // MCP handler as POST /mcp, on the same verified origin. Browsers never send such
+        // a POST, and every other method keeps the existing behaviour (405).
+        const formLinkMatch = pathname.match(/^\/f\/([a-z0-9][a-z0-9-]{0,79})$/);
+        if (formLinkMatch && method === "POST" && isMcpStreamablePost(request)) {
+          if (env.ENABLE_MCP === "false") {
+            throw new AppError("FORBIDDEN", "MCP channel is disabled on this instance.");
+          }
+          if (!deps.agentRoutes) {
+            notImplementedLane("G06", pathname);
+          }
+          const mcpUrl = new URL(url.toString());
+          mcpUrl.pathname = "/mcp";
+          const mcpRequest = new Request(mcpUrl.toString(), request);
+          const res = await deps.agentRoutes.handle({ ...rc, request: mcpRequest, url: mcpUrl });
+          if (res) return res;
+          throw new AppError("NOT_FOUND", "Agent endpoint not found.");
+        }
+
         // 7. Static assets & recognized SPA shell paths
         if (isStaticAssetPath(pathname) || isRecognizedSpaRoute(pathname)) {
           if (method !== "GET" && method !== "HEAD") {
@@ -263,6 +400,14 @@ export function createWorkerHandler(
               });
           const assetRes = await env.ASSETS.fetch(assetReq as unknown as Request);
           const headers = new Headers(assetRes.headers);
+          const isShell = !isStaticAssetPath(pathname);
+          const spaChoice = isShell ? chooseSpaHtmlLang(url, request.headers) : null;
+          const spaLang = spaChoice?.lang ?? null;
+          const rewriteLang =
+            spaLang !== null &&
+            spaLang !== "zh-CN" &&
+            (headers.get("content-type") ?? "").includes("text/html") &&
+            assetRes.ok;
           headers.set("x-request-id", requestId);
           headers.set("x-content-type-options", "nosniff");
           headers.set("content-language", locale);
@@ -273,17 +418,17 @@ export function createWorkerHandler(
             }
           } else {
             headers.set("cache-control", "no-store");
+            if ((headers.get("content-type") ?? "").includes("text/html") && spaChoice) {
+              addVary(headers, spaChoice.vary);
+            }
             const formMatch = pathname.match(/^\/f\/([a-z0-9][a-z0-9-]{0,79})$/);
             if (formMatch?.[1]) {
               const manifestHref = `/api/v1/forms/${formMatch[1]}/manifest`;
-              headers.set(
-                "link",
-                `<${manifestHref}>; rel="alternate"; type="application/json"`,
-              );
+              headers.set("link", formLinkHeader(manifestHref));
               const ct = headers.get("content-type") ?? "";
               if (ct.includes("text/html") && method === "GET") {
-                const html = await assetRes.text();
-                const linkTag = `<link rel="alternate" type="application/json" href="${manifestHref}" />`;
+                const html = applySpaHtmlLang(await assetRes.text(), spaLang);
+                const linkTag = formLinkTags(manifestHref);
                 const injected = html.includes("</head>")
                   ? html.replace("</head>", `  ${linkTag}\n  </head>`)
                   : `${linkTag}\n${html}`;
@@ -295,6 +440,16 @@ export function createWorkerHandler(
                 });
               }
             }
+          }
+
+          if (rewriteLang && method === "GET") {
+            headers.delete("content-length");
+            headers.delete("etag");
+            return new Response(applySpaHtmlLang(await assetRes.text(), spaLang), {
+              status: assetRes.status,
+              statusText: assetRes.statusText,
+              headers,
+            });
           }
 
           return new Response(assetRes.body, {

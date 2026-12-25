@@ -97,6 +97,36 @@ export function sanitizeReturnTo(returnTo: string | null | undefined): string {
   return returnTo;
 }
 
+/**
+ * AF-053: OIDC redirect_uri for a login that started on the request host.
+ * On the host of the configured redirect URI the configured value is used unchanged. On another
+ * verified ACTIVE host of the same organization (a customer domain) the callback must return to
+ * that host, because the __Host- state and session cookies are bound to the host that set them.
+ * The identity provider still has to allow that redirect URI; nothing is taken from client input
+ * except the already verified request host.
+ */
+export function oidcRedirectUriForHost(
+  configuredRedirectUri: string,
+  requestHost: { hostname: string; hostHeader: string; protocol: string },
+): string {
+  let configured: URL;
+  try {
+    configured = new URL(configuredRedirectUri);
+  } catch {
+    return configuredRedirectUri;
+  }
+  if (configured.hostname.toLowerCase() === requestHost.hostname.toLowerCase()) return configuredRedirectUri;
+  const scheme = requestHost.protocol === "http:" ? "http" : "https";
+  const authority = requestHost.hostHeader.trim().toLowerCase().replace(/:443$/, "");
+  return scheme + "://" + authority + "/auth/callback";
+}
+
+export interface OidcRequestHost {
+  hostname: string;
+  hostHeader: string;
+  protocol: string;
+}
+
 export interface OidcAuthServiceOptions {
   store: IdentityStore;
   verifier?: OidcTokenVerifier;
@@ -124,6 +154,8 @@ export class OidcAuthService {
     tenantId: string;
     returnTo?: string | null;
     requestId?: string;
+    /** Verified host the login request arrived on (AF-053 customer domains). */
+    requestHost?: OidcRequestHost;
   }): Promise<{ authorizationUrl: string; state: string }> {
     const provider = await this.store.getOidcProvider(params.tenantId);
     if (!provider || !provider.enabled) {
@@ -155,7 +187,10 @@ export class OidcAuthService {
     const url = new URL(provider.authorizationEndpoint);
     url.searchParams.set("response_type", "code");
     url.searchParams.set("client_id", provider.clientId);
-    url.searchParams.set("redirect_uri", provider.redirectUri);
+    url.searchParams.set(
+      "redirect_uri",
+      params.requestHost ? oidcRedirectUriForHost(provider.redirectUri, params.requestHost) : provider.redirectUri,
+    );
     url.searchParams.set("scope", "openid");
     url.searchParams.set("state", state);
     url.searchParams.set("nonce", nonce);
@@ -171,6 +206,8 @@ export class OidcAuthService {
     state: string;
     expectedStateCookie?: string | null;
     requestId?: string;
+    /** Verified host the callback arrived on (AF-053 customer domains). */
+    requestHost?: OidcRequestHost;
   }): Promise<{ principal: PrincipalRecord; returnTo: string }> {
     const provider = await this.store.getOidcProvider(params.tenantId);
     if (!provider || !provider.enabled) {
@@ -212,7 +249,7 @@ export class OidcAuthService {
       provider,
       code: params.code,
       codeVerifier: tx.codeVerifier,
-      redirectUri: provider.redirectUri,
+      redirectUri: params.requestHost ? oidcRedirectUriForHost(provider.redirectUri, params.requestHost) : provider.redirectUri,
     });
 
     const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];

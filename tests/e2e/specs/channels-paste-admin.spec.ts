@@ -1,7 +1,9 @@
+import { createHash, randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { Api, confirmationIdFrom } from "../support/api";
 import { csrfHeadersFor, storageStateFor } from "../support/auth";
 import { requireTarget, syntheticPdf } from "../support/fixtures";
+import { fillField } from "../support/fill";
 
 const VALID_FIELDS = {
   renterName: "林夏",
@@ -81,14 +83,14 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
       await page.getByRole("button", { name: /粘贴答案|Paste/i }).first().click();
       const pasteInput = page.locator("#paste-json-input");
       await pasteInput.waitFor({ state: "visible", timeout: 10000 });
-      await pasteInput.fill(JSON.stringify({ formSlug: "relocation", formVersion: fv, fields: { leaseStart: "2026-06-15", leaseEnd: "2027-05-31" } }));
+      await fillField(pasteInput, JSON.stringify({ formSlug: "relocation", formVersion: fv, fields: { leaseStart: "2026-06-15", leaseEnd: "2027-05-31" } }));
       await page.getByRole("button", { name: /预览更改|Preview/i }).first().click();
       await page.getByRole("button", { name: /保存所选内容|Save selected changes/i }).first().click();
       await pasteInput.waitFor({ state: "hidden", timeout: 10000 });
       await expect(page.getByTestId("field-leaseStart")).toHaveValue("2026-06-15");
 
       // User corrects leaseStart after preview & saves draft
-      await page.getByTestId("field-leaseStart").fill("2026-06-01");
+      await fillField(page.getByTestId("field-leaseStart"), "2026-06-01");
       const saveResp = page.waitForResponse((r) => r.url().includes("/api/v1/cases/") && r.request().method() === "PATCH");
       await page.getByTestId("save-draft").click();
       await saveResp;
@@ -148,7 +150,7 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
 
       // Paste payload with unknown field and invalid date -> must NOT overwrite valid leaseStart
       await page.getByRole("button", { name: /粘贴答案|Paste/i }).first().click();
-      await page.locator("#paste-json-input").fill(JSON.stringify({
+      await fillField(page.locator("#paste-json-input"), JSON.stringify({
         formSlug: "relocation",
         formVersion: fv,
         fields: {
@@ -158,6 +160,10 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
         },
       }));
       await page.getByRole("button", { name: /预览更改|Preview/i }).first().click();
+      // AF-008: the user can locate each rejected item (field key, pasted raw value and reason)
+      const rejectedTexts = await page.locator(".a2a-issue-list li").allInnerTexts();
+      const rejectedDialogVisible = await page.locator("#paste-json-input").isVisible().catch(() => false);
+
       const applyBtn = page.getByRole("button", { name: /保存所选内容|Save selected changes/i }).first();
       if (await applyBtn.isVisible().catch(() => false)) {
         await applyBtn.click();
@@ -167,7 +173,7 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
 
       // Existing valid leaseStart is preserved; save keeps same caseId and drops unknownField
       await expect(page.getByTestId("field-leaseStart")).toHaveValue("2026-06-01");
-      await page.getByTestId("field-leaseEnd").fill("2027-05-31");
+      await fillField(page.getByTestId("field-leaseEnd"), "2027-05-31");
       await page.getByTestId("save-draft").click();
       await page.waitForTimeout(400);
 
@@ -175,6 +181,22 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
       expect(saved.body.caseId).toBe(created.caseId);
       expect(saved.body.fields.leaseStart).toBe("2026-06-01");
       expect(saved.body.fields.unknownField).toBeUndefined();
+
+      // AF-008: rejected items were shown to the user so the invalid pasted values can be located
+      expect(rejectedDialogVisible, "paste preview stays open so rejected items are visible").toBe(true);
+      expect(rejectedTexts.some((x) => x.includes("unknownField") && x.includes("should-not-persist")), "unknown field listed as rejected: " + JSON.stringify(rejectedTexts)).toBe(true);
+      expect(rejectedTexts.some((x) => x.includes("leaseStart") && x.includes("not-a-valid-date")), "invalid date listed as rejected: " + JSON.stringify(rejectedTexts)).toBe(true);
+
+      // AF-008: the user manually corrects the located date field and saves; the same caseId is reused
+      await fillField(page.getByTestId("field-leaseStart"), "2026-07-01");
+      await page.getByTestId("save-draft").click();
+      await expect.poll(async () => (await appApi.getCase(created.caseId)).body.fields.leaseStart, { timeout: 10000 }).toBe("2026-07-01");
+      const corrected = await appApi.getCase(created.caseId);
+      expect(corrected.body.caseId).toBe(created.caseId);
+      expect(corrected.body.fields.leaseStart).toBe("2026-07-01");
+      expect(corrected.body.fields.unknownField).toBeUndefined();
+      await page.reload({ waitUntil: "networkidle" });
+      await expect(page.getByTestId("field-leaseStart")).toHaveValue("2026-07-01");
     } finally {
       await ctx.close();
       await appReq.dispose();
@@ -455,40 +477,96 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
     const app = new Api(appCtx, origin);
     const agent = new Api(agentCtx, origin);
     const edCsrf = csrfHeadersFor("editor", origin);
-    const bearer = { Authorization: "Bearer a2a_at_local_linxia_relocation" };
     try {
-      // Create draft on relocation via web
-      const fv = (await app.manifest("relocation")).body.formVersion;
-      const c = (await app.createCase("relocation", fv)).body;
+      // AF-041 runs on its own form: disabling MCP on the shared "relocation" form would
+      // concurrently block delegated agent reads of other tests (e.g. AF-011 got 403 CHANNEL_DISABLED).
+      const slug = `af041-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const created = await ed.call("POST", "/api/v1/admin/forms", {
+        headers: edCsrf,
+        body: { template: "relocation", slug },
+      });
+      expect(created.status).toBe(201);
+      const draftRes = await ed.call("GET", `/api/v1/admin/forms/${slug}`);
+      const draft = structuredClone(draftRes.body.draft);
+      draft.reviewGroup = { defaultReviewerId: "r_hr1", specialistId: "sp_hr" };
+      const savedDraft = await ed.call("PATCH", `/api/v1/admin/forms/${slug}`, {
+        headers: edCsrf,
+        body: { draftRevision: draftRes.body.draftRevision, draft },
+      });
+      expect(savedDraft.status).toBe(200);
+      const published = await ed.call("POST", `/api/v1/admin/forms/${slug}/publish`, {
+        headers: edCsrf,
+        body: { draftRevision: savedDraft.body.draftRevision, channels: { web: true, mcp: true, a2a: true } },
+      });
+      expect(published.status).toBe(200);
 
-      // Disable MCP channel on relocation -> existing authorized MCP write immediately blocked (403)
-      const disMcp = await ed.call("POST", "/api/v1/admin/forms/relocation/channels", {
+      // Applicant A creates a draft on the dedicated form via web
+      const fv = (await app.manifest(slug)).body.formVersion;
+      const c = (await app.createCase(slug, fv)).body;
+      expect(c.caseId).toBeTruthy();
+
+      // Applicant A authorizes an MCP connector for this form (PKCE S256) with write scope
+      const verifier = randomBytes(32).toString("base64url");
+      const challenge = createHash("sha256").update(verifier).digest("base64url");
+      const redirectUri = "https://client.example.test/callback";
+      const authRes = await app.call("POST", "/oauth/authorize", {
+        headers: csrfHeadersFor("applicantA", origin),
+        body: {
+          clientId: "client_af041_test",
+          formId: `form_${slug}`,
+          formSlug: slug,
+          scopes: ["form.read", "case.read", "case.write"],
+          codeChallenge: challenge,
+          codeChallengeMethod: "S256",
+          redirectUri,
+        },
+      });
+      expect(authRes.status).toBe(201);
+      const tokRes = await agent.call("POST", "/oauth/token", {
+        body: { grantType: "authorization_code", code: authRes.body.code, clientId: "client_af041_test", codeVerifier: verifier, redirectUri },
+      });
+      expect(tokRes.status).toBe(200);
+      const bearer = { Authorization: `Bearer ${tokRes.body.access_token}` };
+      const mcpPatch = (version: number) =>
+        agent.call("POST", "/mcp", {
+          headers: { ...bearer, "Content-Type": "application/json" },
+          body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "patch_case", arguments: { caseId: c.caseId, version, fields: { renterName: "林夏" } } } },
+        });
+
+      // While MCP is enabled, the authorized connector write succeeds
+      const mcpBefore = await mcpPatch(c.version);
+      expect(mcpBefore.status).toBe(200);
+      expect(mcpBefore.body.result?.isError || mcpBefore.body.error, "MCP write allowed while channel enabled").toBeFalsy();
+      const afterMcp = await app.getCase(c.caseId);
+
+      // Disable MCP channel on this form -> existing authorized MCP write immediately blocked (403)
+      const disMcp = await ed.call("POST", `/api/v1/admin/forms/${slug}/channels`, {
         headers: edCsrf,
         body: { channel: "mcp", enabled: false },
       });
       expect(disMcp.status).toBe(200);
 
-      const mcpWrite = await agent.call("POST", "/mcp", {
-        headers: { ...bearer, "Content-Type": "application/json" },
-        body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "patch_case", arguments: { caseId: c.caseId, version: c.version, fields: { renterName: "林夏" } } } },
-      });
+      const mcpWrite = await mcpPatch(afterMcp.body.version);
       expect(mcpWrite.status).toBe(200);
       expect(mcpWrite.body.result?.isError || mcpWrite.body.error).toBeTruthy();
+      expect(JSON.stringify(mcpWrite.body), "blocked MCP write reports CHANNEL_DISABLED").toContain("CHANNEL_DISABLED");
+      const afterBlocked = await app.getCase(c.caseId);
+      expect(afterBlocked.body.version, "blocked MCP write did not change the case").toBe(afterMcp.body.version);
 
       // Web channel remains unaffected
-      const webWrite = await app.patchCase(c.caseId, { version: c.version, fields: { renterName: "林夏" } });
+      const webWrite = await app.patchCase(c.caseId, { version: afterMcp.body.version, fields: { renterName: "林夏" } });
       expect(webWrite.status).toBe(200);
 
-      // Re-enable MCP so other tests are unaffected
-      const reMcp = await ed.call("POST", "/api/v1/admin/forms/relocation/channels", {
+      // Re-enable MCP -> the same authorized connector can write again
+      const reMcp = await ed.call("POST", `/api/v1/admin/forms/${slug}/channels`, {
         headers: edCsrf,
         body: { channel: "mcp", enabled: true },
       });
       expect(reMcp.status).toBe(200);
+      const mcpAfter = await mcpPatch(webWrite.body.version);
+      expect(mcpAfter.status).toBe(200);
+      expect(mcpAfter.body.result?.isError || mcpAfter.body.error, "MCP write allowed again after re-enable").toBeFalsy();
     } finally {
-      // Always restore MCP/A2A enabled on relocation
-      await ed.call("POST", "/api/v1/admin/forms/relocation/channels", { headers: edCsrf, body: { channel: "mcp", enabled: true } }).catch(() => {});
-      await ed.call("POST", "/api/v1/admin/forms/relocation/channels", { headers: edCsrf, body: { channel: "a2a", enabled: true } }).catch(() => {});
       await edCtx.dispose();
       await appCtx.dispose();
       await agentCtx.dispose();

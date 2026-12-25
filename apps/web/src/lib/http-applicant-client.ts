@@ -15,6 +15,87 @@ import {
   type UploadFileInput,
 } from "../applicant/types";
 
+
+/**
+ * 通过管理后台发布的表单版本以四语对象保存标题、标签、说明和选项。
+ * 申请人页面需要当前语言的字符串，这里按请求语言（缺失时回退默认语言）取出文字。
+ */
+function localizedString(value: unknown, locale: string, fallback: string): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const map = value as Record<string, unknown>;
+  const pick = map[locale] ?? map[fallback] ?? Object.values(map).find((v) => typeof v === "string" && v);
+  return typeof pick === "string" ? pick : "";
+}
+
+function documentLanguage(): string {
+  return typeof document !== "undefined" && document.documentElement.lang ? document.documentElement.lang : "zh-CN";
+}
+
+/** Pass the active UI language to /auth/login so the sign-in page can use it. */
+function loginLangParam(): string {
+  try {
+    const l = document.documentElement.lang;
+    return ["zh-CN", "en", "ja", "es"].includes(l) ? `&lang=${encodeURIComponent(l)}` : "";
+  } catch {
+    return "";
+  }
+}
+
+export function localizeManifest(manifest: Manifest, locale: string): Manifest {
+  if (!manifest || typeof manifest !== "object") return manifest;
+  const m = structuredClone(manifest) as unknown as Record<string, unknown>;
+  const fallback = typeof m.defaultLanguage === "string" ? m.defaultLanguage : "zh-CN";
+  for (const k of ["title", "recipient", "purpose", "contact", "retention"]) {
+    if (k in m) m[k] = localizedString(m[k], locale, fallback);
+  }
+  const localizeFieldList = (list: unknown) => {
+    if (!Array.isArray(list)) return;
+    for (const f of list as Record<string, unknown>[]) {
+      if (!f || typeof f !== "object") continue;
+      for (const k of ["label", "help"]) if (k in f) f[k] = localizedString(f[k], locale, fallback);
+      if (Array.isArray(f.options)) {
+        for (const o of f.options as Record<string, unknown>[]) {
+          if (o && typeof o === "object" && "label" in o) o.label = localizedString(o.label, locale, fallback);
+        }
+      }
+      if (Array.isArray(f.fields)) localizeFieldList(f.fields);
+    }
+  };
+  localizeFieldList(m.fields);
+  return m as unknown as Manifest;
+}
+
+/** Shape returned by GET /api/v1/me/grants. */
+interface GrantSummary {
+  grantId: string;
+  clientId?: string;
+  formId?: string;
+  formSlug?: string;
+  scopes?: string[];
+  /** null/absent = all non-webOnly fields of the form. */
+  allowedFields?: string[] | null;
+  expiresAt: string;
+  revokedAt?: string | null;
+}
+
+function toAgentGrant(g: GrantSummary, manifest: Manifest | null): AgentGrant {
+  const fields = manifest && Array.isArray(manifest.fields) ? manifest.fields : [];
+  const allow = Array.isArray(g.allowedFields) ? new Set(g.allowedFields) : null;
+  const shared = fields.filter((f) => !f.webOnly && (allow === null || allow.has(f.key)));
+  return {
+    grantId: g.grantId,
+    agentName: g.clientId ?? g.grantId,
+    organization: manifest?.recipient ?? "",
+    allowedFields: shared.filter((f) => f.type !== "attachment").map((f) => f.key),
+    allowedAttachments: shared.filter((f) => f.type === "attachment").map((f) => f.key),
+    excludedWebOnly: fields.filter((f) => f.webOnly).map((f) => f.key),
+    // Keep the granted scopes so the UI does not show read-only grants as able to edit or upload.
+    scopes: Array.isArray(g.scopes) ? [...g.scopes] : [],
+    expiresAt: g.expiresAt,
+    revoked: Boolean(g.revokedAt),
+  };
+}
+
 export interface HttpApplicantClientOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
@@ -133,7 +214,7 @@ export function createHttpApplicantClient(
         { locale },
       );
       return {
-        manifest: data,
+        manifest: localizeManifest(data, locale),
         contentLanguage: (response.headers.get("content-language") ?? locale) as SupportedLocale,
       };
     },
@@ -168,7 +249,7 @@ export function createHttpApplicantClient(
     async signIn(): Promise<ApplicantSession> {
       if (typeof window !== "undefined") {
         const returnTo = encodeURIComponent(window.location.pathname + window.location.search);
-        window.location.assign(`${base}/auth/login?returnTo=${returnTo}`);
+        window.location.assign(`${base}/auth/login?returnTo=${returnTo}${loginLangParam()}`);
       }
       return { signedIn: false };
     },
@@ -260,6 +341,21 @@ export function createHttpApplicantClient(
       return data;
     },
 
+    async deleteAttachment(
+      caseId: string,
+      version: number,
+      key: string,
+      idempotencyKey: string,
+      locale: string,
+    ): Promise<Case> {
+      const { data } = await requestJson<Case>(
+        "DELETE",
+        `/api/v1/cases/${encodeURIComponent(caseId)}/attachments/${encodeURIComponent(key)}?version=${encodeURIComponent(String(version))}`,
+        { locale, idempotencyKey },
+      );
+      return data;
+    },
+
     async precheckCase(caseId: string, locale: string): Promise<Precheck> {
       const current = await this.getCase(caseId, locale);
       const { data } = await requestJson<Precheck>(
@@ -301,6 +397,8 @@ export function createHttpApplicantClient(
         version?: number;
         expiresAt: string;
         slug?: string;
+        state?: Confirmation["state"];
+        round?: number;
       }>("GET", `/confirm/${encodeURIComponent(confirmationId)}`, { locale });
       const inlineCase = data.caseView ?? data.case;
       const resolvedCaseId = data.caseId ?? inlineCase?.caseId;
@@ -315,6 +413,8 @@ export function createHttpApplicantClient(
           status: "AWAITING_CONFIRMATION",
           confirmationUrl: `/confirm/${data.confirmationId}`,
           expiresAt: data.expiresAt,
+          ...(data.state ? { state: data.state } : {}),
+          ...(typeof data.round === "number" ? { round: data.round } : {}),
         },
         caseData,
         manifest: manifestRes.manifest,
@@ -350,12 +450,36 @@ export function createHttpApplicantClient(
     },
 
     async listGrants(): Promise<AgentGrant[]> {
+      let items: GrantSummary[];
       try {
-        const { data } = await requestJson<{ items?: AgentGrant[] }>("GET", "/api/v1/me/grants");
-        return data.items ?? [];
-      } catch {
-        return [];
+        const { data } = await requestJson<{ items?: GrantSummary[] }>("GET", "/api/v1/me/grants");
+        if (!Array.isArray(data.items)) {
+          throw new Error("Unexpected /api/v1/me/grants response: missing items array.");
+        }
+        items = data.items;
+      } catch (err) {
+        // Signed-out visitors get 401 here; the grants card is simply empty for them.
+        if (err instanceof ApplicantApiError && (err.status === 401 || err.status === 403)) return [];
+        throw err;
       }
+      // The API returns grant summaries (clientId, scopes, allowedFields, revokedAt); the UI
+      // model needs display fields and the concrete field/attachment keys the agent may use.
+      const manifests = new Map<string, Promise<Manifest | null>>();
+      const manifestFor = (formSlug: string): Promise<Manifest | null> => {
+        let pending = manifests.get(formSlug);
+        if (!pending) {
+          pending = requestJson<Manifest>("GET", `/api/v1/forms/${encodeURIComponent(formSlug)}/manifest`)
+            .then((r) => localizeManifest(r.data, documentLanguage()))
+            .catch((err: unknown) => {
+              // A grant can outlive its form (unpublished/disabled): keep showing the grant.
+              if (err instanceof ApplicantApiError && (err.status === 403 || err.status === 404)) return null;
+              throw err;
+            });
+          manifests.set(formSlug, pending);
+        }
+        return pending;
+      };
+      return Promise.all(items.map(async (g) => toAgentGrant(g, g.formSlug ? await manifestFor(g.formSlug) : null)));
     },
 
     async revokeGrant(grantId: string): Promise<AgentGrant[]> {

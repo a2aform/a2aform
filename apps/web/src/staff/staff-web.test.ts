@@ -110,3 +110,18 @@ test("draft form round trip keeps four-language content, rules and attachment li
   assert.deepEqual(out.purpose, d.purpose);
   assert.deepEqual(out.reviewGroup, { defaultReviewerId: "rev_a", specialistId: "spec_1" });
 });
+
+test("web: detail keeps line breaks of multi-line field values and still escapes them", async () => {
+  const a = await webApp(principal("rev_a"));
+  const c = submittedCase();
+  c.submissions[0]!.fields = { ...c.submissions[0]!.fields, address: "第一行\n第二行 <b>x</b>\r\n第三行" };
+  a.store.seedCase(c);
+  const res = await a.get("/staff/cases/c_017/submissions/receipt_017_01?lang=zh-CN");
+  const html = await res!.text();
+  assert.equal(res!.status, 200);
+  const cell = html.match(/<td style="white-space:pre-wrap;overflow-wrap:anywhere">第一行[\s\S]*?<\/td>/);
+  assert.ok(cell, "multi-line value cell is rendered with pre-wrap");
+  assert.ok(cell![0].includes("第一行\n第二行"), "line break kept in the HTML text");
+  assert.ok(cell![0].includes("&lt;b&gt;x&lt;/b&gt;"));
+  assert.ok(!html.includes("<b>x</b>"));
+});

@@ -36,6 +36,7 @@ tags:
   - {name: 办理}
   - {name: 本人确认}
   - {name: 经办}
+  - {name: 助手授权}
 paths:
   /f/{slug}:
     get:
@@ -217,7 +218,10 @@ paths:
               required: [version, key, file]
               properties:
                 version: {$ref: '#/components/schemas/Version'}
-                key: {$ref: '#/components/schemas/FieldKey'}
+                key:
+                  type: string
+                  description: 顶层附件字段键（如 signedProof）或重复分组条目附件键（groupKey[index].childKey，0 起始）
+                  pattern: '^([a-zA-Z][a-zA-Z0-9_]{0,63}|[a-zA-Z][a-zA-Z0-9_]{0,63}\[\d+\]\.[a-zA-Z][a-zA-Z0-9_]{0,63})$'
                 file: {type: string, format: binary}
       responses:
         '200': {$ref: '#/components/responses/CaseResult'}
@@ -678,6 +682,359 @@ paths:
             application/json:
               schema: {type: object}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/cases/{caseId}/extractions:
+    get:
+      operationId: getCaseExtractions
+      tags: [申请]
+      summary: 申请人查看本人草稿中附件抽取值、原文摘录与纠正历史
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+      responses:
+        '200':
+          description: 抽取值列表
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/cases/{caseId}/extraction-corrections:
+    post:
+      operationId: correctCaseExtraction
+      tags: [申请]
+      summary: 申请人在提交前纠正附件抽取值，保留原抽取值和审计历史
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, fieldKey, value]
+              properties:
+                version: {type: integer}
+                fieldKey: {type: string}
+                attachmentId: {type: string}
+                value: {type: string}
+      responses:
+        '200':
+          description: 纠正后的抽取值
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/staff/cases/{caseId}/extractions:
+    get:
+      operationId: getStaffCaseExtractions
+      tags: [经办]
+      summary: 被分配的审核人查看抽取值、原文摘录与纠正历史
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+      responses:
+        '200':
+          description: 抽取值列表与纠正历史
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/staff/cases/{caseId}/extraction-corrections:
+    post:
+      operationId: correctStaffCaseExtraction
+      tags: [经办]
+      summary: 被分配的审核人纠正抽取值并记录审计历史
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: 纠正后的抽取值
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/staff/cases/{caseId}/extraction-recheck:
+    post:
+      operationId: recheckStaffCaseExtraction
+      tags: [经办]
+      summary: 纠正后重新执行规则核对
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CaseId'}
+        - {$ref: '#/components/parameters/Idempotency'}
+      responses:
+        '200':
+          description: 重新核对结果
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/domains:
+    get:
+      operationId: listAdminDomains
+      tags: [管理]
+      summary: 机构管理员查看本机构的自定义域名绑定
+      security: [{Session: []}]
+      responses:
+        '200':
+          description: 域名绑定列表
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: requestAdminDomain
+      tags: [管理]
+      summary: 申请绑定自定义域名，返回待配置的 TXT 验证记录
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hostname]
+              properties:
+                hostname: {type: string}
+      responses:
+        '200':
+          description: 同一机构再次申请已经生效（ACTIVE）的绑定时幂等返回，状态保持 ACTIVE，验证令牌不变
+          content:
+            application/json:
+              schema: {type: object}
+        '201':
+          description: 绑定已创建，状态 PENDING
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/domains/{hostname}:
+    get:
+      operationId: getAdminDomain
+      tags: [管理]
+      summary: 查看单个域名绑定状态
+      security: [{Session: []}]
+      parameters:
+        - {in: path, name: hostname, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 域名绑定
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+    delete:
+      operationId: unbindAdminDomain
+      tags: [管理]
+      summary: 机构管理员解绑本机构的自定义域名，状态变为 DISABLED，该主机停止提供申请数据
+      description: 解绑后清除验证令牌和 HTTPS 就绪标记，不能再用旧 TXT 记录重新验证；重新接入须再次申请并使用新的 TXT 令牌。对已 DISABLED 的绑定重复解绑为幂等操作。解绑写入配置审计日志。
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {in: path, name: hostname, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/Idempotency'}
+      responses:
+        '200':
+          description: 绑定已解绑，状态 DISABLED
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/domains/{hostname}/verify:
+    post:
+      operationId: verifyAdminDomain
+      tags: [管理]
+      summary: 校验 TXT 记录与 HTTPS 就绪状态，通过后绑定生效
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {in: path, name: hostname, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/Idempotency'}
+      responses:
+        '200':
+          description: 绑定已生效
+          content:
+            application/json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /.well-known/oauth-protected-resource/mcp:
+    get:
+      operationId: getMcpProtectedResourceMetadata
+      tags: [助手授权]
+      summary: MCP 端点的路径式受保护资源元数据（RFC 9728）
+      description: |
+        与 `/.well-known/oauth-protected-resource` 内容一致，但 `resource` 为 `{origin}/mcp`。
+        通用 MCP 客户端在 401 响应未给出 `resource_metadata` 时，会先请求此路径，再回退到根路径。
+      security: [{}]
+      responses:
+        '200':
+          description: 受保护资源元数据
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProtectedResourceMetadata'}
+  /.well-known/oauth-authorization-server:
+    get:
+      operationId: getAuthorizationServerMetadata
+      tags: [助手授权]
+      summary: 授权服务器元数据（RFC 8414）
+      description: |
+        `issuer` 等于当前已核验机构来源。包含 `authorization_endpoint`、`token_endpoint`、
+        `registration_endpoint`、`code_challenge_methods_supported: [S256]` 和
+        `token_endpoint_auth_methods_supported: [none]`（仅公共客户端）。
+        `/.well-known/openid-configuration` 返回同一文档，供按 OIDC 发现顺序查找的客户端使用。
+      security: [{}]
+      responses:
+        '200':
+          description: 授权服务器元数据
+          content:
+            application/json:
+              schema: {type: object}
+  /oauth/register:
+    post:
+      operationId: registerOAuthClient
+      tags: [助手授权]
+      summary: 动态注册公共 OAuth 客户端（RFC 7591）
+      description: |
+        供没有预注册信息的通用 MCP 客户端取得 `client_id`。只接受公共客户端
+        （`token_endpoint_auth_method` 为 `none`），不签发客户端密钥。
+        `redirect_uris` 为 1 至 5 个，每个不超过 512 个字符，必须是 https 或回环地址上的 http，且不含片段；不接受自定义协议。
+        `client_name` 会去除控制字符和格式字符，并截断到 100 个字符。
+        无需认证，但按客户端 IP 和机构限流（每个 IP 每小时 20 次，每个机构每小时 200 次），超过时返回 429 和 `Retry-After`。
+        每个机构最多保存 1000 个注册；从未完成授权的注册在 7 天未使用后由定时任务清理。客户端按机构保存。
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [redirect_uris]
+              properties:
+                redirect_uris: {type: array, minItems: 1, maxItems: 5, uniqueItems: true, items: {type: string, maxLength: 512}}
+                client_name: {type: string, maxLength: 100}
+                client_uri: {type: string}
+                token_endpoint_auth_method: {type: string, enum: [none]}
+                grant_types: {type: array, items: {type: string}}
+                response_types: {type: array, items: {type: string}}
+      responses:
+        '201':
+          description: 注册成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client_id, redirect_uris]
+                properties:
+                  client_id: {type: string}
+                  client_id_issued_at: {type: integer}
+                  client_name: {type: string}
+                  redirect_uris: {type: array, items: {type: string}}
+                  grant_types: {type: array, items: {type: string}}
+                  response_types: {type: array, items: {type: string}}
+                  token_endpoint_auth_method: {type: string}
+        '400':
+          description: 客户端元数据或 redirect_uris 无效（OAuth 错误格式 `error`、`error_description`）
+          content:
+            application/json:
+              schema: {type: object}
+        '429':
+          description: 注册过于频繁或该机构已达到注册客户端上限（`Retry-After` 给出可重试的秒数）
+          content:
+            application/json:
+              schema: {type: object}
+  /oauth/authorize:
+    get:
+      operationId: authorizeOAuthClientInBrowser
+      tags: [助手授权]
+      summary: 浏览器授权端点：OIDC 登录后由申请人本人选择表单并同意
+      description: |
+        标准授权码流程入口（OAuth 2.1 + PKCE S256）。参数：`response_type=code`、`client_id`、
+        `redirect_uri`、`code_challenge`、`code_challenge_method=S256`、可选 `state`、`scope`、`resource`。
+        未登录时 303 跳转到 `/auth/login?returnTo=...`，登录后回到本请求。
+        已登录时返回申请人本人确认的授权页（zh-CN、en、ja、es），列出客户端、返回地址、表单和权限范围。
+        客户端或 `redirect_uri` 无效时直接返回错误页，不跳转。其他参数错误跳转回已校验的 `redirect_uri`，
+        附 `error`、`state` 和 `iss`（RFC 9207）。
+        授权页只能由申请人本人在浏览器中提交；授权不包含确认、提交或撤回申请的能力。
+      security: [{}, {Session: []}]
+      parameters:
+        - {in: query, name: response_type, required: true, schema: {type: string, enum: [code]}}
+        - {in: query, name: client_id, required: true, schema: {type: string}}
+        - {in: query, name: redirect_uri, required: true, schema: {type: string}}
+        - {in: query, name: code_challenge, required: true, schema: {type: string}}
+        - {in: query, name: code_challenge_method, required: true, schema: {type: string, enum: [S256]}}
+        - {in: query, name: state, schema: {type: string}}
+        - {in: query, name: scope, schema: {type: string}}
+        - {in: query, name: resource, schema: {type: string}}
+        - {in: query, name: lang, schema: {type: string, enum: ['zh-CN', en, ja, es]}}
+      responses:
+        '200':
+          description: 申请人授权页
+          content:
+            text/html:
+              schema: {type: string}
+        '303':
+          description: 跳转到登录页，或带 code/error 跳转回客户端 redirect_uri
+        '400':
+          description: 客户端或 redirect_uri 无效
+          content:
+            text/html:
+              schema: {type: string}
+    post:
+      operationId: submitOAuthConsent
+      tags: [助手授权]
+      summary: 授权页提交（表单编码），或网页应用的 JSON 授权
+      description: |
+        `application/x-www-form-urlencoded`：授权页提交。要求本人受信网页会话、同源 `Origin`
+        和会话 CSRF 令牌（`csrf_token`），`decision=approve` 时须选择 `form_id`。
+        同意后 303 跳转回 `redirect_uri`，附 `code`、`state`、`iss`；拒绝时附 `error=access_denied`。
+        `application/json`：原有网页应用授权接口，返回 201 和 `code`，行为不变。
+      security: [{Session: []}]
+      responses:
+        '201':
+          description: JSON 授权成功，返回授权码
+          content:
+            application/json:
+              schema: {type: object}
+        '303':
+          description: 表单提交后跳转回客户端 redirect_uri
+        default: {$ref: '#/components/responses/Failure'}
+  /oauth/token:
+    post:
+      operationId: exchangeOAuthToken
+      tags: [助手授权]
+      summary: 用授权码和 PKCE code_verifier 换取访问令牌
+      description: |
+        标准客户端发送 `application/x-www-form-urlencoded`（`grant_type=authorization_code`、`code`、
+        `client_id`、`code_verifier`、`redirect_uri`、可选 `resource`），失败时返回 OAuth 错误格式。
+        原有 JSON（camelCase 字段）请求继续支持。授权码只能使用一次，并绑定 client_id、redirect_uri 和 PKCE。
+        不签发刷新令牌。
+      security: [{}]
+      responses:
+        '200':
+          description: 访问令牌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: {type: string}
+                  token_type: {type: string, enum: [Bearer]}
+                  expires_in: {type: integer}
+                  scope: {type: string}
+                  grant_id: {type: string}
+        '400':
+          description: invalid_grant、unsupported_grant_type 或 invalid_target
+          content:
+            application/json:
+              schema: {type: object}
 components:
   securitySchemes:
     Session:
@@ -761,6 +1118,14 @@ components:
           schema: {$ref: '#/components/schemas/Error'}
           example: {code: VERSION_CONFLICT, message: 申请已更新，请重新读取后再操作。, requestId: req_23}
   schemas:
+    ProtectedResourceMetadata:
+      type: object
+      required: [resource, authorization_servers]
+      properties:
+        resource: {type: string}
+        authorization_servers: {type: array, items: {type: string}}
+        scopes_supported: {type: array, items: {type: string}}
+        bearer_methods_supported: {type: array, items: {type: string}}
     Id:
       type: string
       minLength: 1
@@ -771,6 +1136,30 @@ components:
     FieldKey:
       type: string
       pattern: '^[a-z][a-zA-Z0-9_]{0,63}$'
+    IssueKey:
+      type: string
+      pattern: '^[a-z][a-zA-Z0-9_]{0,63}(\[\d+\](\.[a-z][a-zA-Z0-9_]{0,63})?)?$'
+      description: 字段键；重复分组内的问题使用 groupKey[index] 或 groupKey[index].childKey（index 从 0 开始）。
+    GroupChildField:
+      type: object
+      required: [key, label, type, required, webOnly]
+      description: 重复分组的子字段。子字段只能是 text、textarea、date、number、boolean、select。
+      properties:
+        key: {$ref: '#/components/schemas/FieldKey'}
+        label: {type: string}
+        type: {type: string, enum: [text, textarea, date, number, boolean, select]}
+        required: {type: boolean}
+        webOnly: {type: boolean, description: 为 true 时仅允许本人在网页填写；代理读写分组条目时不包含该子字段}
+        help: {type: string}
+        pasteAllowed: {type: boolean, const: false}
+        options:
+          type: array
+          items:
+            type: object
+            required: [value, label]
+            properties:
+              value: {type: string}
+              label: {type: string}
     Keys:
       type: array
       minItems: 1
@@ -794,7 +1183,7 @@ components:
       properties:
         key: {$ref: '#/components/schemas/FieldKey'}
         label: {type: string}
-        type: {type: string, enum: [text, date, number, boolean, select, attachment]}
+        type: {type: string, enum: [text, textarea, date, number, boolean, select, attachment, group]}
         required: {type: boolean}
         webOnly: {type: boolean, description: 为 true 时仅允许受信网页收集和展示值}
         help: {type: string}
@@ -821,13 +1210,23 @@ components:
             properties:
               value: {type: string}
               label: {type: string}
+        minItems: {type: integer, minimum: 0, description: 仅 group：最少条目数；省略时 required 为 true 则 1，否则 0}
+        maxItems: {type: integer, minimum: 1, maximum: 50, description: 仅 group：最多条目数}
+        fields:
+          type: array
+          minItems: 1
+          description: 仅 group：子字段定义，不支持嵌套分组和分组内附件
+          items: {$ref: '#/components/schemas/GroupChildField'}
     FormRule:
       type: object
       additionalProperties: false
       required: [op, keys, code]
       description: 供助手规划用的公开条件，按版本固定。预检以服务端重算为准。
       properties:
-        op: {type: string, enum: [dateOrder, allowedEvidence, matchingDocumentNumber, allPartiesSigned]}
+        op:
+          type: string
+          enum: [dateOrder, allowedEvidence, matchingDocumentNumber, allPartiesSigned, required, format, length, numericRange, pattern, compare, requiredWhen, attachmentMatchesField]
+          description: 前四种为安家补贴试点规则；其余为按表单定义配置的通用规则。
         keys: {$ref: '#/components/schemas/Keys'}
         code: {type: string}
         accepts:
@@ -835,6 +1234,21 @@ components:
           minItems: 1
           uniqueItems: true
           items: {type: string, enum: [signedPage, electronicCompletion]}
+        format: {type: string, enum: [email, phone, idNumber], description: format 规则的格式}
+        minLength: {type: integer, minimum: 0, description: length 规则的最少字符数}
+        maxLength: {type: integer, minimum: 0, description: length 规则的最多字符数}
+        min: {type: number, description: numericRange 规则的下限（含）}
+        max: {type: number, description: numericRange 规则的上限（含）}
+        pattern: {type: string, maxLength: 120, description: pattern 规则的受限正则，整体匹配；拒绝反向引用、前后查找与嵌套量词}
+        compare: {type: string, enum: [eq, neq, lt, lte, gt, gte], description: "compare 规则中 keys[0] 相对 keys[1] 的关系"}
+        when:
+          type: object
+          required: [key, equals]
+          additionalProperties: false
+          description: requiredWhen 规则的条件；条件成立且 keys[0] 为空时报错
+          properties:
+            key: {$ref: '#/components/schemas/FieldKey'}
+            equals: {type: [string, number, boolean]}
     Manifest:
       type: object
       required: [slug, formVersion, title, recipient, purpose, languages, defaultLanguage, auth, capabilities, fields]
@@ -867,9 +1281,17 @@ components:
       description: 本人暂时无法提供签署证明或可用替代材料。null 表示取消请求。
     Fields:
       type: object
-      description: 仅允许锁定表单中获授权的非附件字段。日期使用 YYYY-MM-DD，选项提交稳定 value。null 表示清空该键。
+      description: 仅允许锁定表单中获授权的非附件字段。日期使用 YYYY-MM-DD，选项提交稳定 value。null 表示清空该键。重复分组（type 为 group）的值为条目对象数组，每个条目把子字段键映射为标量值。
       propertyNames: {$ref: '#/components/schemas/FieldKey'}
-      additionalProperties: {type: [string, number, boolean, 'null']}
+      additionalProperties:
+        oneOf:
+          - {type: [string, number, boolean, 'null']}
+          - type: array
+            maxItems: 100
+            items:
+              type: object
+              propertyNames: {$ref: '#/components/schemas/FieldKey'}
+              additionalProperties: {type: [string, number, boolean, 'null']}
     Attachment:
       type: object
       required: [key, attachmentId, fileName]
@@ -944,7 +1366,7 @@ components:
             type: object
             required: [code, severity, message, suggestion]
             properties:
-              key: {$ref: '#/components/schemas/FieldKey'}
+              key: {$ref: '#/components/schemas/IssueKey'}
               code: {type: string}
               severity: {type: string, enum: [BLOCKING, WARNING]}
               message: {type: string}
@@ -956,4 +1378,4 @@ components:
         code: {type: string, description: 稳定机器码，详见各操作说明}
         message: {type: string, description: 不含隐私数据的修复建议}
         requestId: {$ref: '#/components/schemas/Id'}
-        key: {$ref: '#/components/schemas/FieldKey'}
+        key: {$ref: '#/components/schemas/IssueKey'}

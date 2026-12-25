@@ -1,7 +1,7 @@
 import type { SupportedLocale } from "../i18n";
 import type { UiCaseStatus } from "../ui";
 
-export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "attachment";
+export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment" | "group";
 
 export interface FieldOption {
   value: string;
@@ -25,6 +25,9 @@ export interface Field {
   maxBytes?: number;
   pasteAllowed?: boolean;
   options?: FieldOption[];
+  minItems?: number;
+  maxItems?: number;
+  fields?: Field[];
 }
 
 export interface FormRule {
@@ -45,6 +48,7 @@ export interface Manifest {
   auth: string;
   rules?: FormRule[];
   allowManualReview?: boolean;
+  manualReviewFieldKey?: string;
   paused?: boolean;
   verifiedDomain?: string;
   capabilities: {
@@ -60,7 +64,9 @@ export interface ManifestResponse {
   contentLanguage: SupportedLocale;
 }
 
-export type FieldValue = string | number | boolean | null;
+export type ScalarFieldValue = string | number | boolean | null;
+export type GroupItemValue = Record<string, ScalarFieldValue>;
+export type FieldValue = ScalarFieldValue | GroupItemValue[];
 export type FieldsMap = Record<string, FieldValue>;
 export type ManualReviewReason = "alternativeUnavailable" | null;
 
@@ -97,6 +103,10 @@ export interface Confirmation {
   confirmationUrl: string;
   expiresAt: string;
   isCorrection?: boolean;
+  /** Server state of the confirmation link (OPEN while it can still be confirmed). */
+  state?: "OPEN" | "CONSUMED" | "EXPIRED" | "INVALIDATED";
+  /** Submission round this confirmation belongs to: 1 = initial, 2+ = correction. */
+  round?: number;
   changedAttachments?: Array<{
     key: string;
     oldFileName?: string;
@@ -154,6 +164,11 @@ export interface AgentGrant {
   allowedFields: string[];
   allowedAttachments: string[];
   excludedWebOnly: string[];
+  /**
+   * OAuth scopes of the grant. Absent when the source does not report scopes (mock client);
+   * the UI then keeps the full-grant labels.
+   */
+  scopes?: string[];
   expiresAt: string;
   revoked: boolean;
 }
@@ -221,6 +236,13 @@ export interface ApplicantClient {
     version: number,
     key: string,
     file: UploadFileInput,
+    idempotencyKey: string,
+    locale: string
+  ): Promise<Case>;
+  deleteAttachment?(
+    caseId: string,
+    version: number,
+    key: string,
     idempotencyKey: string,
     locale: string
   ): Promise<Case>;

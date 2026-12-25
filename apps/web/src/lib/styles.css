@@ -108,3 +108,21 @@ a {
   background: var(--af-primary);
   color: #ffffff;
 }
+
+/* Homepage hero card: uses the shared a2a tokens from ui/components.css. */
+.a2a-home h1 {
+  margin: 0;
+}
+
+.a2a-home p {
+  margin: 0;
+  color: var(--muted, var(--af-text-muted));
+}
+
+.a2a-brand-title {
+  text-decoration: none;
+}
+
+.a2a-nav a[aria-current="page"] {
+  background: var(--canvas, var(--af-surface-muted));
+}

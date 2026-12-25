@@ -63,6 +63,8 @@ export type PrecheckIssueCode =
   | "INVALID_DATE"
   | "INVALID_RANGE"
   | "INVALID_VALUE"
+  | "TOO_FEW_ITEMS"
+  | "TOO_MANY_ITEMS"
   | (string & {});
 
 export interface PrecheckIssue {
@@ -161,7 +163,7 @@ export function requireDomain(
 // Declarative Form Definition & Rules
 // ---------------------------------------------------------------------------
 
-export type FieldType = "text" | "date" | "select" | "boolean" | "number" | "attachment";
+export type FieldType = "text" | "date" | "select" | "boolean" | "number" | "textarea" | "attachment" | "group";
 
 export interface FieldCondition {
   readonly key: string;
@@ -184,6 +186,9 @@ export interface FieldDefinition {
   readonly visibleWhen?: FieldCondition;
   /** Conditional requiredness rule */
   readonly requiredWhen?: FieldCondition;
+  readonly minItems?: number;
+  readonly maxItems?: number;
+  readonly fields?: readonly FieldDefinition[];
 }
 
 export type RuleDefinition =
@@ -211,6 +216,20 @@ export type RuleDefinition =
       readonly keys: readonly [string];
       readonly code: PrecheckIssueCode;
       readonly when?: FieldCondition;
+    }
+  | {
+      /** 通用规则，参数来自表单定义（packages/forms RuleDefinition）。 */
+      readonly op: "required" | "format" | "length" | "numericRange" | "pattern" | "compare" | "requiredWhen" | "attachmentMatchesField";
+      readonly keys: readonly string[];
+      readonly code: PrecheckIssueCode;
+      readonly format?: "email" | "phone" | "idNumber";
+      readonly minLength?: number;
+      readonly maxLength?: number;
+      readonly min?: number;
+      readonly max?: number;
+      readonly pattern?: string;
+      readonly compare?: "eq" | "neq" | "lt" | "lte" | "gt" | "gte";
+      readonly requiredWhen?: { readonly key: string; readonly equals: string | number | boolean };
     }
   | {
       readonly op: "requiredIf";
@@ -277,6 +296,7 @@ export interface CaseState {
   readonly status: CaseStatus;
   readonly version: number;
   readonly data: Readonly<Record<string, string>>;
+  readonly groupData?: Readonly<Record<string, unknown>>;
   /**
    * When in NEEDS_INFO (or AWAITING_CONFIRMATION during a correction round),
    * maps each requested field key to its value at the time correction was requested

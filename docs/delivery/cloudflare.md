@@ -1,6 +1,6 @@
 # 自建手册 · Cloudflare 首版
 
-**适用阶段。** 目前可运行[设计检查](testing.md)。本手册规定应用实现后如何交付。仓库没有生产 Worker、正式迁移或有效云账号信息。示例模板仅用于本地开发，未绑定公开域名。不要把候选 SQL 当作线上迁移。
+**适用阶段。** 仓库已包含可运行的 Web 应用、Worker 和正式迁移 `migrations/d1/0001`–`0006`，本地运行见 README。本手册说明如何在机构自己的 Cloudflare 账号上交付。仓库不包含任何云账号信息。示例模板仅用于本地开发，未绑定公开域名。不要把候选 SQL 当作线上迁移。客户自有账号上的独立交付（AF-043）尚未验证。
 
 ## 1. 选择资源边界
 
@@ -58,7 +58,7 @@ cp deploy/wrangler.example.jsonc "$CFG"
 - 独立验证环境可启用 `workers_dev`，用实际分配的 workers.dev 地址，保持 `preview_urls=false`。进入应用前先做访问限制。
 - 正式环境使用已有控制权且未承载其他站点的主机，保持 `workers_dev=false`，配置 `"routes":[{"pattern":"forms.example.org","custom_domain":true}]` 并换成实际主机。按 [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) 核验区域、证书和路由。未完成租户映射前业务路径保持关闭。
 
-把 `OIDC_ISSUER` 与 `OIDC_CLIENT_ID` 指向本机构的已验证配置，注册 `APP_ORIGIN/auth/callback`。开启代理前配置委托授权与资源发现。使用邮件时增加 `EMAIL_ACCOUNT_ID`、`EMAIL_FROM` 并校验发信域。自建关闭邮件时不需要邮件凭据。文件检查服务由机构选择，未配置时保持上传禁用，不能收真实材料或通过附件场景。
+把 `OIDC_ISSUER` 与 `OIDC_CLIENT_ID` 指向本机构的已验证配置，注册 `APP_ORIGIN/auth/callback`。机构登录的身份源配置保存在 D1 的 `oidc_providers` 表中（每个租户一行：issuer、client_id、authorization_endpoint、token_endpoint、redirect_uri）。Worker 以公共客户端加 PKCE 的方式换取令牌，通过 issuer 的发现文档取得 JWKS 并校验 ID token 签名，只接受 RS256 和 ES256。issuer 和各端点必须使用 HTTPS，只有本地开发可以用回环 HTTP。登录主体通过 `identity_links` 表按 `(tenant_id, issuer, sub)` 关联。开启代理前配置委托授权与资源发现。使用邮件时增加 `EMAIL_ACCOUNT_ID`、`EMAIL_FROM` 并校验发信域。自建关闭邮件时不需要邮件凭据。文件检查服务由机构选择，未配置时保持上传禁用，不能收真实材料或通过附件场景。
 
 `SESSION_SECRET`、`OIDC_CLIENT_SECRET` 和可选 `EMAIL_API_TOKEN`、扫描服务所需凭据仅从密管服务挂载。Cloudflare CLI 的权限令牌不进入 Worker。[Secrets 文档](https://developers.cloudflare.com/workers/configuration/secrets/)说明运行时绑定。任何审批记录都只能写密钥名称和轮换时间。
 

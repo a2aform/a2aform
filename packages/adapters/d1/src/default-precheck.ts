@@ -1,4 +1,5 @@
 import type { PrecheckContext, PrecheckIssue } from "./types.ts";
+import { resolveManualReviewFieldKey } from "../../../forms/src/runtime.ts";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -24,6 +25,7 @@ function isFieldVisible(
 export function defaultPrecheckEvaluator(ctx: PrecheckContext): PrecheckIssue[] {
   const { manifest, fields, attachments, manualReviewReason, correctionOriginals } = ctx;
   const issues: PrecheckIssue[] = [];
+  const manualKey = resolveManualReviewFieldKey(manifest);
   const issueByKey = new Map<string, PrecheckIssue>();
 
   const pushIssue = (issue: PrecheckIssue) => {
@@ -41,7 +43,7 @@ export function defaultPrecheckEvaluator(ctx: PrecheckContext): PrecheckIssue[] 
       const currentVal =
         fieldDef.type === "attachment" ? (attachments[key]?.attachmentId ?? null) : (fields[key] ?? null);
       const manualOverride =
-        key === "signedProof" &&
+        key === manualKey &&
         currentVal === null &&
         manualReviewReason === "alternativeUnavailable" &&
         Boolean(manifest.allowManualReview);
@@ -63,7 +65,7 @@ export function defaultPrecheckEvaluator(ctx: PrecheckContext): PrecheckIssue[] 
     if (field.type === "attachment") {
       const att = attachments[field.key];
       if (!att) {
-        if (field.key === "signedProof" && manualReviewReason === "alternativeUnavailable" && manifest.allowManualReview) {
+        if (field.key === manualKey && manualReviewReason === "alternativeUnavailable" && manifest.allowManualReview) {
           pushIssue({
             key: field.key,
             code: "MANUAL_REVIEW_REQUESTED",
@@ -88,6 +90,122 @@ export function defaultPrecheckEvaluator(ctx: PrecheckContext): PrecheckIssue[] 
           message: `Attachment "${field.key}" is not ready.`,
           suggestion: `Please re-upload a valid file for "${field.label}".`,
         });
+      }
+    } else if (field.type === "group") {
+      const val = fields[field.key];
+      const minItems = field.minItems ?? (field.required ? 1 : 0);
+      if (val === undefined || val === null) {
+        if (minItems > 0) {
+          pushIssue({
+            key: field.key,
+            code: "TOO_FEW_ITEMS",
+            severity: "BLOCKING",
+            message: `Group "${field.key}" requires at least ${minItems} item(s).`,
+            suggestion: `Add at least ${minItems} item(s) to "${field.label}".`,
+          });
+        }
+      } else if (!Array.isArray(val)) {
+        pushIssue({
+          key: field.key,
+          code: "INVALID_VALUE",
+          severity: "BLOCKING",
+          message: `Group "${field.key}" must be a list of items.`,
+          suggestion: `Enter valid items for "${field.label}".`,
+        });
+      } else {
+        if (val.length < minItems) {
+          pushIssue({
+            key: field.key,
+            code: "TOO_FEW_ITEMS",
+            severity: "BLOCKING",
+            message: `Group "${field.key}" requires at least ${minItems} item(s).`,
+            suggestion: `Add at least ${minItems} item(s) to "${field.label}".`,
+          });
+        } else if (field.maxItems !== undefined && val.length > field.maxItems) {
+          pushIssue({
+            key: field.key,
+            code: "TOO_MANY_ITEMS",
+            severity: "BLOCKING",
+            message: `Group "${field.key}" allows at most ${field.maxItems} item(s).`,
+            suggestion: `Remove extra items from "${field.label}".`,
+          });
+        }
+        for (let i = 0; i < val.length; i++) {
+          const item = val[i];
+          if (!item || typeof item !== "object" || Array.isArray(item)) {
+            pushIssue({
+              key: `${field.key}[${i}]`,
+              code: "INVALID_VALUE",
+              severity: "BLOCKING",
+              message: `Item #${i + 1} in "${field.label}" is invalid.`,
+              suggestion: `Review item #${i + 1} in "${field.label}".`,
+            });
+            continue;
+          }
+          for (const child of field.fields ?? []) {
+            const itemKey = `${field.key}[${i}].${child.key}`;
+            if (child.type === "attachment") {
+              const att = attachments[itemKey];
+              if (!att) {
+                if (child.required) {
+                  pushIssue({
+                    key: itemKey,
+                    code: "MISSING",
+                    severity: "BLOCKING",
+                    message: `Required attachment "${child.label}" in item #${i + 1} is missing.`,
+                    suggestion: `Please upload "${child.label}" for item #${i + 1}.`,
+                  });
+                }
+              } else if (att.state !== "READY") {
+                pushIssue({
+                  key: itemKey,
+                  code: "INVALID_ATTACHMENT",
+                  severity: "BLOCKING",
+                  message: `Attachment "${child.label}" in item #${i + 1} is not ready.`,
+                  suggestion: `Please re-upload a valid file for "${child.label}" in item #${i + 1}.`,
+                });
+              }
+              continue;
+            }
+            const cVal = item[child.key];
+            const cEmpty = cVal === undefined || cVal === null || (typeof cVal === "string" && cVal.trim() === "");
+            if (cEmpty) {
+              if (child.required) {
+                pushIssue({
+                  key: itemKey,
+                  code: "MISSING",
+                  severity: "BLOCKING",
+                  message: `Required field "${child.label}" in item #${i + 1} is missing.`,
+                  suggestion: `Fill in "${child.label}" for item #${i + 1}.`,
+                });
+              }
+            } else if (child.type === "date" && !isValidIsoDate(cVal)) {
+              pushIssue({
+                key: itemKey,
+                code: "INVALID_DATE",
+                severity: "BLOCKING",
+                message: `Field "${child.label}" in item #${i + 1} must be a valid YYYY-MM-DD date.`,
+                suggestion: `Use YYYY-MM-DD format for "${child.label}" in item #${i + 1}.`,
+              });
+            } else if (child.type === "number" && (typeof cVal === "boolean" || !Number.isFinite(Number(cVal)))) {
+              pushIssue({
+                key: itemKey,
+                code: "INVALID_VALUE",
+                severity: "BLOCKING",
+                message: `Field "${child.label}" in item #${i + 1} must be a valid number.`,
+                suggestion: `Enter a valid number for "${child.label}" in item #${i + 1}.`,
+              });
+            } else if (child.type === "select" && child.options && !child.options.some((o) => o.value === cVal)) {
+              pushIssue({
+                key: itemKey,
+                code: "INVALID_VALUE",
+                severity: "BLOCKING",
+                message: `Field "${child.label}" in item #${i + 1} has an invalid selection.`,
+                suggestion: `Choose a valid option for "${child.label}" in item #${i + 1}.`,
+              });
+            }
+          }
+        }
       }
     } else {
       const val = fields[field.key];

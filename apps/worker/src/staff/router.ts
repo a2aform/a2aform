@@ -1,6 +1,7 @@
 // A2A Form · G05 · 经办与管理 HTTP 路由。由 G00 的 Worker 入口挂载；身份由 G02 解析后传入。
 import { negotiateLocale, LOCALES, type Locale } from "../../../../packages/forms/src/model.ts";
 import { StaffError, errorBody, fail } from "./errors.ts";
+import { fileStorageMessage, isFileStorageUnavailable } from "../../../../packages/adapters/files/unavailable.ts";
 import type { PublishingService } from "./publishing.ts";
 import type { ReviewService, ReviewStatus } from "./review.ts";
 import type { Clock, StaffPrincipal, StaffStore } from "./ports.ts";
@@ -214,6 +215,13 @@ export function createStaffRouter(deps: StaffRouterDeps) {
       }
       fail(404, "NOT_FOUND");
     } catch (e) {
+      if (isFileStorageUnavailable(e)) {
+        return json(
+          { code: "FILE_STORAGE_UNAVAILABLE", message: fileStorageMessage(locale, "read"), requestId },
+          503,
+          locale,
+        );
+      }
       if (e instanceof StaffError) return json(errorBody(e, locale, requestId), e.status, locale);
       console.error("[staff:error]", requestId, e); return json({ code: "INTERNAL_ERROR", message: "", requestId }, 500, locale);
     }

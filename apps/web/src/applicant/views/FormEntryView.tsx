@@ -3,6 +3,7 @@ import { useI18n } from "../../i18n";
 import { getAnonymousModeNotice } from "../../identity/anonymous-notice";
 import { AlertBanner, Button, Card, StatusBadge } from "../../ui";
 import type { ApplicantSession, CaseSummary, Manifest } from "../types";
+import { isRelocationForm } from "../form-kind";
 
 export interface FormEntryViewProps {
   manifest: Manifest;
@@ -110,7 +111,7 @@ export function FormEntryView({
               >
                 <div className="a2a-stack" style={{ gap: "4px" }}>
                   <div className="a2a-row">
-                    <StatusBadge status={c.status} testId={null} />
+                    <StatusBadge status={c.status} testId={null} label={c.status === "ACCEPTED" && !isRelocationForm(manifest) ? t("status.ACCEPTED.generic") : undefined} />
                     <span className="a2a-mono" style={{ fontWeight: 600 }}>
                       {t("case.identifier", { caseId: c.caseId })}
                     </span>

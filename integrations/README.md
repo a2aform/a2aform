@@ -8,8 +8,9 @@
 
 | 客户端 / 对象 | 通道 | 当前状态 | 证据类型 | 说明与降级路径 |
 |---|---|---|---|---|
-| 自有 MCP 测试端 (`packages/adapters/mcp/src/client.ts`) | MCP Streamable HTTP (`/mcp`) | **PASS (本地模拟)** | `mock` | 已通过本地 HTTP 8 工具全流程、权限边界、`webOnly` 与撤权验证。待接 G02/G03 真实 Worker 复测。 |
-| 独立 A2A 客户端 (`packages/adapters/a2a/src/client.ts`) | A2A v1.0.1 (`/.well-known/agent-card.json` + `/a2a`) | **PASS (本地模拟)** | `mock` | 已通过 Agent Card 发现、`INPUT_REQUIRED` 补件、`AUTH_REQUIRED`、终态不可复活与 T2 二次补件验证。 |
+| 自有 MCP 测试端 (`packages/adapters/mcp/src/client.ts`) | MCP Streamable HTTP (`/mcp`) | **PASS (本地模拟)** | `mock` | 已通过本地 HTTP 8 工具全流程、权限边界、`webOnly` 与撤权验证。此后已在本地 Worker 和预发布环境复测。 |
+| 独立 A2A 客户端 (`packages/adapters/a2a/src/client.ts`) | A2A v1.0.1 (`/.well-known/agent-card.json` + `/a2a`) | **PASS (本地模拟)** | `mock` | 已通过 Agent Card 发现、`INPUT_REQUIRED` 补件、`AUTH_REQUIRED`、终态不可复活与 T2 二次补件验证。此后已在本地 Worker 上复测：演示脚本 `scripts/local/run-demo-evidence.mjs` 通过 A2A 任务完成建单、本人确认、补件和第二份回执，最终 ACCEPTED。预发布环境上检查了 Agent Card（200）和未带令牌的 A2A 请求被拒（401），完整的 A2A 办理流程没有在预发布环境复测。 |
+| MCP Inspector 2.20.0 | MCP Streamable HTTP (`/mcp`、`/f/{slug}`) | **PASS (开发工具实测)** | `client`（开发工具） | 本地和预发布环境均完成标准 OAuth 发现、动态注册、浏览器登录和申请人授权，随后调用 `list_my_cases`；拒绝时返回 `access_denied`。只给普通表单链接时需要 `--transport http`。开发工具不是助手，不计入第三方品牌兼容。 |
 | WorkBuddy | MCP + Skill | **NOT_RUN (未实测)** | — | 已交付脱敏连接器元数据与安装手册（见 `integrations/workbuddy/`）。需 staging HTTPS 与获准 WorkBuddy 工作区实测 AF-051。无授权时回退原网页。 |
 | ChatGPT | Custom MCP (HTTPS) | **NOT_RUN (未实测)** | — | 已交付配置模板与验证步骤（见 `integrations/chatgpt/`）。需 staging HTTPS 与开启自定义 MCP 的测试工作区实测。禁用时回退网页及允许回填项。 |
 | Muse | 待核验 | **NOT_RUN / 暂不承诺直连** | — | 见 `integrations/muse/compatibility-assessment.md`。当前默认走普通 HTTPS 网页及允许回填方案。 |

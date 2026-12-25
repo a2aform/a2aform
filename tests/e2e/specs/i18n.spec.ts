@@ -67,6 +67,9 @@ test.describe("AF-035 长文本与移动端辅助操作", () => {
     await requireReachable(testInfo, page.request, origin);
     await page.setViewportSize({ width: 320, height: 720 });
     await page.goto(`${origin}/f/${SLUG}`);
+    // The SPA renders "Loading…" first; check layout and keyboard focus only after the form page itself is rendered.
+    await expect(page.locator("main").first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("combobox").first()).toBeVisible({ timeout: 15000 });
     const html = page.locator("html");
     for (const locale of ["es", "ja"] as const) {
       await html.evaluate((el, l) => el.setAttribute("lang", l), locale);
