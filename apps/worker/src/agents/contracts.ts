@@ -23,7 +23,7 @@ export type OAuthScope =
 
 export type AgentChannel = "mcp" | "a2a";
 
-export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment";
+export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment" | "group";
 
 export interface FieldOption {
   value: string;
@@ -126,7 +126,11 @@ export interface CaseSummary {
   updatedAt: string;
 }
 
-export type FieldValue = string | number | boolean | null;
+export type ScalarFieldValue = string | number | boolean | null;
+/** One item of a repeated group answer: child key -> scalar value. */
+export type GroupItemValue = Record<string, ScalarFieldValue>;
+/** Repeated group answers are arrays of items (slice 1+). */
+export type FieldValue = ScalarFieldValue | GroupItemValue[];
 
 export interface CaseRecord extends CaseSummary {
   fields: Record<string, FieldValue>;

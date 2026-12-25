@@ -48,8 +48,9 @@ export function localizeManifest(manifest: Manifest, locale: string): Manifest {
   for (const k of ["title", "recipient", "purpose", "contact", "retention"]) {
     if (k in m) m[k] = localizedString(m[k], locale, fallback);
   }
-  if (Array.isArray(m.fields)) {
-    for (const f of m.fields as Record<string, unknown>[]) {
+  const localizeFieldList = (list: unknown) => {
+    if (!Array.isArray(list)) return;
+    for (const f of list as Record<string, unknown>[]) {
       if (!f || typeof f !== "object") continue;
       for (const k of ["label", "help"]) if (k in f) f[k] = localizedString(f[k], locale, fallback);
       if (Array.isArray(f.options)) {
@@ -57,8 +58,10 @@ export function localizeManifest(manifest: Manifest, locale: string): Manifest {
           if (o && typeof o === "object" && "label" in o) o.label = localizedString(o.label, locale, fallback);
         }
       }
+      if (Array.isArray(f.fields)) localizeFieldList(f.fields);
     }
-  }
+  };
+  localizeFieldList(m.fields);
   return m as unknown as Manifest;
 }
 
@@ -334,6 +337,21 @@ export function createHttpApplicantClient(
         "POST",
         `/api/v1/cases/${encodeURIComponent(caseId)}/attachments`,
         { locale, idempotencyKey, body: form },
+      );
+      return data;
+    },
+
+    async deleteAttachment(
+      caseId: string,
+      version: number,
+      key: string,
+      idempotencyKey: string,
+      locale: string,
+    ): Promise<Case> {
+      const { data } = await requestJson<Case>(
+        "DELETE",
+        `/api/v1/cases/${encodeURIComponent(caseId)}/attachments/${encodeURIComponent(key)}?version=${encodeURIComponent(String(version))}`,
+        { locale, idempotencyKey },
       );
       return data;
     },

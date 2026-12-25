@@ -27,6 +27,8 @@ import {
   type Case,
   type Field,
   type FieldsMap,
+  type GroupItemValue,
+  type ScalarFieldValue,
   type Manifest,
   type Precheck,
   type UploadFileInput,
@@ -41,6 +43,7 @@ export interface CaseEditorViewProps {
   initialOpenPaste?: boolean;
   onSaveFields: (fields: FieldsMap) => Promise<void>;
   onUploadAttachment: (key: string, file: UploadFileInput) => Promise<void>;
+  onDeleteAttachment?: (key: string) => Promise<void>;
   onSetManualReview: (reason: "alternativeUnavailable" | null) => Promise<void>;
   onRunPrecheck: () => Promise<Precheck>;
   onRequestConfirmation: (precheckId: string) => Promise<void>;
@@ -63,6 +66,7 @@ export function CaseEditorView({
   initialOpenPaste = false,
   onSaveFields,
   onUploadAttachment,
+  onDeleteAttachment,
   onSetManualReview,
   onRunPrecheck,
   onRequestConfirmation,
@@ -122,13 +126,35 @@ export function CaseEditorView({
     [caseData.attachments]
   );
 
+  const resolveIssueLabel = useMemo(() => {
+    const groupMap = new Map(
+      manifest.fields
+        .filter((f) => f.type === "group")
+        .map((f) => [f.key, f]),
+    );
+    return (key: string): string => {
+      const m = /^([^[]+)\[(\d+)\](?:\.(.+))?$/.exec(key);
+      if (m) {
+        const gKey = m[1]!;
+        const idx = Number(m[2]!);
+        const cKey = m[3];
+        const g = groupMap.get(gKey);
+        const gLabel = g?.label ?? gKey;
+        if (!cKey) return `${gLabel} #${idx + 1}`;
+        const cLabel = g?.fields?.find((c) => c.key === cKey)?.label ?? cKey;
+        return `${gLabel} #${idx + 1} · ${cLabel}`;
+      }
+      return fieldLabelMap.get(key) ?? key;
+    };
+  }, [manifest.fields, fieldLabelMap]);
+
   const uiIssues: UiIssue[] = useMemo(() => {
     if (!precheck) return [];
     return precheck.issues.map((iss) => ({
       ...iss,
-      fieldLabel: iss.key ? fieldLabelMap.get(iss.key) ?? iss.key : undefined,
+      fieldLabel: iss.key ? resolveIssueLabel(iss.key) : undefined,
     }));
-  }, [precheck, fieldLabelMap]);
+  }, [precheck, resolveIssueLabel]);
 
   const issuesByField = useMemo(() => {
     const map = new Map<string, UiIssue[]>();
@@ -145,6 +171,86 @@ export function CaseEditorView({
 
   const handleFieldChange = (key: string, value: string | boolean) => {
     setDraftValues((prev) => ({ ...prev, [key]: value }));
+    setSaveState("unsynced");
+    setErrorBanner(null);
+  };
+
+  const getGroupItems = (key: string): GroupItemValue[] => {
+    const raw = draftValues[key];
+    return Array.isArray(raw) ? raw : [];
+  };
+
+  const handleGroupAdd = (field: Field) => {
+    setDraftValues((prev) => {
+      const current = Array.isArray(prev[field.key]) ? (prev[field.key] as GroupItemValue[]) : [];
+      if (field.maxItems !== undefined && current.length >= field.maxItems) return prev;
+      return { ...prev, [field.key]: [...current, {}] };
+    });
+    setSaveState("unsynced");
+    setErrorBanner(null);
+  };
+
+  const handleGroupRemove = async (field: Field, index: number) => {
+    const current = Array.isArray(draftValues[field.key]) ? (draftValues[field.key] as GroupItemValue[]) : [];
+    const minItems = field.minItems ?? (field.required ? 1 : 0);
+    if (current.length <= minItems) return;
+    const nextItems = current.filter((_, i) => i !== index);
+    const nextDraft: FieldsMap = { ...draftValues, [field.key]: nextItems };
+    setDraftValues(nextDraft);
+    setSaveState("unsynced");
+    setErrorBanner(null);
+
+    // Slice 5: if the removed item (or any trailing slot) has bound attachments, unbind & persist
+    // immediately so removed files are never inherited by a shifted item or orphaned.
+    const prefix = `${field.key}[`;
+    const affectedAtts = caseData.attachments.filter((a) => {
+      if (!a.key.startsWith(prefix)) return false;
+      const m = /^([^[]+)\[(\d+)\]\.(.+)$/.exec(a.key);
+      return Boolean(m && m[1] === field.key && Number(m[2]) >= index);
+    });
+    if (affectedAtts.length > 0) {
+      try {
+        if (onDeleteAttachment) {
+          for (const att of affectedAtts) {
+            const m = /^([^[]+)\[(\d+)\]\.(.+)$/.exec(att.key);
+            if (m && Number(m[2]) === index && index < current.length - 1) {
+              await onDeleteAttachment(att.key);
+            }
+          }
+        }
+        setSaveState("saving");
+        await onSaveFields(nextDraft);
+        setSaveState("saved");
+      } catch (err) {
+        setSaveState("unsynced");
+        setErrorBanner(err instanceof Error ? err.message : t("error.unknownResult"));
+      }
+    }
+  };
+
+  const handleDeleteFile = async (key: string) => {
+    if (!onDeleteAttachment) return;
+    setUploadErrors((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    try {
+      await onDeleteAttachment(key);
+    } catch (err) {
+      setUploadErrors((prev) => ({
+        ...prev,
+        [key]: err instanceof Error ? err.message : t("error.unknownResult"),
+      }));
+    }
+  };
+
+  const handleGroupChildChange = (groupKey: string, index: number, childKey: string, value: ScalarFieldValue) => {
+    setDraftValues((prev) => {
+      const current = Array.isArray(prev[groupKey]) ? (prev[groupKey] as GroupItemValue[]) : [];
+      const next = current.map((item, i) => (i === index ? { ...item, [childKey]: value } : item));
+      return { ...prev, [groupKey]: next };
+    });
     setSaveState("unsynced");
     setErrorBanner(null);
   };
@@ -248,7 +354,9 @@ export function CaseEditorView({
   };
 
   const handleJumpToField = (key: string) => {
-    const el = document.getElementById(`field-${key}`);
+    const m = /^([^[]+)\[(\d+)\]\.(.+)$/.exec(key);
+    const targetId = m ? `field-${m[1]}-${m[2]}-${m[3]}` : `field-${key}`;
+    const el = document.getElementById(targetId);
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       el.focus();
@@ -358,14 +466,14 @@ export function CaseEditorView({
             rows={nonAttachmentFields
               .filter(
                 (f) =>
-                  String(draftValues[f.key] ?? "") !==
-                  String(conflictServerCase.fields[f.key] ?? "")
+                  JSON.stringify(draftValues[f.key] ?? "") !==
+                  JSON.stringify(conflictServerCase.fields[f.key] ?? "")
               )
               .map((f) => ({
                 key: f.key,
                 label: f.label,
-                currentValue: String(draftValues[f.key] ?? ""),
-                incomingValue: String(conflictServerCase.fields[f.key] ?? ""),
+                currentValue: Array.isArray(draftValues[f.key]) ? JSON.stringify(draftValues[f.key]) : String(draftValues[f.key] ?? ""),
+                incomingValue: Array.isArray(conflictServerCase.fields[f.key]) ? JSON.stringify(conflictServerCase.fields[f.key]) : String(conflictServerCase.fields[f.key] ?? ""),
                 selected: false,
                 isOverwrite: true,
               }))}
@@ -457,6 +565,304 @@ export function CaseEditorView({
                 ]
                   .filter(Boolean)
                   .join(" ");
+
+                if (field.type === "group") {
+                  const items = getGroupItems(field.key);
+                  const minItems = field.minItems ?? (field.required ? 1 : 0);
+                  const maxItems = field.maxItems;
+                  const canAdd = maxItems === undefined || items.length < maxItems;
+                  const canRemove = items.length > minItems;
+                  const rangeHint =
+                    minItems > 0 && maxItems !== undefined
+                      ? t("group.rangeHint", { min: minItems, max: maxItems })
+                      : minItems > 0
+                        ? t("group.minHint", { min: minItems })
+                        : maxItems !== undefined
+                          ? t("group.maxHint", { max: maxItems })
+                          : null;
+
+                  return (
+                    <fieldset
+                      key={field.key}
+                      id={`field-${field.key}`}
+                      data-testid={`group-${field.key}`}
+                      className="a2a-field a2a-group-fieldset"
+                      tabIndex={-1}
+                    >
+                      <legend className="a2a-label">
+                        <span>{field.label}</span>
+                        <span className="a2a-small">
+                          ({field.required ? t("common.required") : t("common.optional")})
+                        </span>
+                        {rangeHint ? <span className="a2a-small">· {rangeHint}</span> : null}
+                      </legend>
+
+                      {field.help ? (
+                        <p id={helpId} className="a2a-help">
+                          {field.help}
+                        </p>
+                      ) : null}
+
+                      {fieldIssues.length > 0 ? (
+                        <div
+                          id={errId}
+                          className={hasBlocking ? "a2a-field-error" : "a2a-field-warning"}
+                        >
+                          {fieldIssues.map((iss, idx) => (
+                            <span key={idx}>{iss.message}</span>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      <div className="a2a-group-list">
+                        {items.length === 0 ? (
+                          <p className="a2a-small">{t("group.empty")}</p>
+                        ) : (
+                          items.map((item, itemIdx) => (
+                            <div
+                              key={itemIdx}
+                              className="a2a-group-item"
+                              data-testid={`group-${field.key}-item-${itemIdx}`}
+                            >
+                              <div className="a2a-group-item-header">
+                                <strong>{t("group.itemTitle", { index: itemIdx + 1 })}</strong>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  data-testid={`group-${field.key}-remove-${itemIdx}`}
+                                  disabled={!canRemove}
+                                  onClick={() => void handleGroupRemove(field, itemIdx)}
+                                >
+                                  {t("group.removeItem")}
+                                </Button>
+                              </div>
+
+                              {(field.fields ?? []).map((child) => {
+                                const childVal = item[child.key];
+                                const childIssueKey = `${field.key}[${itemIdx}].${child.key}`;
+                                const childIssues = issuesByField.get(childIssueKey) ?? [];
+                                const childBlocking = childIssues.some((i) => i.severity === "BLOCKING");
+                                const inputId = `field-${field.key}-${itemIdx}-${child.key}`;
+                                const childHelpId = `help-${field.key}-${itemIdx}-${child.key}`;
+                                const childErrId = `err-${field.key}-${itemIdx}-${child.key}`;
+                                const childDescribedBy = [
+                                  child.help ? childHelpId : null,
+                                  childIssues.length > 0 ? childErrId : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" ");
+
+                                return (
+                                  <div key={child.key} className="a2a-field">
+                                    <label className="a2a-label" htmlFor={inputId}>
+                                      <span>{child.label}</span>
+                                      <span className="a2a-small">
+                                        ({child.required ? t("common.required") : t("common.optional")})
+                                      </span>
+                                      {child.webOnly ? (
+                                        <span className="a2a-badge a2a-badge-info">{t("field.webOnly")}</span>
+                                      ) : null}
+                                    </label>
+                                    {child.help ? (
+                                      <p id={childHelpId} className="a2a-help">
+                                        {child.help}
+                                      </p>
+                                    ) : null}
+
+                                    {child.type === "attachment" ? (() => {
+                                      const attKey = `${field.key}[${itemIdx}].${child.key}`;
+                                      const currentAtt = attByKey.get(attKey);
+                                      const attState = uploadStatus[attKey] ?? "idle";
+                                      const attErr = uploadErrors[attKey];
+                                      const formats = (child.acceptedMediaTypes ?? [])
+                                        .map((m) => m.split("/")[1]?.toUpperCase() ?? m)
+                                        .join(" / ");
+                                      const acceptAttr = (child.acceptedMediaTypes ?? []).join(",");
+                                      return (
+                                        <div
+                                          id={inputId}
+                                          data-testid={inputId}
+                                          tabIndex={-1}
+                                          className="a2a-attachment-box"
+                                          data-invalid={childBlocking || Boolean(attErr) || undefined}
+                                        >
+                                          {child.maxBytes ? (
+                                            <p className="a2a-small">
+                                              {t("editor.acceptedFormats", {
+                                                formats,
+                                                limit: formatBytes(child.maxBytes),
+                                              })}
+                                            </p>
+                                          ) : null}
+                                          {currentAtt ? (
+                                            <div className="a2a-row-between">
+                                              <span className="a2a-mono" style={{ fontWeight: 600 }}>
+                                                {t("editor.currentFile", { name: currentAtt.fileName })}
+                                              </span>
+                                              <div className="a2a-row">
+                                                <Button
+                                                  type="button"
+                                                  variant="ghost"
+                                                  size="sm"
+                                                  data-testid={`preview-${field.key}-${itemIdx}-${child.key}`}
+                                                  onClick={(e) => {
+                                                    setPreviewReturnEl(e.currentTarget);
+                                                    setPreviewAtt(currentAtt);
+                                                  }}
+                                                >
+                                                  {t("action.openFile")}
+                                                </Button>
+                                                {onDeleteAttachment ? (
+                                                  <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    data-testid={`remove-${field.key}-${itemIdx}-${child.key}`}
+                                                    onClick={() => void handleDeleteFile(attKey)}
+                                                  >
+                                                    {t("action.removeFile")}
+                                                  </Button>
+                                                ) : null}
+                                              </div>
+                                            </div>
+                                          ) : (
+                                            <p className="a2a-small">{t("editor.noAttachment")}</p>
+                                          )}
+                                          {attState === "uploading" ? (
+                                            <p className="a2a-small" role="status">
+                                              {t("file.uploading", { name: child.label })}
+                                            </p>
+                                          ) : attState === "checking" ? (
+                                            <p className="a2a-small" role="status">
+                                              {t("file.checking")}
+                                            </p>
+                                          ) : null}
+                                          {attErr ? (
+                                            <div className="a2a-field-error" role="alert">
+                                              <span>{attErr}</span>
+                                              {currentAtt ? (
+                                                <span className="a2a-small">
+                                                  {t("editor.previousKept", { name: currentAtt.fileName })}
+                                                </span>
+                                              ) : null}
+                                            </div>
+                                          ) : null}
+                                          <div className="a2a-row">
+                                            <label className="a2a-btn a2a-btn-secondary a2a-btn-sm a2a-file-input-wrap">
+                                              <span>
+                                                {currentAtt ? t("editor.replaceFile") : t("action.chooseFile")}
+                                              </span>
+                                              <input
+                                                ref={(el) => {
+                                                  fileInputRefs.current[attKey] = el;
+                                                }}
+                                                type="file"
+                                                data-testid={`upload-${field.key}-${itemIdx}-${child.key}`}
+                                                className="a2a-file-input"
+                                                accept={acceptAttr}
+                                                aria-label={`${child.label}: ${t("action.chooseFile")}`}
+                                                onChange={(e) => {
+                                                  const f = e.target.files?.[0];
+                                                  if (!f) return;
+                                                  void handleFileUpload(attKey, {
+                                                    name: f.name,
+                                                    size: f.size,
+                                                    type: f.type || "application/pdf",
+                                                    rawFile: f,
+                                                  });
+                                                  e.target.value = "";
+                                                }}
+                                              />
+                                            </label>
+                                          </div>
+                                        </div>
+                                      );
+                                    })() : child.type === "select" && child.options ? (
+                                      <select
+                                        id={inputId}
+                                        data-testid={inputId}
+                                        className="a2a-select"
+                                        value={childVal === null || childVal === undefined ? "" : String(childVal)}
+                                        aria-invalid={childBlocking || undefined}
+                                        aria-describedby={childDescribedBy || undefined}
+                                        onChange={(e) => handleGroupChildChange(field.key, itemIdx, child.key, e.target.value)}
+                                      >
+                                        <option value="">{t("common.none")}</option>
+                                        {child.options.map((opt) => (
+                                          <option key={opt.value} value={opt.value}>
+                                            {opt.label}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    ) : child.type === "boolean" ? (
+                                      <input
+                                        id={inputId}
+                                        data-testid={inputId}
+                                        type="checkbox"
+                                        checked={Boolean(childVal)}
+                                        aria-invalid={childBlocking || undefined}
+                                        aria-describedby={childDescribedBy || undefined}
+                                        onChange={(e) => handleGroupChildChange(field.key, itemIdx, child.key, e.target.checked)}
+                                        style={{ width: "22px", height: "22px" }}
+                                      />
+                                    ) : child.type === "textarea" ? (
+                                      <textarea
+                                        id={inputId}
+                                        data-testid={inputId}
+                                        className="a2a-textarea"
+                                        rows={3}
+                                        value={childVal === null || childVal === undefined ? "" : String(childVal)}
+                                        aria-invalid={childBlocking || undefined}
+                                        aria-describedby={childDescribedBy || undefined}
+                                        onChange={(e) => handleGroupChildChange(field.key, itemIdx, child.key, e.target.value)}
+                                      />
+                                    ) : (
+                                      <input
+                                        id={inputId}
+                                        data-testid={inputId}
+                                        type={child.type === "date" ? "date" : child.type === "number" ? "number" : "text"}
+                                        className={child.type === "date" ? "a2a-input a2a-mono" : "a2a-input"}
+                                        value={childVal === null || childVal === undefined ? "" : String(childVal)}
+                                        aria-invalid={childBlocking || undefined}
+                                        aria-describedby={childDescribedBy || undefined}
+                                        onChange={(e) => handleGroupChildChange(field.key, itemIdx, child.key, e.target.value)}
+                                      />
+                                    )}
+
+                                    {childIssues.length > 0 ? (
+                                      <div
+                                        id={childErrId}
+                                        className={childBlocking ? "a2a-field-error" : "a2a-field-warning"}
+                                      >
+                                        {childIssues.map((iss, idx) => (
+                                          <span key={idx}>{iss.message}</span>
+                                        ))}
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      <div className="a2a-row" style={{ marginTop: "8px" }}>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          data-testid={`group-${field.key}-add`}
+                          disabled={!canAdd}
+                          onClick={() => handleGroupAdd(field)}
+                        >
+                          {t("group.addItem")}
+                        </Button>
+                      </div>
+                    </fieldset>
+                  );
+                }
 
                 return (
                   <div key={field.key} className="a2a-field">

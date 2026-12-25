@@ -54,6 +54,20 @@ export function CaseStatusView({
     () => new Map(manifest.fields.map((f) => [f.key, f.label])),
     [manifest.fields]
   );
+  const attByKey = useMemo(
+    () => new Map(caseData.attachments.map((a) => [a.key, a])),
+    [caseData.attachments]
+  );
+  const resolveAttachmentLabel = (key: string): string => {
+    const m = /^([^[]+)\[(\d+)\]\.(.+)$/.exec(key);
+    if (m) {
+      const g = manifest.fields.find((f) => f.key === m[1] && f.type === "group");
+      const gLabel = g?.label ?? m[1]!;
+      const cLabel = g?.fields?.find((c) => c.key === m[3])?.label ?? m[3]!;
+      return `${gLabel} #${Number(m[2]) + 1} · ${cLabel}`;
+    }
+    return fieldLabelMap.get(key) ?? key;
+  };
 
   const nonAttachmentFields = useMemo(
     () => manifest.fields.filter((f) => f.type !== "attachment"),
@@ -156,6 +170,72 @@ export function CaseStatusView({
         <dl className="a2a-dl">
           {nonAttachmentFields.map((field) => {
             const val = caseData.fields[field.key];
+            if (field.type === "group") {
+              const items = Array.isArray(val) ? val : [];
+              return (
+                <React.Fragment key={field.key}>
+                  <dt className="a2a-dt">{field.label}</dt>
+                  <dd className="a2a-dd" data-testid={`status-group-${field.key}`}>
+                    {items.length === 0 ? (
+                      t("common.none")
+                    ) : (
+                      <div className="a2a-group-summary">
+                        {items.map((item, idx) => (
+                          <div
+                            key={idx}
+                            className="a2a-group-summary-item"
+                            data-testid={`status-group-${field.key}-item-${idx}`}
+                          >
+                            <div className="a2a-group-summary-title">
+                              {t("group.itemTitle", { index: idx + 1 })}
+                            </div>
+                            <dl className="a2a-dl a2a-group-summary-dl">
+                              {(field.fields ?? []).map((child) => (
+                                <React.Fragment key={child.key}>
+                                  <dt className="a2a-dt">{child.label}</dt>
+                                  <dd
+                                    className={
+                                      child.type === "date"
+                                        ? "a2a-dd a2a-mono"
+                                        : child.type === "textarea"
+                                          ? "a2a-dd a2a-prewrap"
+                                          : "a2a-dd"
+                                    }
+                                  >
+                                    {child.type === "attachment" ? (() => {
+                                          const att = attByKey.get(`${field.key}[${idx}].${child.key}`);
+                                          return att ? (
+                                            <span className="a2a-row">
+                                              <span className="a2a-mono">{att.fileName}</span>
+                                              <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={(e) => {
+                                                  setPreviewReturnEl(e.currentTarget);
+                                                  setPreviewAtt(att);
+                                                }}
+                                              >
+                                                {t("action.openFile")}
+                                              </Button>
+                                            </span>
+                                          ) : (
+                                            t("common.none")
+                                          );
+                                        })() : (
+                                          displayFieldValue(child, item?.[child.key], t)
+                                        )}
+                                  </dd>
+                                </React.Fragment>
+                              ))}
+                            </dl>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </dd>
+                </React.Fragment>
+              );
+            }
             return (
               <React.Fragment key={field.key}>
                 <dt className="a2a-dt">{field.label}</dt>
@@ -185,7 +265,7 @@ export function CaseStatusView({
             caseData.attachments.map((att) => (
               <div key={att.attachmentId} className="a2a-row-between">
                 <div className="a2a-stack" style={{ gap: "2px" }}>
-                  <span>{fieldLabelMap.get(att.key) ?? att.key}</span>
+                  <span>{resolveAttachmentLabel(att.key)}</span>
                   <span className="a2a-mono a2a-small">{att.fileName}</span>
                 </div>
                 <Button

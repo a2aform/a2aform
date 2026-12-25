@@ -1,3 +1,46 @@
+# Test & Verification Report — Round 23 delivery refresh (2026-12-25)
+
+## Summary
+- Branch `docs/delivery-refresh-r23`, based on `integration/round23` d0d4423 (PR #56 into `integration/round22`, which integrates #54 repeated groups slice 4 `ea2849a` and #55 repeated groups slice 5 `ef201c6`). Documentation only; no product code changed in this branch.
+- Latest local verification, round 23 integration (`d0d4423`): `pnpm verify` PASS (182/182 lane tests, including the slice 4 and slice 5 integration test). Full Playwright, four projects: 392 passed, 0 real failures, 32 expected NOT_RUN placeholders (8 placeholder cases x 4 projects). No D1 migration.
+- Earlier rounds, local: round 20 (`2524588`) `pnpm verify` PASS; three full runs 375 / 33, 375 / 33 and 376 / 32 (passed / failed), the two extra failures intermittent and pre-existing, third run 0 real failures. Round 21 (`485b681`) `pnpm verify` PASS; first full run 379 passed, 33 failed (1 real, webkit `correction-flow`; 32 NOT_RUN), that test 40 of 40 on repeat, second full run 380 passed, 32 failed, all 32 NOT_RUN. Round 22 (`7927560`) `pnpm verify` PASS; full Playwright 384 passed, 32 failed, all 32 NOT_RUN, 0 real failures (repository-external `evidence/r20-integration/`, `evidence/r21-integration/`, `evidence/r22-integration/`, `evidence/r23-integration/`).
+- Acceptance unchanged: 49 PASS, 7 NOT_RUN.
+
+## Staging round 23 (https://a2aform.com, `d0d4423`, Worker `02c314f8`, 05:42 CST 2026-12-25, rollback `66084285` = round 22 `7927560`)
+No migrations. Repository-external `evidence/staging-r23/`.
+
+| Check | Result |
+|---|---|
+| `/healthz` | 200, coreSha `d0d442369f13a2f09e02ecfdce2130b8c00f0d82` |
+| `/readyz` | 503 not_ready, files missing (no R2), expected |
+| http -> https | 308 |
+| MCP/A2A discovery and origin checks, demo sign-in, not-found/admin | same as round 22 apart from coreSha and IDs |
+| upload (API 4 languages; UI), existing draft `c_b39f9699a34b4f94` reused | 503 `FILE_STORAGE_UNAVAILABLE` localized; draft unchanged (version 3); no new case |
+| rendered `<html lang>` | 71 passed, 0 failed |
+| raw served HTML `<html lang>` + demo sign-in languages | 73 passed, 0 failed |
+| local accounts, domains, session host | 24 passed, 0 failed |
+| round 17 checks | 24 passed, 8 failed; the 8 are `relocation-webonly` 404s (not on staging), same as rounds 21 and 22 |
+| round 18 checks | 88 passed, 0 failed |
+| round 19 localized 409 | 12 passed, 0 failed |
+| round 20 checks | 206 passed, 0 failed |
+| round 21 checks | 17 passed, 0 failed |
+| round 23 slices 4 and 5 (item-scoped corrections, group item attachments) | not checkable end to end on staging: no published staging form has a group field, and staging has no R2. Covered locally by `pnpm verify` and the four-browser Playwright run above |
+
+Cases 28 before and after; nothing deleted.
+
+## Staging rounds 20 to 22
+- Round 20 (`2524588`, Worker `b19380d4`, 22:44:58-22:45:12 CST 2026-12-24, rollback `142790d7` = round 19): no migrations. Rendered `<html lang>` 71 / 0; server HTML language and sign-in languages 73 / 0; local accounts, domains and session host 24 / 0; round 18 checks 88 / 0; round 19 12 / 0; round 17 24 passed / 8 failed. New: initial `<html lang>` rule 186 / 0; staff inbox applicant name 8 / 0; relocation wording 12 / 0. Repeated groups and generic wording on custom relocation-template forms not checkable on staging. First sign-in run had empty home page text for zh-CN and es; rerun at 23:00:51 CST rendered all four. Cases 27 before and after (`evidence/staging-r20/`).
+- Round 21 (`485b681`, Worker `3a546ae0`, 23:54:12-23:54:22 CST 2026-12-24, rollback `b19380d4` = round 20): no migrations. Same checks as round 20 (71 / 0, 73 / 0, 24 / 0, round 18 88 / 0, round 19 12 / 0, round 20 206 / 0, round 17 24 / 8). New: admin forms layout 12 / 0; duplicate slug 409 `FORM_EXISTS` 5 / 0 (sequential case only). Slice 2 not checkable on staging. Cases 27 -> 28: the upload check created draft `c_666e0d5b5a5a47f4`, kept (`evidence/staging-r21/`).
+- Round 22 (`7927560`, Worker `66084285`, 04:38:04-04:38:10 CST 2026-12-25, rollback `3a546ae0` = round 21): no migrations. Same checks as round 21 (71 / 0, 73 / 0, 24 / 0, round 18 88 / 0, round 19 12 / 0, round 20 206 / 0, round 21 17 / 0, round 17 24 / 8). MCP `tools/list` (read-only) shows `patch_case` accepting group answers as arrays of item objects; group read, fill and per-item precheck through MCP/A2A not checkable on staging. Cases 28 before and after (`evidence/staging-r22/`).
+
+# Test & Verification Report — Round 19 delivery refresh (2026-12-23)
+
+## Summary
+- Branch `docs/delivery-refresh-r19`, based on `integration/round19` cb5a095 (PR #41 into `integration/round18`, which integrates #39 textarea field `1119c1e` and the follow-ups c0514e1). Documentation only; no product code changed in this branch.
+- Staging round 18 (https://a2aform.com, `8888af4`, Worker `13532ec7`, 18:38:52-18:39:01 CST, rollback `ddf960cc` = round 17 `61008da`): no migrations. Rendered `<html lang>` 71 passed, 0 failed; server HTML language and demo sign-in language 73 passed, 0 failed; local accounts, domains and session host 24 passed, 0 failed. Round 17 checks 24 passed, 8 failed; all 8 are `relocation-webonly` 404 (not on staging). Round 18 checks 88 passed, 0 failed (workspace width 12, inbox headers on one line 12, 390 px staff console 12, editor rule labels 8, reopened confirmation round and used-link notice 44). Not checkable on staging: localized MCP/A2A channel-disabled messages, and the confirmation form and accepted wording of non-relocation forms. Cases 26 -> 27: the upload check created a new `u_linxia` relocation draft `c_6b0064e774dd4d08`, left in place (repository-external `evidence/staging-r18/`).
+- Staging round 19 (https://a2aform.com, `cb5a095`, Worker `142790d7`, 19:02:51-19:03:05 CST, rollback `13532ec7` = round 18 `8888af4`): no migrations. The first HTTP/MCP and sign-in checks right after deployment still reached the previous version; rerun at 19:18 and passed. Rendered `<html lang>` 71 passed, 0 failed; server HTML language and demo sign-in language 73 passed, 0 failed; local accounts, domains and session host 24 passed, 0 failed; round 18 checks 88 passed, 0 failed; round 17 checks 24 passed, 8 failed (`relocation-webonly` not on staging). New round 19 check: confirming an already-used link returns 409 `CONFIRMATION_INVALIDATED` with the localized message for `Accept-Language` zh-CN, en, ja, es and when absent, 12 passed, 0 failed; case and link state unchanged. Textarea field not checkable on staging: no published staging form has a textarea field. The upload check reused existing draft `c_b39f9699a34b4f94` and returned 503 `FILE_STORAGE_UNAVAILABLE`. Cases 27 before and after; `/readyz` 503 (R2 still unavailable) (repository-external `evidence/staging-r19/`).
+- Acceptance unchanged: 49 PASS, 7 NOT_RUN.
+
 # Test & Verification Report — Round 19 integration (2026-12-23)
 
 ## Summary

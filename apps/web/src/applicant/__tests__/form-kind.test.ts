@@ -6,10 +6,20 @@ import type { Field } from "../types";
 const t = (locale: "zh-CN" | "en" | "ja" | "es") => (key: string) => formatMessage(locale, key);
 
 describe("generic form display helpers (round 17)", () => {
-  it("treats forms with relocation signing rules as relocation forms, others as generic", () => {
-    expect(isRelocationForm({ rules: [{ op: "dateOrder", keys: [], code: "INVALID_RANGE" }, { op: "allPartiesSigned", keys: [], code: "SIGNATURES_INCOMPLETE" }] } as never)).toBe(true);
-    expect(isRelocationForm({ rules: [{ op: "format", keys: ["contactEmail"], code: "INVALID_EMAIL" }] } as never)).toBe(false);
-    expect(isRelocationForm({ rules: [] })).toBe(false);
+  // Round 20: relocation wording is decided by the form slug, not by legacy relocation rule types.
+  // The round 17 assertion that any form with relocation signing rules is a relocation form was
+  // replaced by this stronger check (a custom form reusing those rules is generic).
+  it("treats only the built-in relocation forms (by slug) as relocation forms", () => {
+    const relocationRules = [{ op: "dateOrder", keys: [], code: "INVALID_RANGE" }, { op: "allPartiesSigned", keys: [], code: "SIGNATURES_INCOMPLETE" }];
+    for (const slug of ["relocation", "relocation-webonly", "relocation-private"]) {
+      expect(isRelocationForm({ slug, rules: relocationRules } as never)).toBe(true);
+      expect(isRelocationForm({ slug, rules: [] } as never)).toBe(true);
+    }
+    expect(isRelocationForm({ slug: "custom-lease", rules: relocationRules } as never)).toBe(false);
+    expect(isRelocationForm({ slug: "relocation-copy", rules: relocationRules } as never)).toBe(false);
+    expect(isRelocationForm({ rules: relocationRules } as never)).toBe(false);
+    expect(isRelocationForm({ slug: "supplier-onboarding", rules: [{ op: "format", keys: ["contactEmail"], code: "INVALID_EMAIL" }] } as never)).toBe(false);
+    expect(isRelocationForm({ rules: [] } as never)).toBe(false);
     expect(isRelocationForm(null)).toBe(false);
   });
 

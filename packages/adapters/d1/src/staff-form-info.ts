@@ -1,3 +1,4 @@
+import { isRelocationFormSlug } from "../../../forms/src/relocation-identity.ts";
 // Round 17 staff console i18n: describe the case's own (locked) form definition so the
 // reviewer console can show localized field labels, attachment labels and option labels.
 // Read-only: builds a copy for the response and never modifies the stored definition.
@@ -10,21 +11,21 @@ export interface StaffFormFieldInfo {
   type: string;
   label: Partial<Record<StaffLocale, string>>;
   options?: Array<{ value: string; label: Partial<Record<StaffLocale, string>> }>;
+  /** Repeated groups (slice 2): child fields of a group, with localized labels and options. */
+  fields?: StaffFormFieldInfo[];
 }
 
 export interface StaffFormInfo {
   slug: string;
   title: Partial<Record<StaffLocale, string>>;
   defaultLanguage: string;
-  /** True for the built-in relocation allowance form (legacy signing-evidence rules). */
+  /** True for the built-in relocation allowance forms, identified by slug (round 20). */
   relocation: boolean;
   fields: StaffFormFieldInfo[];
 }
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => Boolean(v) && typeof v === "object" && !Array.isArray(v);
-
-const RELOCATION_OPS = new Set(["allowedEvidence", "matchingDocumentNumber", "allPartiesSigned"]);
 
 /**
  * Seeded relocation variants (for example relocation-webonly) store only the Chinese text and no
@@ -42,11 +43,6 @@ const SEEDED_RELOCATION_TEXT: Record<string, Record<StaffLocale, string>> = {
   "身份核验码（仅网页）": { "zh-CN": "身份核验码（仅网页）", en: "Identity verification code (web only)", ja: "本人確認コード（ウェブのみ）", es: "Código de verificación de identidad (solo web)" },
   "官网直传辅助证明（仅网页）": { "zh-CN": "官网直传辅助证明（仅网页）", en: "Supporting proof uploaded on the website (web only)", ja: "公式サイトで直接アップロードする補助証明（ウェブのみ）", es: "Comprobante auxiliar subido en el sitio web (solo web)" },
 };
-
-function isRelocationDefinition(def: Obj): boolean {
-  const rules = Array.isArray(def.rules) ? def.rules : [];
-  return rules.some((r) => isObj(r) && typeof r.op === "string" && RELOCATION_OPS.has(r.op));
-}
 
 function seededMap(text: string, relocation: boolean, hasLocales: boolean): Partial<Record<StaffLocale, string>> | null {
   if (!relocation || hasLocales) return null;
@@ -78,7 +74,7 @@ export function staffFormInfo(definition: unknown, slug: string): StaffFormInfo 
   const def = isObj(definition) ? definition : {};
   const locales = isObj(def.locales) ? def.locales : null;
   const hasLocales = Boolean(locales && Object.keys(locales).length > 0);
-  const relocation = isRelocationDefinition(def);
+  const relocation = isRelocationFormSlug(slug);
   const localeDef = (l: StaffLocale): Obj | null => (locales && isObj(locales[l]) ? (locales[l] as Obj) : null);
   const localeField = (l: StaffLocale, key: string): Obj | null => {
     const ld = localeDef(l);
@@ -86,10 +82,8 @@ export function staffFormInfo(definition: unknown, slug: string): StaffFormInfo 
     const f = fields.find((x) => isObj(x) && x.key === key);
     return isObj(f) ? f : null;
   };
-  const fields: StaffFormFieldInfo[] = [];
-  for (const f of Array.isArray(def.fields) ? (def.fields as unknown[]) : []) {
-    if (!isObj(f) || typeof f.key !== "string") continue;
-    const key = f.key;
+  const fieldInfo = (f: Obj): StaffFormFieldInfo => {
+    const key = f.key as string;
     const info: StaffFormFieldInfo = {
       key,
       type: typeof f.type === "string" ? f.type : "text",
@@ -117,6 +111,16 @@ export function staffFormInfo(definition: unknown, slug: string): StaffFormInfo 
         });
       }
     }
+    return info;
+  };
+  const fields: StaffFormFieldInfo[] = [];
+  for (const f of Array.isArray(def.fields) ? (def.fields as unknown[]) : []) {
+    if (!isObj(f) || typeof f.key !== "string") continue;
+    const info = fieldInfo(f);
+    // Repeated groups (slice 2): describe child fields so reviewers see localized child labels.
+    if (f.type === "group" && Array.isArray(f.fields)) {
+      info.fields = (f.fields as unknown[]).filter((c): c is Obj => isObj(c) && typeof c.key === "string").map(fieldInfo);
+    }
     fields.push(info);
   }
   return {
@@ -133,8 +137,7 @@ export function seededRelocationTitle(draft: unknown, slug: string): Record<Staf
   const d = isObj(draft) ? draft : {};
   if (typeof d.title !== "string") return null;
   const hasLocales = isObj(d.locales) && Object.keys(d.locales).length > 0;
-  if (hasLocales || !isRelocationDefinition(d)) return null;
-  if (!/^relocation(-[a-z0-9-]+)?$/.test(slug)) return null;
+  if (hasLocales || !isRelocationFormSlug(slug)) return null;
   const m = SEEDED_RELOCATION_TEXT[d.title];
   return m && d.title === "安家补贴申请" ? { ...m } : null;
 }

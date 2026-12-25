@@ -52,6 +52,37 @@ export interface DetailOptions {
   idem: () => string;
 }
 
+/**
+ * Repeated groups leftover: the older server-rendered staff pages showed group answers as
+ * "[object Object]". Render each item with its child values instead.
+ */
+export function formatReviewValue(t: Translator, value: unknown): string {
+  if (Array.isArray(value)) {
+    if (value.length === 0) return t("common.none") || "—";
+    return value
+      .map((item, i) => {
+        const title = t("group.itemTitle", { index: i + 1 });
+        if (item && typeof item === "object" && !Array.isArray(item)) {
+          const parts = Object.entries(item as Record<string, unknown>).map(([ck, cv]) => ck + ": " + scalarText(t, cv));
+          return title + " — " + parts.join("; ");
+        }
+        return title + " — " + scalarText(t, item);
+      })
+      .join("\n");
+  }
+  if (value && typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>).map(([ck, cv]) => ck + ": " + scalarText(t, cv)).join("; ");
+  }
+  return value === undefined || value === null ? "" : String(value);
+}
+
+function scalarText(t: Translator, v: unknown): string {
+  if (v === undefined || v === null || v === "") return "—";
+  if (typeof v === "boolean") return t(v ? "common.yes" : "common.no");
+  if (typeof v === "object") return formatReviewValue(t, v);
+  return String(v);
+}
+
 export function renderCaseDetail(t: Translator, d: Detail, o: DetailOptions): string {
   const L = o.locale;
   const hidden = (_action: string) =>
@@ -60,7 +91,7 @@ export function renderCaseDetail(t: Translator, d: Detail, o: DetailOptions): st
   const s = d.snapshot;
   // Values are escaped; pre-wrap keeps the line breaks of multi-line (textarea) values.
   const pre = ' style="white-space:pre-wrap;overflow-wrap:anywhere"';
-  const fields = s.fields.map((f) => "<tr><th scope=\"row\">" + esc(f.label) + "</th><td" + pre + ">" + esc(f.value) + "</td></tr>").join("");
+  const fields = s.fields.map((f) => "<tr><th scope=\"row\">" + esc(f.label) + "</th><td" + pre + ">" + esc(formatReviewValue(t, f.value)) + "</td></tr>").join("");
   const files = s.attachments
     .map(
       (a) =>
@@ -74,7 +105,7 @@ export function renderCaseDetail(t: Translator, d: Detail, o: DetailOptions): st
     : "";
   const changes = d.changes.length
     ? "<table><thead><tr><th scope=\"col\">" + esc(t("staff.changes")) + "</th><th scope=\"col\">←</th><th scope=\"col\">→</th></tr></thead><tbody>" +
-      d.changes.map((c) => "<tr><th scope=\"row\">" + esc(c.key) + "</th><td" + pre + ">" + esc(c.before ?? "—") + "</td><td" + pre + ">" + esc(c.after ?? "—") + "</td></tr>").join("") +
+      d.changes.map((c) => "<tr><th scope=\"row\">" + esc(c.key) + "</th><td" + pre + ">" + esc(c.before === undefined || c.before === null ? "—" : formatReviewValue(t, c.before)) + "</td><td" + pre + ">" + esc(c.after === undefined || c.after === null ? "—" : formatReviewValue(t, c.after)) + "</td></tr>").join("") +
       "</tbody></table>"
     : '<p class="muted">' + esc(t("staff.noChanges")) + "</p>";
   const history = d.receipts

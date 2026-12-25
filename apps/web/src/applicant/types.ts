@@ -1,7 +1,7 @@
 import type { SupportedLocale } from "../i18n";
 import type { UiCaseStatus } from "../ui";
 
-export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment";
+export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment" | "group";
 
 export interface FieldOption {
   value: string;
@@ -25,6 +25,9 @@ export interface Field {
   maxBytes?: number;
   pasteAllowed?: boolean;
   options?: FieldOption[];
+  minItems?: number;
+  maxItems?: number;
+  fields?: Field[];
 }
 
 export interface FormRule {
@@ -61,7 +64,9 @@ export interface ManifestResponse {
   contentLanguage: SupportedLocale;
 }
 
-export type FieldValue = string | number | boolean | null;
+export type ScalarFieldValue = string | number | boolean | null;
+export type GroupItemValue = Record<string, ScalarFieldValue>;
+export type FieldValue = ScalarFieldValue | GroupItemValue[];
 export type FieldsMap = Record<string, FieldValue>;
 export type ManualReviewReason = "alternativeUnavailable" | null;
 
@@ -231,6 +236,13 @@ export interface ApplicantClient {
     version: number,
     key: string,
     file: UploadFileInput,
+    idempotencyKey: string,
+    locale: string
+  ): Promise<Case>;
+  deleteAttachment?(
+    caseId: string,
+    version: number,
+    key: string,
     idempotencyKey: string,
     locale: string
   ): Promise<Case>;
