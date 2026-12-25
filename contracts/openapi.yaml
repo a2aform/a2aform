@@ -882,6 +882,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ProtectedResourceMetadata'}
+        default: {$ref: '#/components/responses/Failure'}
   /.well-known/oauth-authorization-server:
     get:
       operationId: getAuthorizationServerMetadata
@@ -899,6 +900,7 @@ paths:
           content:
             application/json:
               schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
   /oauth/register:
     post:
       operationId: registerOAuthClient
@@ -952,6 +954,7 @@ paths:
           content:
             application/json:
               schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
   /oauth/authorize:
     get:
       operationId: authorizeOAuthClientInBrowser
@@ -989,6 +992,7 @@ paths:
           content:
             text/html:
               schema: {type: string}
+        default: {$ref: '#/components/responses/Failure'}
     post:
       operationId: submitOAuthConsent
       tags: [助手授权]
@@ -1037,6 +1041,7 @@ paths:
           content:
             application/json:
               schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/catalog:
     get:
       operationId: searchCatalog

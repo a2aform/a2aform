@@ -313,9 +313,9 @@ function CatalogHomePageInner({
             </Button>
             <Button
               variant="secondary"
-              onClick={() => navigatePath("/me/cases", onNavigate)}
+              onClick={() => navigatePath("/workspace", onNavigate)}
             >
-              {t("nav.myCases")}
+              {t("catalog.nav.workspace")}
             </Button>
           </div>
         </Card>

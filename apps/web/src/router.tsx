@@ -356,7 +356,20 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
         id="main-content"
         tabIndex={-1}
         className={
-          route.kind === "staffInbox" || route.kind === "staffCase" || route.kind === "adminForms" || route.kind === "adminFormEdit" || route.kind === "adminDomains"
+          route.kind === "home" ||
+          route.kind === "catalog" ||
+          route.kind === "catalogItem" ||
+          route.kind === "simulate" ||
+          route.kind === "workspace" ||
+          route.kind === "downloads" ||
+          route.kind === "builder" ||
+          route.kind === "contributions" ||
+          route.kind === "reviews" ||
+          route.kind === "staffInbox" ||
+          route.kind === "staffCase" ||
+          route.kind === "adminForms" ||
+          route.kind === "adminFormEdit" ||
+          route.kind === "adminDomains"
             ? "a2a-main"
             : "a2a-main a2a-main-narrow"
         }

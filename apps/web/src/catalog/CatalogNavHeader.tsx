@@ -50,7 +50,8 @@ export function CatalogNavHeader({
 
   return (
     <div className="a2a-stack" style={{ gap: "12px" }}>
-      <nav
+      <div
+        role="region"
         className="a2a-cat-subnav"
         aria-label={t("catalog.nav.label")}
         data-testid="catalog-subnav"
@@ -100,7 +101,7 @@ export function CatalogNavHeader({
             </Button>
           ) : null}
         </div>
-      </nav>
+      </div>
 
       {connectionMode === "offline" ? (
         <AlertBanner

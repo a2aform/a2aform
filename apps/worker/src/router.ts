@@ -297,7 +297,12 @@ export function createWorkerHandler(
           pathname.startsWith("/oauth/") ||
           pathname.startsWith("/.well-known/oauth-") ||
           pathname === "/.well-known/openid-configuration" ||
-          pathname.startsWith("/api/v1/me/grants")
+          pathname.startsWith("/api/v1/me/grants") ||
+          pathname.startsWith("/api/v1/identity/") ||
+          pathname.startsWith("/api/v1/me/organizations") ||
+          pathname.startsWith("/api/v1/me/delegations") ||
+          pathname.startsWith("/api/v1/confirmations/challenges") ||
+          pathname.startsWith("/api/v1/contributions/outbound-")
         ) {
           if (!deps.identityRoutes) {
             notImplementedLane("G02", pathname);
@@ -307,9 +312,10 @@ export function createWorkerHandler(
           throw new AppError("NOT_FOUND", "Identity endpoint not found.");
         }
 
-        // 3. Agent protocol routes: MCP & A2A (G06)
+        // 3. Agent protocol routes: MCP & A2A & Link Discovery (G06)
         if (
           pathname === "/.well-known/agent-card.json" ||
+          pathname === "/api/v1/agent/discover" ||
           pathname === "/mcp" ||
           pathname.startsWith("/mcp/") ||
           pathname === "/a2a" ||
@@ -380,22 +386,31 @@ export function createWorkerHandler(
           pathname.startsWith("/api/v1/catalog/") ||
           pathname === "/api/v1/contributions" ||
           pathname.startsWith("/api/v1/contributions/") ||
+          pathname === "/api/v1/reviews" ||
           pathname.startsWith("/api/v1/reviews/")
         ) {
-          if (deps.distributionRoutes) {
-            const distRes = await deps.distributionRoutes.handle(rc);
-            if (distRes) return distRes;
+          const preferStaffRoute =
+            pathname === "/api/v1/contributions/preview" ||
+            (pathname === "/api/v1/contributions" && method === "GET") ||
+            pathname === "/api/v1/reviews" ||
+            (pathname.startsWith("/api/v1/reviews/") && !pathname.endsWith("/decisions"));
+          if (preferStaffRoute && deps.staffRoutes) {
+            const staffFirst = await deps.staffRoutes.handle(rc);
+            if (staffFirst) return staffFirst;
+          }
+          if (deps.catalogRoutes) {
+            const catRes = await deps.catalogRoutes.handle(rc);
+            if (catRes) return catRes;
           }
           if (deps.staffRoutes) {
             const staffRes = await deps.staffRoutes.handle(rc);
             if (staffRes) return staffRes;
           }
-          if (!deps.catalogRoutes) {
-            notImplementedLane("G03", pathname);
+          if (deps.distributionRoutes) {
+            const distRes = await deps.distributionRoutes.handle(rc);
+            if (distRes) return distRes;
           }
-          const res = await deps.catalogRoutes.handle(rc);
-          if (res) return res;
-          throw new AppError("NOT_FOUND", "Catalog/contribution endpoint not found.");
+          notImplementedLane("G03", pathname);
         }
 
         // 6. Unknown /api/* MUST return structured 404 JSON, never SPA HTML 200
