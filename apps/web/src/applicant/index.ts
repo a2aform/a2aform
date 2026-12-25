@@ -41,3 +41,25 @@ export { ConfirmationView, type ConfirmationViewProps } from "./views/Confirmati
 export { CorrectionView, type CorrectionViewProps } from "./views/CorrectionView";
 export { CaseStatusView, type CaseStatusViewProps } from "./views/CaseStatusView";
 export { MyCasesView, type MyCasesViewProps } from "./views/MyCasesView";
+export {
+  GenericFormRenderer,
+  type GenericFormRendererProps,
+} from "./GenericFormRenderer";
+export {
+  AiAssistPanel,
+  buildStructuredAiPrompt,
+  parseAiSuggestionPayload,
+  type AiAssistPanelProps,
+  type AiSuggestionCandidate,
+  type AiSuggestionParseResult,
+  type AiSuggestionProvenance,
+  type AiSuggestionRejected,
+} from "./AiAssistPanel";
+export {
+  computeCalculatedValue,
+  computeVisibleFieldKeys,
+  evaluateConditionNode,
+  evaluateFormDefinition,
+  stripHiddenFields,
+  type GenericAttachmentRecord,
+} from "./declarative-rules";

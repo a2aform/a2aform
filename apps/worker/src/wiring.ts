@@ -35,12 +35,16 @@ import {
 import {
   D1A2ATaskStore,
   D1CaseRepository,
+  D1CatalogImporter,
+  D1CatalogRepository,
   D1DeliveryJournal,
   D1IdentityStore,
   D1StaffStore,
   D1UploadMetadataStore,
   RepositoryError,
+  buildGoldenRawRecords,
   d1SqlExecutor,
+  type CatalogActor,
   type Channel as D1Channel,
   type D1Database,
   type PrecheckContext,
@@ -68,11 +72,16 @@ import { parseDocumentText } from "../../../packages/adapters/extract/parse.ts";
 import { DisabledMailProvider, StubMailProvider, type MailProvider } from "../../../packages/adapters/notify/mail.ts";
 import { localControls, localNow, LocalFakeDnsVerifier, configuredDomainVerifier } from "./round4.ts";
 import { handleIdentityRoutes, type IdentityWorkerDeps } from "./identity/routes.ts";
+import { handleExtendedIdentityRoutes } from "./identity/authorization-hooks.ts";
+import { handleBuilderQuickPublish, handleDemoRoleRoutes } from "./demo-role-login.ts";
 import { localAccountsEnabled, offlineHttpAllowed } from "./offline-mode.ts";
 import { handleLocalAccountRoutes } from "./local-accounts.ts";
 import type { D1DatabaseLike } from "@a2aform/contracts";
 import { createCasesRouter, type AttachmentIngress, type AuthResolver } from "./cases/router.ts";
+import { createCatalogRouter } from "./catalog/index.ts";
+import { createDistributionRouter } from "./distribution/index.ts";
 import { createStaffRouter } from "./staff/router.ts";
+import { ContributionModerationService, TemplateWorkspaceService } from "./staff/workspace-service.ts";
 import { localizeCaseCorrectionReason } from "../../../packages/forms/src/correction-reason.ts";
 import { MemoryStaffStore } from "./staff/memory-store.ts";
 import { ReviewService } from "./staff/review.ts";
@@ -83,9 +92,11 @@ import {
   handleA2A,
   handleFormManifest,
   handleMcp,
+  handleResourceDiscovery,
   protectedResourceMetadata,
   type AgentWorkerDeps,
 } from "./agents/handlers.ts";
+import { InMemoryAgentSimulationService } from "./agents/simulation-service.ts";
 import {
   AgentError,
   type AgentCaseService,
@@ -1171,15 +1182,51 @@ export function createIntegratedWorkerHandler(
         if (localRes) return localRes;
       }
 
+      // Staging / Preview 1-click demo persona login (strictly disabled on APP_ENV=production).
+      if (pathname === "/auth/login" || pathname === "/auth/demo-role-login") {
+        const demoRes = await handleDemoRoleRoutes(rc.request, rc.env, {
+          db: (resolveDb(rc.env) as unknown as D1DatabaseLike | null),
+          store,
+          domainService,
+          sessionManager,
+        });
+        if (demoRes) return demoRes;
+      }
+
+      const extendedIdentityRes = await handleExtendedIdentityRoutes(rc.request, {
+        ...deps,
+        appEnv: rc.env.APP_ENV,
+      });
+      if (extendedIdentityRes) return extendedIdentityRes;
+
       return handleIdentityRoutes(rc.request, deps);
     },
   };
+
+  let staffSeq = 0;
+  const sharedStaffClock = { now: () => new Date() };
+  const sharedStaffIds = { next: (prefix: string) => `${prefix}_${String(++staffSeq).padStart(4, "0")}` };
+  const sharedWorkspace = new TemplateWorkspaceService({ clock: sharedStaffClock, ids: sharedStaffIds });
+  const sharedModeration = new ContributionModerationService({
+    clock: sharedStaffClock,
+    ids: sharedStaffIds,
+    workspace: sharedWorkspace,
+  });
+  const sharedAgentSimulations = new InMemoryAgentSimulationService();
 
   const staffRoutes: SubRouter = {
     async handle(rc: SubRouterContext): Promise<Response | null> {
       const db = resolveDb(rc.env);
       const objects = resolveObjects(rc.env);
-      const { resolver } = buildIdentityStack(rc.env, rc.url);
+      const { resolver, domainService } = buildIdentityStack(rc.env, rc.url);
+      if (rc.url.pathname === "/api/v1/staff/builder/publish") {
+        const p = await resolveStaffPrincipal(rc.request, resolver);
+        return handleBuilderQuickPublish(rc.request, rc.env, {
+          db: (db as unknown as D1DatabaseLike | null),
+          domainService,
+          principalId: p?.principalId ?? null,
+        });
+      }
       const staffStore: StaffStore = opts.staffStore ?? (db ? new D1StaffStore(db) : fallbackStaffStore);
       const staffFiles: SubmissionFileReader =
         opts.submissionFiles ?? (db ? createR2SubmissionFileReader(db, objects) : { async read() { return null; } });
@@ -1216,11 +1263,107 @@ export function createIntegratedWorkerHandler(
           return !p.disabled && p.channel === "web";
         },
         requestId: () => rc.requestId,
+        workspace: sharedWorkspace,
+        moderation: sharedModeration,
       });
       const principal = await resolveStaffPrincipal(rc.request, resolver);
       return staffHandler(rc.request, { principal });
     },
   };
+
+  const seededLocalDbs = new WeakSet<object>();
+  const ensureLocalCatalogSeeded = async (
+    env: WorkerEnv,
+    db: D1Database | null | undefined,
+  ): Promise<void> => {
+    if (env.APP_ENV !== "local" || !db || seededLocalDbs.has(db as unknown as object)) return;
+    try {
+      const countRow = await db
+        .prepare("SELECT COUNT(*) AS c FROM catalog_resources")
+        .first<{ c: number }>();
+      seededLocalDbs.add(db as unknown as object);
+      if (!countRow || Number(countRow.c) > 0) return;
+
+      const importer = new D1CatalogImporter(db);
+      const golden = buildGoldenRawRecords();
+      await importer.importJsonl(
+        golden.map((r) => JSON.stringify(r)),
+        { sourceOrigin: "local_synthetic_seed", sourceRevision: "local-v1" },
+      );
+      const candidates = await importer.listQuarantinedCandidates({ limit: 50 });
+      for (const cand of candidates) {
+        if (cand.externalId.includes("unreviewed") || cand.externalId.includes("nocode")) continue;
+        const isHist = cand.externalId.includes("2022") || cand.externalId.includes("hist");
+        const isRedist = cand.category === "hr" || cand.externalId.includes("onboarding");
+        await importer.promoteCandidateToCatalog(cand.candidateId, {
+          reviewerId: "local_seed_reviewer",
+          reviewStatus: isHist ? "historical" : "verified",
+          license: isRedist
+            ? {
+                spdxId: "Apache-2.0",
+                attribution: "A2A Form Local Synthetic Seed",
+                reusePolicy: "blank_redistributable",
+                indexAllowed: true,
+                redistributeOriginalAllowed: true,
+                templateReuseAllowed: true,
+                derivativeAllowed: true,
+                translationAllowed: true,
+                officialIntakeAuthorized: false,
+              }
+            : {
+                reusePolicy: cand.kind === "guide" ? "index_only" : "practice_only",
+                indexAllowed: true,
+                redistributeOriginalAllowed: false,
+                templateReuseAllowed: false,
+                derivativeAllowed: false,
+                translationAllowed: true,
+                officialIntakeAuthorized: false,
+              },
+        });
+      }
+    } catch {
+      // Migration 0007 might not be applied on legacy in-memory test DBs; fail gracefully.
+    }
+  };
+
+  const innerCatalogRouter = createCatalogRouter({
+    async resolveActor(rc, action): Promise<CatalogActor | null> {
+      const { store, resolver } = buildIdentityStack(rc.env, rc.url);
+      const mappedAction: Action = action === "contribution.read" ? "listMyCases" : "createCase";
+      const skipCsrf =
+        isLocalDevMode(rc.env, rc.url) &&
+        !rc.request.headers.get("origin") &&
+        !rc.request.headers.get("referer");
+      try {
+        const resolved = await resolver.resolvePrincipal(rc.request, mappedAction, { skipCsrf });
+        if (!resolved.principal) return null;
+        const formRoles = await store.listPrincipalFormRoles(
+          resolved.tenantId,
+          resolved.principal.principalId,
+        );
+        const isReviewer =
+          formRoles.some((r) => r.role === "REVIEWER" || r.role === "SPECIALIST") ||
+          resolved.principal.principalId.startsWith("r_") ||
+          resolved.principal.principalId.startsWith("rev_");
+        return {
+          actorId: resolved.principal.principalId,
+          tenantId: resolved.tenantId,
+          isReviewer,
+        };
+      } catch {
+        return null;
+      }
+    },
+  });
+
+  const catalogRoutes: SubRouter = {
+    async handle(rc: SubRouterContext): Promise<Response | null> {
+      await ensureLocalCatalogSeeded(rc.env, resolveDb(rc.env));
+      return innerCatalogRouter.handle(rc);
+    },
+  };
+
+  const distributionRoutes: SubRouter = createDistributionRouter();
 
   const casesRoutes: SubRouter = {
     async handle(rc: SubRouterContext): Promise<Response | null> {
@@ -1358,13 +1501,53 @@ export function createIntegratedWorkerHandler(
         throw new AppError("SERVICE_UNAVAILABLE", "D1 database binding (DB) is not configured.");
       }
       const objects = resolveObjects(rc.env);
+      await ensureLocalCatalogSeeded(rc.env, db);
       const repo = new D1CaseRepository(db, { precheckEvaluator });
+      const catalogRepo = new D1CatalogRepository(db);
       const agentDeps: AgentWorkerDeps = {
         domains: domainRegistry,
         auth: oauthHook,
         cases: createD1AgentCaseService(repo, objects, db),
+        catalog: {
+          async searchCatalog(query = {}) {
+            return catalogRepo.searchCatalog({
+              q: query.q,
+              country: query.country,
+              category: query.category,
+              lang: query.lang,
+              kind: query.kind,
+              year: query.year,
+              downloadable: query.downloadable,
+              simulatable: query.simulatable,
+              cursor: query.cursor,
+              limit: query.limit,
+            });
+          },
+          async getCatalogItem(id) {
+            try {
+              const found = await catalogRepo.getCatalogItem(id);
+              return found.item;
+            } catch {
+              return null;
+            }
+          },
+          async getTemplateDefinition(id) {
+            try {
+              const found = await catalogRepo.getCatalogItem(id);
+              const dl = await catalogRepo.downloadCatalogTemplate(id, found.item.version);
+              return dl.definition ?? null;
+            } catch {
+              return null;
+            }
+          },
+        },
+        simulations: sharedAgentSimulations,
+        toolProfile: rc.env.MCP_DEFAULT_PROFILE === "extended" ? "extended" : "core-v0.1",
       };
 
+      if (pathname === "/api/v1/agent/discover") {
+        return handleResourceDiscovery(rc.request, agentDeps);
+      }
       if (pathname === "/mcp" || pathname.startsWith("/mcp/")) {
         const mcpServer = new A2AFormMcpServer(agentDeps);
         return handleMcp(rc.request, { ...agentDeps, mcpServer });
@@ -1505,8 +1688,10 @@ export function createIntegratedWorkerHandler(
   const deps: WorkerDeps = {
     identityRoutes,
     casesRoutes,
+    catalogRoutes,
     staffRoutes,
     agentRoutes,
+    distributionRoutes,
     jobs,
   };
 

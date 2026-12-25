@@ -6,6 +6,7 @@ export interface McpClientOptions {
   accessToken?: string;
   tenantOriginHeader?: string;
   locale?: "zh-CN" | "en" | "ja" | "es";
+  profile?: "core-v0.1" | "extended";
 }
 
 export interface McpToolCallResponse<T = Record<string, unknown>> {
@@ -19,6 +20,7 @@ export class McpStreamableHttpClient {
   private accessToken?: string;
   private readonly tenantOriginHeader?: string;
   private readonly locale: string;
+  private readonly profile?: "core-v0.1" | "extended";
   private seq = 1;
 
   constructor(options: McpClientOptions) {
@@ -26,6 +28,7 @@ export class McpStreamableHttpClient {
     this.accessToken = options.accessToken;
     this.tenantOriginHeader = options.tenantOriginHeader;
     this.locale = options.locale ?? "zh-CN";
+    this.profile = options.profile;
   }
 
   setAccessToken(token: string | undefined): void {
@@ -35,7 +38,7 @@ export class McpStreamableHttpClient {
   private async rpc<T>(method: string, params?: Record<string, unknown>): Promise<{ status: number; body: T; headers: Headers }> {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      Accept: "application/json",
+      Accept: "application/json, text/event-stream",
       "Accept-Language": this.locale,
     };
     if (this.accessToken) {
@@ -43,6 +46,9 @@ export class McpStreamableHttpClient {
     }
     if (this.tenantOriginHeader) {
       headers["x-a2aform-origin"] = this.tenantOriginHeader;
+    }
+    if (this.profile) {
+      headers["x-a2aform-mcp-profile"] = this.profile;
     }
 
     const res = await fetch(this.endpointUrl, {
@@ -60,17 +66,29 @@ export class McpStreamableHttpClient {
     return { status: res.status, body, headers: res.headers };
   }
 
-  async initialize() {
+  async initialize(protocolVersion = "2025-06-18") {
     const res = await this.rpc<{ result?: Record<string, unknown>; error?: Record<string, unknown> }>("initialize", {
-      protocolVersion: "2025-06-18",
+      protocolVersion,
       capabilities: {},
-      clientInfo: { name: "a2aform-mcp-test-client", version: "0.1.0" },
+      clientInfo: { name: "a2aform-mcp-test-client", version: "0.2.0" },
     });
     return res;
   }
 
-  async listTools() {
-    const res = await this.rpc<{ result?: { tools: { name: string; description: string; annotations?: Record<string, boolean> }[] }; error?: Record<string, unknown> }>("tools/list");
+  async listTools(params?: Record<string, unknown>) {
+    const res = await this.rpc<{
+      result?: {
+        tools: {
+          name: string;
+          description: string;
+          inputSchema?: Record<string, unknown>;
+          outputSchema?: Record<string, unknown>;
+          annotations?: Record<string, boolean>;
+          _meta?: Record<string, unknown>;
+        }[];
+      };
+      error?: Record<string, unknown>;
+    }>("tools/list", params);
     return res;
   }
 

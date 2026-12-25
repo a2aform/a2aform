@@ -28,6 +28,12 @@ export class UnavailableObjectStore implements ObjectStore {
   async get(_key?: string): Promise<null> {
     this.fail();
   }
+  async getRange(_key?: string, _range?: unknown): Promise<null> {
+    this.fail();
+  }
+  async getStream(_key?: string, _range?: unknown): Promise<null> {
+    this.fail();
+  }
   async head(_key?: string): Promise<null> {
     this.fail();
   }

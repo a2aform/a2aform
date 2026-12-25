@@ -4,11 +4,19 @@
 export type Surface = "GRANT_CARD" | "UPLOAD_PROMPT" | "PRECHECK_LIST" | "CONFIRMATION_PREVIEW" | "REVIEW_SNAPSHOT" | "AGENT_RESPONSE";
 export type Channel = "WEB" | "REVIEW" | "MCP" | "A2A";
 
+import { parseAttachmentFieldKey } from "./upload.ts";
+
 export interface LockedFormForSharing {
   formVersion: number;
   recipient: string;
   purpose: string;
-  fields: { key: string; type: string; webOnly: boolean; label?: string }[];
+  fields: {
+    key: string;
+    type: string;
+    webOnly: boolean;
+    label?: string;
+    fields?: { key: string; type: string; webOnly: boolean; label?: string }[];
+  }[];
 }
 
 export interface AttachmentDescriptor {
@@ -25,6 +33,21 @@ export interface AttachmentDescriptor {
   agentUploadAllowed: boolean;
 }
 
+function resolveAttachmentFieldSpec(
+  fields: LockedFormForSharing["fields"],
+  attachmentKey: string,
+): { type: string; webOnly: boolean } | null {
+  const direct = fields.find((x) => x.key === attachmentKey);
+  if (direct) return direct;
+  const parsed = parseAttachmentFieldKey(attachmentKey);
+  if (!parsed?.groupKey || !parsed.childKey) return null;
+  const group = fields.find((x) => x.key === parsed.groupKey && x.type === "group");
+  if (!group?.fields) return null;
+  const child = group.fields.find((c) => c.key === parsed.childKey);
+  if (!child) return null;
+  return { type: child.type, webOnly: group.webOnly || child.webOnly };
+}
+
 export function describeAttachments(
   form: LockedFormForSharing,
   attachments: { key: string; attachmentId: string; fileName: string }[],
@@ -34,7 +57,7 @@ export function describeAttachments(
   const agentVisible = surface === "AGENT_RESPONSE" || channel === "MCP" || channel === "A2A";
   const out: AttachmentDescriptor[] = [];
   for (const a of attachments) {
-    const f = form.fields.find((x) => x.key === a.key);
+    const f = resolveAttachmentFieldSpec(form.fields, a.key);
     if (!f || f.type !== "attachment") continue;
     if (agentVisible && f.webOnly) continue;
     out.push({

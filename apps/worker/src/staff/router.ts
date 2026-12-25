@@ -5,6 +5,12 @@ import { fileStorageMessage, isFileStorageUnavailable } from "../../../../packag
 import type { PublishingService } from "./publishing.ts";
 import type { ReviewService, ReviewStatus } from "./review.ts";
 import type { Clock, StaffPrincipal, StaffStore } from "./ports.ts";
+import {
+  ContributionModerationService,
+  TemplateWorkspaceService,
+  type ModerationQueueBucket,
+} from "./workspace-service.ts";
+import type { RawContributionInput } from "../../../../packages/forms/src/index.ts";
 
 export interface StaffRouterDeps {
   review: ReviewService;
@@ -14,6 +20,10 @@ export interface StaffRouterDeps {
   /** 机构内可创建表单的主体（机构管理员或表单负责人），由 G02 的角色数据决定。 */
   canCreateForms(p: StaffPrincipal): Promise<boolean>;
   requestId(): string;
+  /** G05 extended template workspace & fork/upgrade/instance service (optional for backward compat). */
+  workspace?: TemplateWorkspaceService;
+  /** G05 extended community contribution & independent moderation service (optional for backward compat). */
+  moderation?: ContributionModerationService;
 }
 
 export interface StaffRequestContext {
@@ -49,6 +59,12 @@ function stable(v: unknown): string {
 }
 
 export function createStaffRouter(deps: StaffRouterDeps) {
+  let seq = 0;
+  const fallbackIds = { next: (prefix: string) => `${prefix}_${String(++seq).padStart(4, "0")}` };
+  const workspace = deps.workspace ?? new TemplateWorkspaceService({ clock: deps.clock, ids: fallbackIds });
+  const moderation =
+    deps.moderation ?? new ContributionModerationService({ clock: deps.clock, ids: fallbackIds, workspace });
+
   async function idempotent(
     req: Request,
     p: StaffPrincipal,
@@ -80,7 +96,15 @@ export function createStaffRouter(deps: StaffRouterDeps) {
   return async function handleStaff(req: Request, ctx: StaffRequestContext): Promise<Response | null> {
     const url = new URL(req.url);
     const path = url.pathname;
-    const isStaff = path.startsWith("/api/v1/staff/") || path.startsWith("/api/v1/admin/") || /^\/api\/v1\/cases\/[^/]+\/(corrections|review)$/.test(path) || /^\/api\/v1\/cases\/[^/]+\/submissions\/[^/]+\/files\/[^/]+$/.test(path);
+    const isStaff =
+      path.startsWith("/api/v1/staff/") ||
+      path.startsWith("/api/v1/admin/") ||
+      path === "/api/v1/contributions" ||
+      path.startsWith("/api/v1/contributions/") ||
+      path === "/api/v1/reviews" ||
+      path.startsWith("/api/v1/reviews/") ||
+      /^\/api\/v1\/cases\/[^/]+\/(corrections|review)$/.test(path) ||
+      /^\/api\/v1\/cases\/[^/]+\/submissions\/[^/]+\/files\/[^/]+$/.test(path);
     if (!isStaff) return null;
     const locale = negotiateLocale(req.headers.get("Accept-Language"), LOCALES, "zh-CN");
     const requestId = deps.requestId();
@@ -139,6 +163,219 @@ export function createStaffRouter(deps: StaffRouterDeps) {
         if (["preview", "publish", "pause", "resume", "channels", "share", "qr.svg"].includes(action))
           return json({ code: "METHOD_NOT_ALLOWED", message: "", requestId }, 405, locale);
         fail(404, "NOT_FOUND");
+      }
+
+      // ---- 管理：G05 可视化模板工作区（建表、派生、试填、差异升级、正式发布与撤稿） ----
+      if (seg[2] === "admin" && seg[3] === "templates") {
+        const templateId = seg[4];
+        const action = seg[5];
+        if (!templateId) {
+          if (m === "GET") return json({ items: workspace.listTemplates(ctx.principal) }, 200, locale);
+          if (m === "POST") {
+            const p = requireWrite(ctx.principal);
+            const body = await readJson(req);
+            const r = await idempotent(req, p, body, async () => ({
+              status: 201,
+              body: workspace.createTemplate(p, body as never),
+            }));
+            return json(r.body, r.status, locale);
+          }
+          return json({ code: "METHOD_NOT_ALLOWED", message: "", requestId }, 405, locale, { Allow: "GET, POST" });
+        }
+        if (!action) {
+          if (m === "GET") return json(workspace.getTemplate(ctx.principal, templateId), 200, locale);
+          if (m === "PATCH") {
+            const p = requireWrite(ctx.principal);
+            const body = await readJson(req);
+            const r = await idempotent(req, p, body, async () => ({
+              status: 200,
+              body: workspace.updateTemplate(p, templateId, body as never),
+            }));
+            return json(r.body, r.status, locale);
+          }
+          return json({ code: "METHOD_NOT_ALLOWED", message: "", requestId }, 405, locale, { Allow: "GET, PATCH" });
+        }
+        if (action === "trial" && m === "POST") {
+          const p = requireWrite(ctx.principal);
+          return json(workspace.trialTemplate(p, templateId, (await readJson(req)) as never), 200, locale);
+        }
+        if (action === "fork" && m === "POST") {
+          const p = requireWrite(ctx.principal);
+          const body = await readJson(req);
+          const r = await idempotent(req, p, body, async () => ({
+            status: 201,
+            body: workspace.forkTemplate(p, templateId, body as never),
+          }));
+          return json(r.body, r.status, locale);
+        }
+        if (action === "publish-version" && m === "POST") {
+          const p = requireWrite(ctx.principal);
+          const body = await readJson(req);
+          const r = await idempotent(req, p, body, async () => ({
+            status: 200,
+            body: workspace.publishTemplateVersion(p, templateId, body as never),
+          }));
+          return json(r.body, r.status, locale);
+        }
+        if (action === "diff" && m === "GET") {
+          return json(workspace.previewForkUpgrade(ctx.principal, templateId), 200, locale);
+        }
+        if (action === "upgrade" && m === "POST") {
+          const p = requireWrite(ctx.principal);
+          const body = await readJson(req);
+          const r = await idempotent(req, p, body, async () => ({
+            status: 200,
+            body: workspace.upgradeFork(p, templateId, body as never),
+          }));
+          return json(r.body, r.status, locale);
+        }
+        if (action === "publish-instance" && m === "POST") {
+          const p = requireWrite(ctx.principal);
+          const body = await readJson(req);
+          const r = await idempotent(req, p, body, async () => ({
+            status: 201,
+            body: workspace.publishOfficialInstance(p, templateId, body as never),
+          }));
+          return json(r.body, r.status, locale);
+        }
+        if (action === "revoke" && m === "POST") {
+          const p = requireWrite(ctx.principal);
+          const body = await readJson(req);
+          const r = await idempotent(req, p, body, async () => ({
+            status: 200,
+            body: workspace.revokeTemplate(p, templateId, String(body.reason ?? "Author retracted")),
+          }));
+          return json(r.body, r.status, locale);
+        }
+        fail(404, "NOT_FOUND");
+      }
+
+      // ---- 社区投稿工作流（出站预览、提交 202、查询、补正重提、撤回） ----
+      if (seg[2] === "contributions") {
+        const contribId = seg[3];
+        const action = seg[4];
+        if (!contribId) {
+          if (m === "GET") return json({ items: moderation.listMyContributions(ctx.principal) }, 200, locale);
+          if (m === "POST") {
+            const p = requireWrite(ctx.principal);
+            const body = await readJson(req);
+            const receipt = moderation.createContribution(
+              p,
+              body as unknown as RawContributionInput & { confirmedOutbound?: boolean },
+              req.headers.get("Idempotency-Key"),
+            );
+            return json(receipt, 202, locale);
+          }
+          return json({ code: "METHOD_NOT_ALLOWED", message: "", requestId }, 405, locale, { Allow: "GET, POST" });
+        }
+        if (contribId === "preview" && !action && m === "POST") {
+          const body = await readJson(req);
+          return json(moderation.previewOutbound(body as unknown as RawContributionInput), 200, locale);
+        }
+        if (!action) {
+          if (m === "GET") return json(moderation.getContribution(ctx.principal, contribId), 200, locale);
+          return json({ code: "METHOD_NOT_ALLOWED", message: "", requestId }, 405, locale, { Allow: "GET" });
+        }
+        if (action === "revisions" && m === "POST") {
+          const p = requireWrite(ctx.principal);
+          const body = await readJson(req);
+          return json(
+            moderation.createRevision(p, contribId, body as never, req.headers.get("Idempotency-Key")),
+            200,
+            locale,
+          );
+        }
+        if (action === "withdraw" && m === "POST") {
+          const p = requireWrite(ctx.principal);
+          const body = await readJson(req);
+          return json(
+            moderation.withdrawContribution(p, contribId, body as never, req.headers.get("Idempotency-Key")),
+            200,
+            locale,
+          );
+        }
+        fail(404, "NOT_FOUND");
+      }
+
+      // ---- 内容审核工作台队列与独立审核决定（禁止自审、禁止未过检上架） ----
+      if (seg[2] === "reviews") {
+        const reviewTargetId = seg[3];
+        const action = seg[4];
+        if (!reviewTargetId) {
+          if (m === "GET") {
+            const bucket = (url.searchParams.get("bucket") ?? undefined) as ModerationQueueBucket | undefined;
+            return json(moderation.listReviewQueue(ctx.principal, bucket), 200, locale);
+          }
+          return json({ code: "METHOD_NOT_ALLOWED", message: "", requestId }, 405, locale, { Allow: "GET" });
+        }
+        if (!action) {
+          if (m === "GET") return json(moderation.getReviewDetail(ctx.principal, reviewTargetId), 200, locale);
+          return json({ code: "METHOD_NOT_ALLOWED", message: "", requestId }, 405, locale, { Allow: "GET" });
+        }
+        if (action === "decisions" && m === "POST") {
+          const p = requireWrite(ctx.principal);
+          const body = await readJson(req);
+          return json(
+            moderation.decideReview(p, reviewTargetId, body as never, req.headers.get("Idempotency-Key")),
+            200,
+            locale,
+          );
+        }
+        if (action === "reports" && m === "POST") {
+          const p = requireWrite(ctx.principal);
+          const body = await readJson(req);
+          return json(moderation.submitReport(p, reviewTargetId, String(body.reason ?? "")), 201, locale);
+        }
+        fail(404, "NOT_FOUND");
+      }
+
+      // ---- 经办：收件箱导出（仅返回本人可见记录，明示材料收齐≠业务批准） ----
+      if (path === "/api/v1/staff/inbox/export") {
+        if (m !== "GET") return json({ code: "METHOD_NOT_ALLOWED", message: "", requestId }, 405, locale, { Allow: "GET" });
+        const q = url.searchParams;
+        const status = q.get("status") ?? undefined;
+        const list = await deps.review.inbox(ctx.principal, {
+          slug: q.get("slug") ?? undefined,
+          status: status as ReviewStatus | undefined,
+          caseId: q.get("caseId") ?? undefined,
+          limit: 100,
+        });
+        const format = q.get("format") === "csv" ? "csv" : "json";
+        if (format === "csv") {
+          const header = "caseId,slug,applicantId,reviewStatus,acceptanceMeaning,round,formVersion,submittedAt";
+          const rows = list.items.map((item) =>
+            [
+              item.caseId,
+              item.slug,
+              item.applicantId,
+              item.reviewStatus,
+              item.reviewStatus === "ACCEPTED" ? "MATERIALS_COMPLETE_APPROVAL_PENDING" : "",
+              item.round,
+              item.formVersion,
+              item.submittedAt,
+            ]
+              .map((v) => `"${String(v).replaceAll('"', '""')}"`)
+              .join(","),
+          );
+          return new Response([header, ...rows].join("\n"), {
+            status: 200,
+            headers: {
+              "Content-Type": "text/csv; charset=utf-8",
+              "Content-Disposition": 'attachment; filename="staff-inbox-export.csv"',
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff",
+            },
+          });
+        }
+        return json(
+          {
+            exportedAt: deps.clock.now().toISOString(),
+            acceptanceMeaning: "MATERIALS_COMPLETE_APPROVAL_PENDING",
+            items: list.items,
+          },
+          200,
+          locale,
+        );
       }
 
       // ---- 经办：收件箱 ----

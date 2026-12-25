@@ -84,6 +84,26 @@ def keys_deep(obj) -> list[str]:
     return out
 
 
+def card_credential_leaks(obj, path: str = "") -> list[str]:
+    """Detect real credential leaks in Agent Card while permitting standard OAuth2 tokenUrl metadata."""
+    leaks: list[str] = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            sub = f"{path}.{k}" if path else k
+            if k == "tokenUrl" and isinstance(v, str) and v.endswith("/oauth/token") and "?" not in v and "#" not in v:
+                continue
+            if re.search(r"(secret|password|private_?key|access_?token|refresh_?token|api_?key|token)", k, re.I):
+                leaks.append(f"key:{sub}")
+            leaks.extend(card_credential_leaks(v, sub))
+    elif isinstance(obj, list):
+        for idx, v in enumerate(obj):
+            leaks.extend(card_credential_leaks(v, f"{path}[{idx}]"))
+    elif isinstance(obj, str):
+        if re.search(r"(a2a_at_|bearer\s+\S|client_secret|password\s*[:=])", obj, re.I):
+            leaks.append(f"value:{path}")
+    return leaks
+
+
 def main() -> int:
     origin = os.environ.get("APP_ORIGIN", "").strip().rstrip("/")
     slug = os.environ.get("FORM_SLUG", "relocation")
@@ -149,8 +169,8 @@ def main() -> int:
         card = json_or_none(body)
         rep.check("A2A Agent Card returns 200 JSON", status == 200 and isinstance(card, dict), f"got {status}")
         if isinstance(card, dict):
-            text = json.dumps(card)
-            rep.check("A2A Agent Card exposes no credentials", not re.search(r"(secret|token|password)", text, re.I))
+            leaks = card_credential_leaks(card)
+            rep.check("A2A Agent Card exposes no credentials", not leaks, f"leaks={leaks}")
 
     status, headers, _ = g("/auth/login")
     rep.check("login entry responds without server error", status in (200, 302, 303, 400, 401, 503), f"got {status}")

@@ -1,0 +1,599 @@
+{
+  "format": "a2aform.catalog-examples.v0.2",
+  "purpose": "Synthetic demo scenarios for planning only. No actual intake, official affiliation, official reproduction or client integration.",
+  "contentLocale": "zh-CN",
+  "translationReview": "pending",
+  "items": [
+    {
+      "id": "us-ds160",
+      "catalogRevision": 1,
+      "name": {
+        "zh-CN": "美国 DS-160 填报演练",
+        "en": "DS-160 practice",
+        "ja": "DS-160 記入練習",
+        "es": "Práctica del DS-160"
+      },
+      "category": "签证出行",
+      "jurisdiction": "US",
+      "description": "行程、在美联系人与个人经历",
+      "aliases": [
+        "visa",
+        "签证",
+        "非移民签证",
+        "美国签证",
+        "美签",
+        "美国非移民签证",
+        "DS160"
+      ],
+      "reusePolicy": "practice_only",
+      "canSubmit": false,
+      "officialAffiliation": false,
+      "source": {
+        "label": "美国国务院",
+        "url": "https://travel.state.gov/content/travel/en/us-visas/visa-information-resources/forms/ds-160-online-nonimmigrant-visa-application.html",
+        "reviewStatus": "pending",
+        "officialVersion": null
+      },
+      "sample": {
+        "topics": [
+          {
+            "key": "item1",
+            "name": "行程计划"
+          },
+          {
+            "key": "item2",
+            "name": "在美联系人资料"
+          },
+          {
+            "key": "item3",
+            "name": "工作经历时间线"
+          }
+        ],
+        "question": "示例行程写着 6 月 12 日出发，但日程表写的是 6 月 21 日。",
+        "options": [
+          "根据之前的旅行经验选一天",
+          "对照示例行程，标记日期待本人核实"
+        ],
+        "correctOptionIndex": 1,
+        "feedback": "日期冲突已标出。办理前请本人确认，不猜测日期。",
+        "sideEffects": []
+      }
+    },
+    {
+      "id": "us-1040",
+      "catalogRevision": 1,
+      "name": {
+        "zh-CN": "Form 1040 材料整理",
+        "en": "Form 1040 document checklist",
+        "ja": "Form 1040 書類の整理",
+        "es": "Documentos para el Formulario 1040"
+      },
+      "category": "财税报销",
+      "jurisdiction": "US",
+      "description": "按申报年度整理个人报税资料",
+      "aliases": [
+        "美国税务申报",
+        "IRS",
+        "tax",
+        "个税",
+        "报税",
+        "美国报税",
+        "美国个税",
+        "1040"
+      ],
+      "reusePolicy": "practice_only",
+      "canSubmit": false,
+      "officialAffiliation": false,
+      "source": {
+        "label": "美国国税局",
+        "url": "https://www.irs.gov/forms-pubs/about-form-1040",
+        "reviewStatus": "pending",
+        "officialVersion": null
+      },
+      "sample": {
+        "topics": [
+          {
+            "key": "item1",
+            "name": "申报年度"
+          },
+          {
+            "key": "item2",
+            "name": "收入资料年份"
+          },
+          {
+            "key": "item3",
+            "name": "待核对项目"
+          }
+        ],
+        "question": "练习目标是整理 2025 年资料，示例工资单却标着 2024 年。",
+        "options": [
+          "移到其他年度，标记 2025 年资料待补",
+          "沿用 2024 年数字"
+        ],
+        "correctOptionIndex": 0,
+        "feedback": "已分开两个年度。清单保留待补项，不估算税额。",
+        "sideEffects": []
+      }
+    },
+    {
+      "id": "cn-civil-loan",
+      "catalogRevision": 1,
+      "name": {
+        "zh-CN": "民事起诉状 · 民间借贷",
+        "en": "Civil complaint preparation for private lending",
+        "ja": "民事訴状の準備（個人間の貸借）",
+        "es": "Preparación de una demanda civil por préstamo entre particulares"
+      },
+      "category": "司法文书",
+      "jurisdiction": "CN",
+      "description": "梳理借款事实与对应证据",
+      "aliases": [
+        "法院",
+        "起诉",
+        "法律",
+        "诉讼",
+        "借贷",
+        "司法",
+        "中国法院",
+        "中国诉讼",
+        "中国民事起诉状"
+      ],
+      "reusePolicy": "practice_only",
+      "canSubmit": false,
+      "officialAffiliation": false,
+      "source": {
+        "label": "人民法院示范文本",
+        "url": "https://zxfw.court.gov.cn/zxfw-statics/qsz/mjjdjf.pdf",
+        "reviewStatus": "pending",
+        "officialVersion": null
+      },
+      "sample": {
+        "topics": [
+          {
+            "key": "item1",
+            "name": "当事人信息"
+          },
+          {
+            "key": "item2",
+            "name": "借款经过"
+          },
+          {
+            "key": "item3",
+            "name": "证据目录"
+          }
+        ],
+        "question": "练习中的两次转账只整理了一条记录，第二笔尚无对应材料。",
+        "options": [
+          "将第一笔直接复制为第二笔",
+          "把第二笔列入待核对清单"
+        ],
+        "correctOptionIndex": 1,
+        "feedback": "已将两笔事实分开。第二笔待核实，本次不判断案件结果。",
+        "sideEffects": []
+      }
+    },
+    {
+      "id": "onboarding",
+      "catalogRevision": 1,
+      "name": {
+        "zh-CN": "新员工入职",
+        "en": "Employee onboarding",
+        "ja": "入社手続き",
+        "es": "Incorporación de personal"
+      },
+      "category": "人事行政",
+      "jurisdiction": "generic",
+      "description": "入职信息、工作安排和设备领取",
+      "aliases": [
+        "企业",
+        "公司",
+        "入职",
+        "HR",
+        "人才",
+        "员工",
+        "公司入职",
+        "新人入职",
+        "人事入职"
+      ],
+      "reusePolicy": "may_instantiate_after_review",
+      "canSubmit": false,
+      "officialAffiliation": false,
+      "source": null,
+      "sample": {
+        "topics": [
+          {
+            "key": "item1",
+            "name": "入职日期"
+          },
+          {
+            "key": "item2",
+            "name": "办公方式"
+          },
+          {
+            "key": "item3",
+            "name": "设备领取方式"
+          }
+        ],
+        "question": "示例员工选择了远程办公，还未说明如何领取电脑。",
+        "options": [
+          "仅追问设备领取方式",
+          "重新填写所有入职信息"
+        ],
+        "correctOptionIndex": 0,
+        "feedback": "已选择现场领用。跳过寄送地址，保留其余入职信息。",
+        "sideEffects": []
+      }
+    },
+    {
+      "id": "supplier",
+      "catalogRevision": 1,
+      "name": {
+        "zh-CN": "供应商准入",
+        "en": "Supplier onboarding",
+        "ja": "取引先登録",
+        "es": "Registro de proveedores"
+      },
+      "category": "企业业务",
+      "jurisdiction": "generic",
+      "description": "企业资质、联系人与合作材料",
+      "aliases": [
+        "采购",
+        "供应商",
+        "注册",
+        "合作伙伴"
+      ],
+      "reusePolicy": "may_instantiate_after_review",
+      "canSubmit": false,
+      "officialAffiliation": false,
+      "source": null,
+      "sample": {
+        "topics": [
+          {
+            "key": "item1",
+            "name": "企业名称"
+          },
+          {
+            "key": "item2",
+            "name": "业务联系人"
+          },
+          {
+            "key": "item3",
+            "name": "资质材料"
+          }
+        ],
+        "question": "申请名称为蓝禾科技，示例资质却属于白桦贸易。",
+        "options": [
+          "沿用现有材料",
+          "只更换为蓝禾科技的示例资质"
+        ],
+        "correctOptionIndex": 1,
+        "feedback": "材料名称已对应，联系人无需重复填写。",
+        "sideEffects": []
+      }
+    },
+    {
+      "id": "relocation",
+      "catalogRevision": 1,
+      "name": {
+        "zh-CN": "安家补贴申请",
+        "en": "Relocation allowance",
+        "ja": "転居手当",
+        "es": "Ayuda por traslado"
+      },
+      "category": "人事行政",
+      "jurisdiction": "generic",
+      "description": "核对租约、签署证明与补件范围",
+      "aliases": [
+        "签字页",
+        "公司",
+        "HR",
+        "租房",
+        "补贴"
+      ],
+      "reusePolicy": "may_instantiate_after_review",
+      "canSubmit": false,
+      "officialAffiliation": false,
+      "source": null,
+      "sample": {
+        "topics": [
+          {
+            "key": "item1",
+            "name": "租约编号"
+          },
+          {
+            "key": "item2",
+            "name": "起止日期"
+          },
+          {
+            "key": "item3",
+            "name": "签署证明"
+          }
+        ],
+        "question": "原租约编号为 ZL-2846，签署证明却是 ZL-1730。",
+        "options": [
+          "只替换为 ZL-2846 的签署证明",
+          "把原租约编号改成 ZL-1730"
+        ],
+        "correctOptionIndex": 0,
+        "feedback": "两份材料的合同编号一致。租期和地址保留。",
+        "sideEffects": []
+      }
+    },
+    {
+      "id": "event",
+      "catalogRevision": 1,
+      "name": {
+        "zh-CN": "活动报名",
+        "en": "Event registration",
+        "ja": "イベント参加登録",
+        "es": "Inscripción a eventos"
+      },
+      "category": "教育社区",
+      "jurisdiction": "generic",
+      "description": "报名场次、到场方式与随行人",
+      "aliases": [
+        "活动",
+        "会议",
+        "讲座"
+      ],
+      "reusePolicy": "may_instantiate_after_review",
+      "canSubmit": false,
+      "officialAffiliation": false,
+      "source": null,
+      "sample": {
+        "topics": [
+          {
+            "key": "item1",
+            "name": "场次"
+          },
+          {
+            "key": "item2",
+            "name": "参加方式"
+          },
+          {
+            "key": "item3",
+            "name": "随行人数"
+          }
+        ],
+        "question": "选择了线下场次，还缺随行人数。",
+        "options": [
+          "改成线上参加",
+          "补充示例随行人数为 1"
+        ],
+        "correctOptionIndex": 1,
+        "feedback": "已保留线下场次，并更新随行人数。",
+        "sideEffects": []
+      }
+    },
+    {
+      "id": "travel-expense",
+      "catalogRevision": 1,
+      "name": {
+        "zh-CN": "差旅报销",
+        "en": "Travel expenses",
+        "ja": "出張費精算",
+        "es": "Gastos de viaje"
+      },
+      "category": "财税报销",
+      "jurisdiction": "generic",
+      "description": "按行程核对票据与费用",
+      "aliases": [
+        "企业出差",
+        "报销",
+        "差旅"
+      ],
+      "reusePolicy": "may_instantiate_after_review",
+      "canSubmit": false,
+      "officialAffiliation": false,
+      "source": null,
+      "sample": {
+        "topics": [
+          {
+            "key": "item1",
+            "name": "出差日期"
+          },
+          {
+            "key": "item2",
+            "name": "报销明细"
+          },
+          {
+            "key": "item3",
+            "name": "票据清单"
+          }
+        ],
+        "question": "两笔报销明细关联了同一张示例票据。",
+        "options": [
+          "标记重复项，待本人核对",
+          "自动生成另一张票据"
+        ],
+        "correctOptionIndex": 0,
+        "feedback": "重复票据已标记，保留其他项目。",
+        "sideEffects": []
+      }
+    },
+    {
+      "id": "leave",
+      "catalogRevision": 1,
+      "name": {
+        "zh-CN": "请假申请",
+        "en": "Leave request",
+        "ja": "休暇申請",
+        "es": "Solicitud de permiso"
+      },
+      "category": "人事行政",
+      "jurisdiction": "generic",
+      "description": "请假时间、类型与工作交接",
+      "aliases": [
+        "假期",
+        "休假"
+      ],
+      "reusePolicy": "may_instantiate_after_review",
+      "canSubmit": false,
+      "officialAffiliation": false,
+      "source": null,
+      "sample": {
+        "topics": [
+          {
+            "key": "item1",
+            "name": "请假类型"
+          },
+          {
+            "key": "item2",
+            "name": "开始日期"
+          },
+          {
+            "key": "item3",
+            "name": "结束日期"
+          }
+        ],
+        "question": "示例申请从 7 月 8 日到 7 月 6 日，日期倒置。",
+        "options": [
+          "直接送审",
+          "向本人核对起止日"
+        ],
+        "correctOptionIndex": 1,
+        "feedback": "已按演练答案调整为 7 月 6 日至 8 日。",
+        "sideEffects": []
+      }
+    },
+    {
+      "id": "device",
+      "catalogRevision": 1,
+      "name": {
+        "zh-CN": "设备领用",
+        "en": "Equipment request",
+        "ja": "備品申請",
+        "es": "Solicitud de equipo"
+      },
+      "category": "人事行政",
+      "jurisdiction": "generic",
+      "description": "设备型号、领用人及归还安排",
+      "aliases": [
+        "IT",
+        "行政",
+        "电脑"
+      ],
+      "reusePolicy": "may_instantiate_after_review",
+      "canSubmit": false,
+      "officialAffiliation": false,
+      "source": null,
+      "sample": {
+        "topics": [
+          {
+            "key": "item1",
+            "name": "设备名称"
+          },
+          {
+            "key": "item2",
+            "name": "领用方式"
+          },
+          {
+            "key": "item3",
+            "name": "归还安排"
+          }
+        ],
+        "question": "设备选择临时借用，但没有归还安排。",
+        "options": [
+          "只补归还安排",
+          "改为永久领用"
+        ],
+        "correctOptionIndex": 0,
+        "feedback": "已补充归还安排，保留原借用方式。",
+        "sideEffects": []
+      }
+    },
+    {
+      "id": "club",
+      "catalogRevision": 1,
+      "name": {
+        "zh-CN": "学生社团招新",
+        "en": "Student club sign-up",
+        "ja": "サークル入会",
+        "es": "Inscripción a un club estudiantil"
+      },
+      "category": "教育社区",
+      "jurisdiction": "generic",
+      "description": "参加意向、可用时间和面试安排",
+      "aliases": [
+        "教育",
+        "学校",
+        "学生",
+        "招募"
+      ],
+      "reusePolicy": "may_instantiate_after_review",
+      "canSubmit": false,
+      "officialAffiliation": false,
+      "source": null,
+      "sample": {
+        "topics": [
+          {
+            "key": "item1",
+            "name": "意向小组"
+          },
+          {
+            "key": "item2",
+            "name": "可用时间"
+          },
+          {
+            "key": "item3",
+            "name": "面试时段"
+          }
+        ],
+        "question": "可用时间为周五下午，预约时间为周一上午。",
+        "options": [
+          "直接登记",
+          "确认周五下午的可选场次"
+        ],
+        "correctOptionIndex": 1,
+        "feedback": "已改为周五下午的示例场次。",
+        "sideEffects": []
+      }
+    },
+    {
+      "id": "volunteer",
+      "catalogRevision": 1,
+      "name": {
+        "zh-CN": "志愿者登记",
+        "en": "Volunteer registration",
+        "ja": "ボランティア登録",
+        "es": "Registro de voluntariado"
+      },
+      "category": "教育社区",
+      "jurisdiction": "generic",
+      "description": "服务意愿、时间与培训安排",
+      "aliases": [
+        "公益",
+        "志愿者",
+        "社区"
+      ],
+      "reusePolicy": "may_instantiate_after_review",
+      "canSubmit": false,
+      "officialAffiliation": false,
+      "source": null,
+      "sample": {
+        "topics": [
+          {
+            "key": "item1",
+            "name": "服务方向"
+          },
+          {
+            "key": "item2",
+            "name": "可用时段"
+          },
+          {
+            "key": "item3",
+            "name": "培训选择"
+          }
+        ],
+        "question": "模拟报名中，服务时间和培训时间重叠。",
+        "options": [
+          "询问是否改到下一场培训",
+          "跳过所有培训"
+        ],
+        "correctOptionIndex": 0,
+        "feedback": "已调整示例培训时段，服务方向保持不变。",
+        "sideEffects": []
+      }
+    }
+  ]
+}

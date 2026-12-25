@@ -1,8 +1,8 @@
 [
   {
     "id": "G00",
-    "name": "集成与工程基线",
-    "branch": "bot/g00",
+    "name": "集成与公共契约基线",
+    "branch": "catalog/g00-a",
     "write": [
       "package.json",
       "pnpm-lock.yaml",
@@ -11,10 +11,18 @@
       ".github/",
       "packages/contracts/",
       "apps/worker/src/index.ts",
+      "apps/worker/src/router.ts",
+      "apps/worker/src/wiring.ts",
+      "apps/worker/src/wiring.test.ts",
+      "apps/worker/src/round4.ts",
+      "apps/worker/src/anonymous-scope.ts",
+      "apps/worker/src/offline-mode.ts",
+      "apps/worker/src/local-accounts.ts",
+      "apps/worker/src/log-redaction.ts",
+      "apps/worker/src/generic-messages.ts",
       "apps/web/src/main.tsx",
       "apps/web/src/router.tsx",
       "apps/web/src/lib/",
-      "apps/worker/src/router.ts",
       "deploy/",
       "contracts/",
       "tools/",
@@ -33,29 +41,41 @@
       "GROK.md",
       "plan/",
       "qa/check_contract.py",
-      "qa/acceptance.csv"
+      "qa/acceptance.csv",
+      "qa/th-acceptance.csv",
+      "qa/ex-acceptance.csv",
+      "fixtures/catalog/"
     ],
-    "goal": "冻结接口和工作区，提供构建、路由、依赖注入、四语载入、错误封装和 Worker 入口。唯一负责根目录和锁文件。",
-    "first": "当天先交 pnpm workspace、公开接口类型和基于 fixtures 的假客户端，按 fetch、queue、scheduled 接线。",
-    "done": "同一 commit 产出 dist/public/index.html 和 dist/worker/index.js。拒绝旧版、未实现命令和未知 API。",
+    "goal": "冻结全球表单目录、模板分发、投稿审核、模拟演练与原有办理的公共契约和工作区，提供构建、路由、依赖注入、四语载入、错误封装和 Worker 入口。唯一负责根目录和锁文件。",
+    "first": "冻结 packages/contracts、contracts/openapi.yaml、TH/EX 验收索引、Worker/Web 路由挂载点及合成样本客户端。",
+    "done": "同一 commit 产出 dist/public/index.html 和 dist/worker/index.js。dispatch check、九份 brief、契约正反例与 pnpm verify 全部通过。",
     "tests": [
       "AF-001",
       "AF-014",
       "AF-015",
       "AF-034",
       "AF-049"
+    ],
+    "thTests": [
+      "TH-001",
+      "TH-012"
+    ],
+    "exTests": [
+      "EX-03",
+      "EX-15",
+      "EX-17"
     ]
   },
   {
     "id": "G01",
-    "name": "领域状态与预检",
-    "branch": "bot/g01",
+    "name": "通用表单引擎、规则引擎与模拟填报引擎",
+    "branch": "catalog/g01",
     "write": [
       "packages/domain/"
     ],
-    "goal": "实现纯 TypeScript 命令、六态、预检、人工例外、改稿失效、局部补件与撤回。",
-    "first": "独立移植 reference 的测试，先用内存仓储和可控时钟。",
-    "done": "23 步与 18 项参考测试一致。授权由 G02 提供上下文，交给 G03 原子落库。",
+    "goal": "在领域层实现来源索引、不可变模板版本、本地派生、机构实例、模拟练习与正式申请的严格边界；实现 29 类可组合字段、声明式规则与循环检测、统一验证反馈、版本差异分析、多生命周期状态机及 13 个零副作用模拟场景。",
+    "first": "基于冻结契约实现纯 TypeScript 通用字段/规则/验证/状态机/版本兼容与确定性 Simulation Engine，保留全部 AF 领域回归。",
+    "done": "TH-002..007、010、011 与 EX-06、07、10、14、15 领域正反例及 13 个完整模拟案例全部通过；隐藏字段不出站，旧申请不漂移，练习零正式副作用。",
     "tests": [
       "AF-014",
       "AF-015",
@@ -73,20 +93,37 @@
       "AF-033",
       "AF-038",
       "AF-040"
+    ],
+    "thTests": [
+      "TH-002",
+      "TH-003",
+      "TH-004",
+      "TH-005",
+      "TH-006",
+      "TH-007",
+      "TH-010",
+      "TH-011"
+    ],
+    "exTests": [
+      "EX-06",
+      "EX-07",
+      "EX-10",
+      "EX-14",
+      "EX-15"
     ]
   },
   {
     "id": "G02",
-    "name": "租户、身份和权限",
-    "branch": "bot/g02",
+    "name": "身份认证、资源授权与多租户安全",
+    "branch": "catalog/g02",
     "write": [
       "packages/adapters/identity/",
       "apps/worker/src/identity/",
       "apps/web/src/identity/"
     ],
-    "goal": "建立已核验主机到机构映射、OIDC、本地隔离会话、OAuth 授权与撤销、仅网页字段过滤、站内角色。",
-    "first": "先给可注入的模拟主体验证器和权限矩阵，生产默认拒绝未配置服务。",
-    "done": "匿名、越权、跨租户和未授权助手不可见。提交仅本人受信会话可调用。",
+    "goal": "扩展统一身份对象、A2A ID 解析与边界、13 类 RBAC 与 25 项资源级权限矩阵、AI 最小权限委托与撤销、可信本人确认绑定、自建投稿独立短期凭证、多租户隔离与敏感字段脱敏审计。",
+    "first": "提供完整授权决策服务、A2A ID 与代理委托校验、本人确认挑战、投稿出站授权边界及本地开发身份保护。",
+    "done": "匿名公开目录与下载无需云账号；拒绝自审、跨租户读取、作者越权看收件、AI 伪造本人确认与生产启用本地测试登录。",
     "tests": [
       "AF-002",
       "AF-003",
@@ -99,20 +136,33 @@
       "AF-042",
       "AF-044",
       "AF-052"
+    ],
+    "thTests": [
+      "TH-008",
+      "TH-009"
+    ],
+    "exTests": [
+      "EX-03",
+      "EX-08",
+      "EX-09",
+      "EX-10",
+      "EX-12",
+      "EX-15"
     ]
   },
   {
     "id": "G03",
-    "name": "D1 持久化和办理 API",
-    "branch": "bot/g03",
+    "name": "全球表单目录、D1 迁移与持久化平台",
+    "branch": "catalog/g03",
     "write": [
       "packages/adapters/d1/",
       "apps/worker/src/cases/",
+      "apps/worker/src/catalog/",
       "migrations/d1/"
     ],
-    "goal": "评审 SQL 草案，建立迁移、申请仓储和申请端 REST，包括原子确认、回执、幂等、查询与撤回。",
-    "first": "先交内存 SQLite 与 Workers 本地集成测试；索取各组字段变更统一建迁移。",
-    "done": "D1 条件更新零行不得产生快照。两次提交仍是一张单。并发和队列失败可恢复。",
+    "goal": "独占 D1 正式迁移；建立公开资源候选隔离、已发布目录投影、表号与多语言归一化搜索、Cursor 分页与 ETag/304、JSONL 幂等分批导入、模板派生版本管理、投稿与异人审核事务、Outbox 与撤回持久化，并保留全部案件办理持久化。",
+    "first": "基于既有 0001..0006 迁移新增前向兼容目录/模板/投稿/模拟表与索引，完成 20,000+ 合成记录搜索分页与导入性能实测。",
+    "done": "空库与旧库升级迁移无损；未审核资源零公开泄漏；重复导入幂等；并发审核、草稿冲突与条件更新原子安全。",
     "tests": [
       "AF-013",
       "AF-014",
@@ -125,21 +175,37 @@
       "AF-030",
       "AF-038",
       "AF-045"
+    ],
+    "thTests": [
+      "TH-001",
+      "TH-008",
+      "TH-010",
+      "TH-011"
+    ],
+    "exTests": [
+      "EX-01",
+      "EX-02",
+      "EX-05",
+      "EX-09",
+      "EX-10",
+      "EX-12",
+      "EX-14"
     ]
   },
   {
     "id": "G04",
-    "name": "申请人页面",
-    "branch": "bot/g04",
+    "name": "全球模板中心、四语产品体验与填写端",
+    "branch": "catalog/g04",
     "write": [
       "apps/web/src/applicant/",
+      "apps/web/src/catalog/",
       "apps/web/src/ui/",
       "apps/web/src/i18n/",
       "fixtures/locales/"
     ],
-    "goal": "完成移动优先的同一链接入口、手填、AI 回填、附件、复核、回执、补件和四语切换。共用 UI 仅此组写入。",
-    "first": "以 manifest 和 case-trace 实现不联网交互，先向 G05 发组件接口。",
-    "done": "纯网页无模型可办结，代理中断可恢复。键盘、长译文、仅网页字段与变更对比通过。",
+    "goal": "重构首页与全球模板中心，支持全球搜索、多维筛选、卡片与详情页、三种填报模式（手填 / AI 辅助 / 双助手模拟）、13 个可交互案例、我的工作台、开源下载与离线管理、投稿入口及完整中英日西四语与响应式无障碍体验，保留安家补贴原流程。",
+    "first": "统一扩展四语词典（四文件键值与占位符严格一致），在 apps/web/src/catalog/ 与 applicant/ 实现可实际交互的模板中心、渲染器、双助手模拟与工作台。",
+    "done": "320px..1440px 无横向溢出；13 个案例真实可操作；四语切换保留当前页面与已填数据；键盘与无障碍语义通过。",
     "tests": [
       "AF-004",
       "AF-005",
@@ -154,20 +220,34 @@
       "AF-028",
       "AF-035",
       "AF-055"
+    ],
+    "thTests": [
+      "TH-001",
+      "TH-002",
+      "TH-003",
+      "TH-004",
+      "TH-005",
+      "TH-012"
+    ],
+    "exTests": [
+      "EX-02",
+      "EX-03",
+      "EX-04",
+      "EX-16"
     ]
   },
   {
     "id": "G05",
-    "name": "表单发布与经办台",
-    "branch": "bot/g05",
+    "name": "可视化表单设计器、投稿工作流与企业工作台",
+    "branch": "catalog/g05",
     "write": [
       "apps/web/src/staff/",
       "apps/worker/src/staff/",
       "packages/forms/"
     ],
-    "goal": "实现模板与字段配置、四语发布、预览、规则版本、待办筛选、历史快照、补件、转专员及确认收齐。 交付正式件指派、受限原件访问和专员处置页面。",
-    "first": "用假接口先走人事操作和发布自检。明确 G03 负责数据，G04 提供组件。",
-    "done": "只能审核正式快照。补件字段白名单和退回原因明确。预览无副作用。",
+    "goal": "实现无代码可视化表单设计器（组件库、画布、属性栏、可视化规则、循环阻断、四语翻译状态、桌面/手机预览与零副作用试填）、模板复制与版本差异升级、正式收件发布、出站脱敏投稿预览与补正、内容审核工作台及企业收件经办台。",
+    "first": "在 packages/forms/ 与 staff/ 扩展通用设计器模型、出站白名单脱敏器、投稿/审核 API 与可视化工作台界面。",
+    "done": "从空白建入职表、现场领取隐藏地址、投稿退修重提、异人批准到第二机构独立收件全链路可操作；材料收齐与业务批准明确区分。",
     "tests": [
       "AF-002",
       "AF-013",
@@ -178,21 +258,37 @@
       "AF-040",
       "AF-041",
       "AF-054"
+    ],
+    "thTests": [
+      "TH-006",
+      "TH-007",
+      "TH-008",
+      "TH-009",
+      "TH-010",
+      "TH-011"
+    ],
+    "exTests": [
+      "EX-07",
+      "EX-08",
+      "EX-09",
+      "EX-10",
+      "EX-11",
+      "EX-12"
     ]
   },
   {
     "id": "G06",
-    "name": "个人助手与 A2A",
-    "branch": "bot/g06",
+    "name": "A2A / MCP / 同一链接 AI 互操作协议",
+    "branch": "catalog/g06",
     "write": [
       "packages/adapters/mcp/",
       "packages/adapters/a2a/",
       "apps/worker/src/agents/",
       "integrations/"
     ],
-    "goal": "落地 8 个委托工具、固定域名解析、同源 manifest、A2A Agent Card 与任务续办，交付实测客户端指南。",
-    "first": "先以 mock service 实现丢链接到请求本人确认，真实 SDK 单测。",
-    "done": "至少一款真实 MCP 客户端与独立 A2A 客户端实测。旧任务不可复活，无代理提交捷径。",
+    "goal": "扩展普通 HTTPS 链接多资源类型发现、Agent Card、MCP 工具集与 A2A v1.0.1 任务协议；实现个人助手与收件助手双角色协作、模拟与实办严格隔离、重开原链接续办、重复组单项补件、提示注入防护、独立协议测试客户端及外部客户端互操作矩阵。",
+    "first": "在保留原有 8 个 MCP 工具与 A2A 兼容性的基础上扩展目录检索、能力发现、模拟练习与补件工具及独立本地测试客户端。",
+    "done": "普通链接无副作用发现；模拟不可转正式提交；AI 不可伪造本人确认；单项补件与两份回执连续性通过。",
     "tests": [
       "AF-001",
       "AF-002",
@@ -206,21 +302,30 @@
       "AF-039",
       "AF-041",
       "AF-051"
+    ],
+    "thTests": [
+      "TH-003",
+      "TH-005"
+    ],
+    "exTests": [
+      "EX-15",
+      "EX-18"
     ]
   },
   {
     "id": "G07",
-    "name": "附件、提取与通知",
-    "branch": "bot/g07",
+    "name": "全球模板分发、离线同步、文件安全与通知队列",
+    "branch": "catalog/g07",
     "write": [
       "packages/adapters/files/",
       "packages/adapters/notify/",
       "packages/adapters/extract/",
-      "apps/worker/src/jobs/"
+      "apps/worker/src/jobs/",
+      "apps/worker/src/distribution/"
     ],
-    "goal": "实现 R2 隔离与受权读取、文件安全检查接口、识别候选、Queues 和 Cron、通知去重、失败恢复。",
-    "first": "先交文件和邮件桩、outbox 消费契约、无外部服务的降级测试。",
-    "done": "未检查文件不可用，原件可回查。明确失败与投递不明分开处理。",
+    "goal": "实现标准签名模板分发包、单表/地区/分类/语言/全量/增量下载与 ETag/304/分片续传、离线包验签与原子切换安装、撤回清单传播、投稿文件私有隔离与扫描、受控 HTTPS 来源链接检查、Cloudflare Queues 幂等作业与四语无敏感正文通知。",
+    "first": "基于 Web Crypto 标准签名实现分发清单与离线原子安装器、隔离存储边界、受控来源检查器及幂等队列/通知处理。",
+    "done": "SaaS / Self-hosted A / Self-hosted B 三环境下载、离线使用、本地派生保护、投稿隔离、撤回同步与损坏包回退全部通过。",
     "tests": [
       "AF-006",
       "AF-016",
@@ -232,20 +337,34 @@
       "AF-046",
       "AF-047",
       "AF-055"
+    ],
+    "thTests": [
+      "TH-004",
+      "TH-011"
+    ],
+    "exTests": [
+      "EX-03",
+      "EX-04",
+      "EX-05",
+      "EX-06",
+      "EX-11",
+      "EX-12",
+      "EX-13",
+      "EX-14"
     ]
   },
   {
     "id": "G08",
-    "name": "验收、故障和性能",
-    "branch": "bot/g08",
+    "name": "独立质量体系、三端验收、E2E 与性能测试",
+    "branch": "catalog/g08",
     "write": [
       "tests/",
       "qa/results/",
       "scripts/smoke/"
     ],
-    "goal": "把 56 条 AF 用例映射为自动化或人工证据。覆盖浏览器、权限、端到端、四语、断线、队列与性能。",
-    "first": "先编写假环境 E2E、只读 smoke 和证据记录。每组自行写包内单测。",
-    "done": "基线测试、模拟、真实环境结果分开。汇总未测、失败和可复现证据。",
+    "goal": "建立 AF + TH + EX 三套独立可复现验收体系、Catalog/Self-hosted A/Self-hosted B 三实例测试夹具、20,000+ 合成目录性能测试、13 场景零副作用测试、投稿闭环测试、协议独立客户端测试、四语与多浏览器响应式无障碍检查及结构化结果与缺陷清单。",
+    "first": "完整记录冻结基线实测结果，保持原 AF CSV 兼容，在 tests/ 与 qa/results/ 建立独立机器可读 TH/EX 测试与索引。",
+    "done": "基线、模拟替身、local-worker 与未执行项严格区分；不修改产品代码掩盖失败；产出可复现验收命令与 G00-B 集成复验套件。",
     "tests": [
       "AF-001",
       "AF-002",
@@ -303,6 +422,40 @@
       "AF-054",
       "AF-055",
       "AF-056"
+    ],
+    "thTests": [
+      "TH-001",
+      "TH-002",
+      "TH-003",
+      "TH-004",
+      "TH-005",
+      "TH-006",
+      "TH-007",
+      "TH-008",
+      "TH-009",
+      "TH-010",
+      "TH-011",
+      "TH-012"
+    ],
+    "exTests": [
+      "EX-01",
+      "EX-02",
+      "EX-03",
+      "EX-04",
+      "EX-05",
+      "EX-06",
+      "EX-07",
+      "EX-08",
+      "EX-09",
+      "EX-10",
+      "EX-11",
+      "EX-12",
+      "EX-13",
+      "EX-14",
+      "EX-15",
+      "EX-16",
+      "EX-17",
+      "EX-18"
     ]
   }
 ]

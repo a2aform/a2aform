@@ -37,6 +37,8 @@ tags:
   - {name: 本人确认}
   - {name: 经办}
   - {name: 助手授权}
+  - {name: 全球目录与分发}
+  - {name: 投稿与审核}
 paths:
   /f/{slug}:
     get:
@@ -880,6 +882,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ProtectedResourceMetadata'}
+        default: {$ref: '#/components/responses/Failure'}
   /.well-known/oauth-authorization-server:
     get:
       operationId: getAuthorizationServerMetadata
@@ -897,6 +900,7 @@ paths:
           content:
             application/json:
               schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
   /oauth/register:
     post:
       operationId: registerOAuthClient
@@ -950,6 +954,7 @@ paths:
           content:
             application/json:
               schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
   /oauth/authorize:
     get:
       operationId: authorizeOAuthClientInBrowser
@@ -987,6 +992,7 @@ paths:
           content:
             text/html:
               schema: {type: string}
+        default: {$ref: '#/components/responses/Failure'}
     post:
       operationId: submitOAuthConsent
       tags: [助手授权]
@@ -1035,6 +1041,294 @@ paths:
           content:
             application/json:
               schema: {type: object}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/catalog:
+    get:
+      operationId: searchCatalog
+      tags: [全球目录与分发]
+      summary: 搜索全球已审核公开表单、演练与模板资源
+      description: 匿名可读。仅返回已审核公开投影，包含实际可用动作、来源与许可限制。支持 Cursor 分页与 ETag/304。
+      security: [{}, {Session: []}]
+      parameters:
+        - {in: query, name: q, schema: {type: string, maxLength: 200}}
+        - {in: query, name: country, schema: {type: string, maxLength: 16}}
+        - {in: query, name: category, schema: {type: string, maxLength: 64}}
+        - {in: query, name: lang, schema: {type: string, maxLength: 16}}
+        - {in: query, name: kind, schema: {type: string, enum: [form_page, file_entry, directory, guide, template, simulation, official_instance]}}
+        - {in: query, name: year, schema: {type: integer, minimum: 1900, maximum: 2100}}
+        - {in: query, name: cursor, schema: {type: string, maxLength: 256}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {in: header, name: If-None-Match, schema: {type: string}}
+        - {$ref: '#/components/parameters/Language'}
+      responses:
+        '200':
+          description: 返回公开资源分页结果
+          headers:
+            ETag: {schema: {type: string}}
+            Content-Language: {$ref: '#/components/headers/Language'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogListResponse'}
+              example:
+                items:
+                  - id: us-ds160
+                    title: 美国 DS-160 填报演练
+                    code: DS-160
+                    country: US
+                    category: visa
+                    kind: simulation
+                    lang: en
+                    applicableYear: 2026
+                    sourceOrigin: travel.state.gov
+                    sourceUrl: https://travel.state.gov/content/travel/en/us-visas/visa-information-resources/forms/ds-160-online-nonimmigrant-visa-application.html
+                    version: 1.0.0
+                    reviewStatus: verified
+                    officialAffiliation: false
+                    license:
+                      reusePolicy: practice_only
+                      indexAllowed: true
+                      redistributeOriginalAllowed: false
+                      templateReuseAllowed: false
+                      derivativeAllowed: false
+                      translationAllowed: true
+                      officialIntakeAuthorized: false
+                    allowedActions: [view_source, simulate, ai_assist]
+                    updatedAt: '2026-12-25T00:00:00Z'
+                indexVersion: v1
+                etag: 'W/"catalog-v1"'
+        '304':
+          description: 目录内容未变化
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/catalog/manifest:
+    get:
+      operationId: getCatalogManifest
+      tags: [全球目录与分发]
+      summary: 获取公开模板分发清单、签名摘要、撤回列表与增量同步游标
+      security: [{}, {Session: []}]
+      parameters:
+        - {in: query, name: cursor, schema: {type: string, maxLength: 256}}
+        - {in: query, name: kind, schema: {type: string, enum: [public_index, single_template, jurisdiction_pack, category_pack, locale_pack, full_catalog, delta_pack, revocation_list]}}
+      responses:
+        '200':
+          description: 签名分发包清单
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DistributionManifest'}
+              example:
+                formatVersion: a2aform.package.v1
+                packageId: pkg_catalog_v1
+                packageKind: full_catalog
+                packageVersion: 1.0.0
+                catalogVersion: '1'
+                schemaVersion: 1.0.0
+                minimumClientVersion: 0.1.0
+                previousVersion: null
+                templateCount: 12
+                generatedAt: '2026-12-25T00:00:00Z'
+                expiresAt: '2026-12-26T00:00:00Z'
+                publisher: a2aform-catalog
+                source: https://forms.example.org
+                licenses: [Apache-2.0]
+                contentDigest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+                contentLength: 4096
+                signature: ed25519:synthetic-signature
+                keyId: key-2026-01
+                revokedItems: []
+        '410': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/catalog/{id}:
+    get:
+      operationId: getCatalogItem
+      tags: [全球目录与分发]
+      summary: 获取单条公开目录资源或已发布模板详情
+      security: [{}, {Session: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {$ref: '#/components/schemas/Id'}}
+        - {$ref: '#/components/parameters/Language'}
+      responses:
+        '200':
+          description: 公开资源详情
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogItem'}
+        '404': {$ref: '#/components/responses/Failure'}
+        '410': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/catalog/{id}/versions/{version}/download:
+    get:
+      operationId: downloadCatalogTemplate
+      tags: [全球目录与分发]
+      summary: 匿名下载具有再分发许可的空白模板定义或分发包
+      description: 无需云账号。若条目仅有索引权无再分发权，返回 403 LICENSE_RESTRICTED 并提示访问原站。
+      security: [{}, {Session: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {$ref: '#/components/schemas/Id'}}
+        - {in: path, name: version, required: true, schema: {type: string, minLength: 1, maxLength: 64}}
+      responses:
+        '200':
+          description: 有许可的空白模板包或结构定义
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogDownloadResponse'}
+        '403': {$ref: '#/components/responses/Failure'}
+        '404': {$ref: '#/components/responses/Failure'}
+        '410': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/contributions:
+    post:
+      operationId: createContribution
+      tags: [投稿与审核]
+      summary: 登录并经本人出站确认后提交公开来源链接、原创空白模板或授权空白文件
+      security: [{Session: [], Csrf: []}, {OAuth: [form.read]}]
+      parameters:
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ContributionCreateRequest'}
+            example:
+              kind: blank_template
+              confirmedOutbound: true
+              title: 新员工入职通用模板
+              purpose: 入职资料、办公安排与设备领用收集
+              jurisdiction: GLOBAL
+              language: zh-CN
+              category: hr
+              attribution: 示例贡献者
+              license:
+                spdxId: Apache-2.0
+                reusePolicy: blank_redistributable
+                indexAllowed: true
+                redistributeOriginalAllowed: true
+                templateReuseAllowed: true
+                derivativeAllowed: true
+                translationAllowed: true
+                officialIntakeAuthorized: false
+      responses:
+        '202':
+          description: 投稿已进入候选隔离队列
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContributionReceipt'}
+              example:
+                contributionId: ctb_001
+                revision: 1
+                status: SUBMITTED
+                statusUrl: /api/v1/contributions/ctb_001
+                submittedAt: '2026-12-25T01:00:00Z'
+        '401': {$ref: '#/components/responses/Failure'}
+        '409': {$ref: '#/components/responses/Failure'}
+        '422': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/contributions/{id}:
+    get:
+      operationId: getContribution
+      tags: [投稿与审核]
+      summary: 投稿人或授权审核人查询投稿状态与退修原因
+      security: [{Session: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {$ref: '#/components/schemas/Id'}}
+      responses:
+        '200':
+          description: 投稿详情
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContributionDetail'}
+        '404': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/contributions/{id}/revisions:
+    post:
+      operationId: createContributionRevision
+      tags: [投稿与审核]
+      summary: 投稿人按同一投稿号提交补正新 revision
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {$ref: '#/components/schemas/Id'}}
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ContributionRevisionRequest'}
+            example:
+              expectedRevision: 1
+              versionNotes: 补充许可说明与中英双语标签
+      responses:
+        '200':
+          description: 修订后的投稿状态
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContributionDetail'}
+        '409': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/contributions/{id}/withdraw:
+    post:
+      operationId: withdrawContribution
+      tags: [投稿与审核]
+      summary: 投稿人撤回本人投稿
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {$ref: '#/components/schemas/Id'}}
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedRevision]
+              properties:
+                expectedRevision: {$ref: '#/components/schemas/Version'}
+                reason: {type: string, maxLength: 500}
+            example:
+              expectedRevision: 1
+              reason: 准备更新后再投
+      responses:
+        '200':
+          description: 已撤回的投稿记录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContributionDetail'}
+        '409': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/reviews/{id}/decisions:
+    post:
+      operationId: decideContributionReview
+      tags: [投稿与审核]
+      summary: 独立审核人按指定 revision 提交通过、退修、拒绝或下架决定
+      description: 拒绝投稿人自审（403 SELF_REVIEW_FORBIDDEN）及过期 revision 决定（409 REVISION_CONFLICT）。
+      security: [{Session: [], Csrf: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {$ref: '#/components/schemas/Id'}}
+        - {$ref: '#/components/parameters/Idempotency'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReviewDecisionRequest'}
+            example:
+              reviewedRevision: 2
+              decision: APPROVE
+              reason: 来源、许可与文件安全扫描均已核验通过
+      responses:
+        '200':
+          description: 审核决定结果
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewDecisionResult'}
+              example:
+                reviewId: rev_001
+                contributionId: ctb_001
+                reviewedRevision: 2
+                status: PUBLISHED
+                publishedCatalogId: tpl_ctb_001
+                publishedVersion: 2.0.0
+                decidedAt: '2026-12-25T02:00:00Z'
+        '403': {$ref: '#/components/responses/Failure'}
+        '409': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
 components:
   securitySchemes:
     Session:
@@ -1379,3 +1673,181 @@ components:
         message: {type: string, description: 不含隐私数据的修复建议}
         requestId: {$ref: '#/components/schemas/Id'}
         key: {$ref: '#/components/schemas/IssueKey'}
+    TemplateLicense:
+      type: object
+      additionalProperties: false
+      required: [reusePolicy, indexAllowed, redistributeOriginalAllowed, templateReuseAllowed, derivativeAllowed, translationAllowed, officialIntakeAuthorized]
+      properties:
+        spdxId: {type: string, maxLength: 64}
+        attribution: {type: string, maxLength: 300}
+        reusePolicy: {type: string, enum: [index_only, practice_only, blank_redistributable, may_instantiate_after_review]}
+        indexAllowed: {type: boolean}
+        redistributeOriginalAllowed: {type: boolean}
+        templateReuseAllowed: {type: boolean}
+        derivativeAllowed: {type: boolean}
+        translationAllowed: {type: boolean}
+        officialIntakeAuthorized: {type: boolean, const: false}
+    CatalogItem:
+      type: object
+      required: [id, title, country, category, kind, lang, sourceOrigin, version, reviewStatus, officialAffiliation, license, allowedActions, updatedAt]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        title: {type: string, minLength: 1}
+        code: {type: string}
+        country: {type: string}
+        countryZh: {type: string}
+        countryEn: {type: string}
+        category: {type: string}
+        kind: {type: string, enum: [form_page, file_entry, directory, guide, template, simulation, official_instance]}
+        lang: {type: string}
+        applicableYear: {type: integer}
+        publisher: {type: string}
+        sourceUrl: {type: string, format: uri}
+        sourceOrigin: {type: string}
+        version: {type: string}
+        reviewStatus: {type: string, enum: [verified, historical]}
+        officialAffiliation: {type: boolean, const: false}
+        license: {$ref: '#/components/schemas/TemplateLicense'}
+        allowedActions:
+          type: array
+          items: {type: string, enum: [view_source, download_blank, clone_local, simulate, ai_assist, official_intake]}
+        checkedAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    CatalogListResponse:
+      type: object
+      required: [items, indexVersion, etag]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/CatalogItem'}
+        nextCursor: {type: string}
+        indexVersion: {type: string}
+        etag: {type: string}
+    RevocationTombstone:
+      type: object
+      required: [resourceId, reason, revokedAt, freezeNewIntake]
+      properties:
+        resourceId: {$ref: '#/components/schemas/Id'}
+        version: {type: string}
+        reason: {type: string}
+        revokedAt: {type: string, format: date-time}
+        freezeNewIntake: {type: boolean}
+    DistributionManifest:
+      type: object
+      required: [formatVersion, packageId, packageKind, packageVersion, catalogVersion, schemaVersion, minimumClientVersion, templateCount, generatedAt, expiresAt, publisher, source, licenses, contentDigest, contentLength, signature, keyId, revokedItems]
+      properties:
+        formatVersion: {type: string, const: a2aform.package.v1}
+        packageId: {$ref: '#/components/schemas/Id'}
+        packageKind: {type: string, enum: [public_index, single_template, jurisdiction_pack, category_pack, locale_pack, full_catalog, delta_pack, revocation_list]}
+        packageVersion: {type: string}
+        catalogVersion: {type: string}
+        schemaVersion: {type: string}
+        minimumClientVersion: {type: string}
+        previousVersion: {type: [string, 'null']}
+        templateCount: {type: integer, minimum: 0}
+        generatedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        publisher: {type: string}
+        source: {type: string}
+        licenses:
+          type: array
+          items: {type: string}
+        contentDigest: {type: string, minLength: 10}
+        contentLength: {type: integer, minimum: 0}
+        signature: {type: string, minLength: 8}
+        keyId: {type: string, minLength: 1}
+        revokedItems:
+          type: array
+          items: {$ref: '#/components/schemas/RevocationTombstone'}
+        nextCursor: {type: string}
+    CatalogDownloadResponse:
+      type: object
+      required: [id, version, license, allowedActions, contentDigest]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        version: {type: string}
+        license: {$ref: '#/components/schemas/TemplateLicense'}
+        allowedActions:
+          type: array
+          items: {type: string, enum: [view_source, download_blank, clone_local, simulate, ai_assist, official_intake]}
+        definition: {type: object}
+        contentDigest: {type: string}
+    ContributionCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, confirmedOutbound, title, purpose, jurisdiction, language, category, license]
+      properties:
+        kind: {type: string, enum: [source_url, blank_template, blank_file, new_version, translation, correction, simulation_scenario, guide]}
+        confirmedOutbound: {type: boolean, const: true}
+        title: {type: string, minLength: 1, maxLength: 300}
+        purpose: {type: string, minLength: 1, maxLength: 2000}
+        jurisdiction: {type: string, minLength: 1, maxLength: 32}
+        language: {type: string, minLength: 2, maxLength: 16}
+        category: {type: string, minLength: 1, maxLength: 64}
+        attribution: {type: string, maxLength: 300}
+        originalPublisher: {type: string, maxLength: 300}
+        sourceUrl: {type: string, format: uri}
+        applicableYear: {type: integer, minimum: 1900, maximum: 2100}
+        license: {$ref: '#/components/schemas/TemplateLicense'}
+        versionNotes: {type: string, maxLength: 2000}
+        blankDefinition: {type: object}
+    ContributionReceipt:
+      type: object
+      required: [contributionId, revision, status, statusUrl, submittedAt]
+      properties:
+        contributionId: {$ref: '#/components/schemas/Id'}
+        revision: {$ref: '#/components/schemas/Version'}
+        status: {type: string, enum: [DRAFT, SUBMITTED, SCREENING, IN_REVIEW, CHANGES_REQUESTED, APPROVED, PUBLISHED, REJECTED, WITHDRAWN, DELISTED]}
+        statusUrl: {type: string}
+        submittedAt: {type: string, format: date-time}
+    ContributionDetail:
+      type: object
+      required: [contributionId, revision, kind, status, title, purpose, jurisdiction, language, category, license, createdAt, updatedAt]
+      properties:
+        contributionId: {$ref: '#/components/schemas/Id'}
+        revision: {$ref: '#/components/schemas/Version'}
+        kind: {type: string, enum: [source_url, blank_template, blank_file, new_version, translation, correction, simulation_scenario, guide]}
+        status: {type: string, enum: [DRAFT, SUBMITTED, SCREENING, IN_REVIEW, CHANGES_REQUESTED, APPROVED, PUBLISHED, REJECTED, WITHDRAWN, DELISTED]}
+        title: {type: string}
+        purpose: {type: string}
+        jurisdiction: {type: string}
+        language: {type: string}
+        category: {type: string}
+        attribution: {type: string}
+        sourceUrl: {type: string, format: uri}
+        license: {$ref: '#/components/schemas/TemplateLicense'}
+        latestFeedback: {type: string}
+        publishedCatalogId: {$ref: '#/components/schemas/Id'}
+        publishedVersion: {type: string}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    ContributionRevisionRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision]
+      properties:
+        expectedRevision: {$ref: '#/components/schemas/Version'}
+        title: {type: string, minLength: 1, maxLength: 300}
+        purpose: {type: string, minLength: 1, maxLength: 2000}
+        versionNotes: {type: string, maxLength: 2000}
+        sourceUrl: {type: string, format: uri}
+        blankDefinition: {type: object}
+    ReviewDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [reviewedRevision, decision, reason]
+      properties:
+        reviewedRevision: {$ref: '#/components/schemas/Version'}
+        decision: {type: string, enum: [APPROVE, REQUEST_CHANGES, REJECT, SUSPEND, DELIST]}
+        reason: {type: string, minLength: 1, maxLength: 2000}
+    ReviewDecisionResult:
+      type: object
+      required: [reviewId, contributionId, reviewedRevision, status, decidedAt]
+      properties:
+        reviewId: {$ref: '#/components/schemas/Id'}
+        contributionId: {$ref: '#/components/schemas/Id'}
+        reviewedRevision: {$ref: '#/components/schemas/Version'}
+        status: {type: string, enum: [DRAFT, SUBMITTED, SCREENING, IN_REVIEW, CHANGES_REQUESTED, APPROVED, PUBLISHED, REJECTED, WITHDRAWN, DELISTED]}
+        publishedCatalogId: {$ref: '#/components/schemas/Id'}
+        publishedVersion: {type: string}
+        decidedAt: {type: string, format: date-time}

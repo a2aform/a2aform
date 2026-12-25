@@ -129,8 +129,12 @@ test("repeated groups slice 5: upload into group item, preview, remove, and conf
   await dialog.getByRole("button", { name: "Close" }).first().click();
   await expect(dialog).toHaveCount(0);
 
-  // Remove item 1 -> item 1 & rail-receipt.pdf removed and stay removed after reload
+  // Remove item 1 -> wait for persistence PATCH -> item 1 & rail-receipt.pdf stay removed after reload
+  const removeSaved = page.waitForResponse(
+    (r) => /\/api\/v1\/cases\/[^/]+$/.test(new URL(r.url()).pathname) && r.request().method() === "PATCH",
+  );
   await page.getByTestId("group-expenses-remove-1").click();
+  expect((await removeSaved).status()).toBe(200);
   await expect(page.getByTestId("group-expenses-item-1")).toHaveCount(0);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("group-expenses-item-0")).toBeVisible({ timeout: 15_000 });

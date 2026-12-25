@@ -291,4 +291,186 @@ describe("Integrated Worker wiring (G00 + G01 + G02 + G03 + G05 + G06 + G07)", (
       dummyCtx,
     );
   });
+
+  it("G00-B full cross-lane roundtrip: G02 auth + G03 D1 catalog/contribution/moderation + G05 outbound preview + G06 discovery/MCP + G07 distribution", async () => {
+    const { SqliteD1Database, applyMigrations } = await import("../../../packages/adapters/d1/src/sqlite-d1.ts");
+    const { resolve } = await import("node:path");
+    const db = new SqliteD1Database(":memory:");
+    applyMigrations(db, resolve(import.meta.dirname, "../../../migrations/d1"));
+    db.raw.exec(`
+      INSERT INTO tenants (tenant_id, display_name, enabled, policy_json) VALUES
+        ('t_qingyu', 'Qingyu Tech', 1, '{"allowLocalTestLogin":true}');
+      INSERT INTO tenant_hosts (hostname, tenant_id, state, verified_at, verification_token, https_enabled) VALUES
+        ('localhost', 't_qingyu', 'ACTIVE', 1766390400, 'tok', 1);
+      INSERT INTO principals (tenant_id, principal_id, kind) VALUES
+        ('t_qingyu', 'u_author', 'USER'),
+        ('t_qingyu', 'r_mod1', 'USER');
+    `);
+
+    const handler = createIntegratedWorkerHandler();
+    const env: WorkerEnv = {
+      APP_ENV: "local",
+      APP_ORIGIN: "http://localhost:8787",
+      DB: db as unknown as WorkerEnv["DB"],
+    };
+    const call = (url: string, init?: RequestInit) =>
+      handler.fetch!(new Request(url, init) as unknown as Parameters<NonNullable<typeof handler.fetch>>[0], env, dummyCtx);
+
+    // 1. G03 Catalog Search (DS160 === ds-160) & ETag 304
+    const cat1 = await call("http://localhost:8787/api/v1/catalog?q=DS160");
+    assert.equal(cat1.status, 200);
+    const cat1Body = (await cat1.json()) as { items: Array<{ id: string }>; etag: string };
+    assert.ok(cat1Body.items.length >= 1);
+    const cat2 = await call("http://localhost:8787/api/v1/catalog?q=ds-160");
+    const cat2Body = (await cat2.json()) as { items: Array<{ id: string }> };
+    assert.deepEqual(cat1Body.items.map((i) => i.id), cat2Body.items.map((i) => i.id));
+    const cat304 = await call("http://localhost:8787/api/v1/catalog?q=DS160", {
+      headers: { "If-None-Match": cat1Body.etag },
+    });
+    assert.equal(cat304.status, 304);
+
+    // 2. G03 Manifest + G07 Distribution Endpoints + G06 Link Discovery + G02 Providers
+    const manRes = await call("http://localhost:8787/api/v1/catalog/manifest");
+    assert.equal(manRes.status, 200);
+    assert.equal(((await manRes.json()) as { formatVersion: string }).formatVersion, "a2aform.package.v1");
+
+    const distPkgs = await call("http://localhost:8787/api/v1/distribution/packages");
+    assert.equal(distPkgs.status, 200);
+
+    const discRes = await call("http://localhost:8787/api/v1/agent/discover?url=http%3A%2F%2Flocalhost%3A8787%2Fsimulate%2Fus-ds160");
+    assert.equal(discRes.status, 200);
+    assert.equal(((await discRes.json()) as { resourceType: string }).resourceType, "simulation");
+
+    const idpRes = await call("http://localhost:8787/api/v1/identity/providers");
+    assert.equal(idpRes.status, 200);
+
+    // 3. G05 Outbound Sanitizer Preview
+    const prevRes = await call("http://localhost:8787/api/v1/contributions/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "blank_template",
+        title: "Cross-Lane Onboarding v2",
+        purpose: "Integrated test",
+        jurisdiction: "GLOBAL",
+        language: "zh-CN",
+        category: "hr",
+        applicantId: "LEAKED_PRIVATE_ID",
+        license: {
+          spdxId: "Apache-2.0",
+          reusePolicy: "blank_redistributable",
+          indexAllowed: true,
+          redistributeOriginalAllowed: true,
+          templateReuseAllowed: true,
+          derivativeAllowed: true,
+          translationAllowed: true,
+          officialIntakeAuthorized: false,
+        },
+      }),
+    });
+    assert.equal(prevRes.status, 200);
+    const prevJson = (await prevRes.json()) as { strippedPrivateKeys: string[]; containsPersonalData: boolean };
+    assert.equal(prevJson.containsPersonalData, false);
+    assert.ok(prevJson.strippedPrivateKeys.includes("applicantId"));
+
+    // 4. Anonymous contribution rejected -> G02 login -> G03 202 contribution -> self-review 403 -> independent reviewer 200 PUBLISHED -> anonymous download 200
+    const anonCtb = await call("http://localhost:8787/api/v1/contributions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": "idem-anon-ctb-00001" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(anonCtb.status, 401);
+
+    const loginAuthor = await call("http://localhost:8787/auth/local-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ principalId: "u_author", tenantId: "t_qingyu" }),
+    });
+    assert.equal(loginAuthor.status, 200);
+    const authorSession = (await loginAuthor.json()) as { sessionId: string; csrfToken: string };
+    const authorCookie = `a2aform_local_session=${authorSession.sessionId}`;
+
+    const createCtb = await call("http://localhost:8787/api/v1/contributions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: authorCookie,
+        "X-CSRF-Token": authorSession.csrfToken,
+        Origin: "http://localhost:8787",
+        "Idempotency-Key": "idem-author-ctb-0001",
+      },
+      body: JSON.stringify({
+        kind: "blank_template",
+        confirmedOutbound: true,
+        title: "Cross-Lane Equipment Pickup Template",
+        purpose: "Integrated G00-B roundtrip template",
+        jurisdiction: "GLOBAL",
+        language: "zh-CN",
+        category: "hr",
+        attribution: "Org A Author",
+        license: {
+          spdxId: "Apache-2.0",
+          reusePolicy: "blank_redistributable",
+          indexAllowed: true,
+          redistributeOriginalAllowed: true,
+          templateReuseAllowed: true,
+          derivativeAllowed: true,
+          translationAllowed: true,
+          officialIntakeAuthorized: false,
+        },
+      }),
+    });
+    assert.equal(createCtb.status, 202);
+    const ctbReceipt = (await createCtb.json()) as { contributionId: string; revision: number };
+
+    // Self-review must fail closed (403)
+    const selfRev = await call(`http://localhost:8787/api/v1/reviews/${ctbReceipt.contributionId}/decisions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: authorCookie,
+        "X-CSRF-Token": authorSession.csrfToken,
+        Origin: "http://localhost:8787",
+        "Idempotency-Key": "idem-self-rev-00001",
+      },
+      body: JSON.stringify({ reviewedRevision: 1, decision: "APPROVE", reason: "self" }),
+    });
+    assert.equal(selfRev.status, 403);
+
+    // Independent moderator approves -> published to public catalog -> anonymous download succeeds!
+    const loginMod = await call("http://localhost:8787/auth/local-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ principalId: "r_mod1", tenantId: "t_qingyu" }),
+    });
+    const modSession = (await loginMod.json()) as { sessionId: string; csrfToken: string };
+    const modCookie = `a2aform_local_session=${modSession.sessionId}`;
+
+    const approveRes = await call(`http://localhost:8787/api/v1/reviews/${ctbReceipt.contributionId}/decisions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: modCookie,
+        "X-CSRF-Token": modSession.csrfToken,
+        Origin: "http://localhost:8787",
+        "Idempotency-Key": "idem-mod1-rev-00001",
+      },
+      body: JSON.stringify({ reviewedRevision: 1, decision: "APPROVE", reason: "Verified clean & licensed" }),
+    });
+    assert.equal(approveRes.status, 200);
+    const approveBody = (await approveRes.json()) as {
+      status: string;
+      publishedCatalogId: string;
+      publishedVersion: string;
+    };
+    assert.equal(approveBody.status, "PUBLISHED");
+
+    const anonDl = await call(
+      `http://localhost:8787/api/v1/catalog/${approveBody.publishedCatalogId}/versions/${approveBody.publishedVersion}/download`,
+    );
+    assert.equal(anonDl.status, 200);
+    const dlBody = (await anonDl.json()) as { license: { officialIntakeAuthorized: boolean } };
+    assert.equal(dlBody.license.officialIntakeAuthorized, false);
+    db.close();
+  });
 });

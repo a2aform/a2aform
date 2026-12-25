@@ -8,3 +8,6 @@ export * from "./access.ts";
 export * from "./cleanup.ts";
 export * from "./sharing.ts";
 export * from "./unavailable.ts";
+export * from "./storage-zones.ts";
+export * from "./contribution-quarantine.ts";
+export * from "./source-url-checker.ts";

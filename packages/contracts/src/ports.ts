@@ -147,6 +147,18 @@ export interface WorkerEnv {
   CF_SAAS_ZONE_ID?: string;
   /** AF-053: optional Cloudflare for SaaS API token (secret). */
   CF_SAAS_API_TOKEN?: string;
+  /** G04/G07: "online" | "offline" | "mirror" catalog connection mode for self-hosted instances. */
+  DEPLOYMENT_MODE?: string;
+  /** G07: optional upstream catalog base URL for self-hosted sync. */
+  CATALOG_UPSTREAM_URL?: string;
+  /** G07: optional public verification key (JWK/PEM/hex) for signed distribution manifests. */
+  CATALOG_VERIFY_PUBLIC_KEY?: string;
+  /** G07: optional signing key ID for catalog package manifests in local/test mode. */
+  CATALOG_SIGNING_KEY_ID?: string;
+  /** Staging/preview demo role sign-in & quick-publish enablement (never enabled when APP_ENV="production"). */
+  DEMO_ROLE_LOGIN?: string;
+  /** Optional default MCP tool profile ("core-v0.1" | "extended"). */
+  MCP_DEFAULT_PROFILE?: string;
 }
 
 /**

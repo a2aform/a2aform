@@ -6,3 +6,4 @@ export * from "./consumer.ts";
 export * from "./reconcile.ts";
 export * from "./dlq.ts";
 export * from "./scheduled.ts";
+export * from "./job-queue.ts";

@@ -1,0 +1,386 @@
+/* G04 Global Template Center & Product Experience Styles
+ * Strictly built on apps/web/src/ui/tokens.css for WCAG AA contrast & 320px..1440px zero overflow.
+ */
+
+.a2a-wide-page {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.a2a-cat-subnav {
+  background: var(--surface);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.a2a-cat-subnav-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Search Focus Hero (restrained, intent-driven, zero vanity counters) */
+.a2a-search-panel {
+  background-color: var(--surface, #FFFFFF);
+  background-image: linear-gradient(180deg, #FFFFFF 0%, #F1F7F6 100%);
+  border: 1px solid var(--line-subtle);
+  border-radius: calc(var(--radius) + 4px);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .a2a-search-panel {
+    padding: var(--space-8);
+  }
+}
+
+.a2a-search-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  position: relative;
+}
+
+@media (min-width: 640px) {
+  .a2a-search-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+.a2a-search-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: var(--space-2) var(--space-4);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-lh);
+}
+
+.a2a-search-input:focus {
+  border-color: var(--action);
+}
+
+.a2a-suggestions-box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.a2a-suggestion-item {
+  width: 100%;
+  min-height: var(--hit-min);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--text-small-size);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.a2a-suggestion-item:hover,
+.a2a-suggestion-item:focus-visible {
+  background: var(--canvas);
+  border-color: var(--action);
+}
+
+/* Responsive Card Grids (1-col on 320px -> 2-col -> 3-col) */
+.a2a-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .a2a-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.a2a-grid-3 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .a2a-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .a2a-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Catalog Filter + Results Layout */
+.a2a-catalog-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .a2a-catalog-layout {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+}
+
+.a2a-filter-panel {
+  background: var(--surface);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Resource Card */
+.a2a-resource-card {
+  background: var(--surface);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.a2a-resource-card:hover {
+  border-color: var(--action);
+  box-shadow: 0 2px 10px rgba(20, 47, 53, 0.06);
+}
+
+.a2a-resource-card-list {
+  flex-direction: column;
+}
+
+@media (min-width: 768px) {
+  .a2a-resource-card-list {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+}
+
+.a2a-resource-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.a2a-topic-group {
+  border: 1px solid var(--line-subtle);
+  border-left: 4px solid var(--info);
+  border-radius: var(--radius);
+  background: #FAFDFD;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Dual-Agent Simulation Studio (First-Screen Direct 62% Form + 38% Sticky Coach) */
+.a2a-sim-studio-header {
+  background: var(--surface);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.a2a-sim-studio-header select.a2a-lang-select {
+  max-width: min(260px, 100%);
+}
+
+.a2a-sim-safety-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-subtle);
+  font-size: 0.8125rem;
+  color: var(--ink-secondary);
+}
+
+.a2a-sim-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+@media (min-width: 980px) {
+  .a2a-sim-workbench {
+    grid-template-columns: minmax(0, 1.65fr) minmax(330px, 1fr);
+  }
+  .a2a-sim-sidebar {
+    position: sticky;
+    top: 72px;
+  }
+}
+
+.a2a-dual-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.a2a-assistant-box {
+  background: var(--surface);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.a2a-feature-pillars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+
+.a2a-pillar-card {
+  background: var(--surface);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
+}
+
+.a2a-pillar-card:hover {
+  border-color: var(--action);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+
+.a2a-pillar-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--action-soft);
+  color: var(--action);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.a2a-assistant-personal {
+  border-top: 4px solid var(--action);
+}
+
+.a2a-assistant-intake {
+  border-top: 4px solid var(--info);
+}
+
+.a2a-scenario-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Rights Matrix */
+.a2a-rights-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+@media (min-width: 640px) {
+  .a2a-rights-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.a2a-right-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-subtle);
+  border-radius: 6px;
+  background: var(--canvas);
+}
+
+.a2a-code-preview {
+  background: var(--canvas);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Prevent horizontal overflow on small viewports (320px+) */
+.a2a-wide-page img,
+.a2a-wide-page pre,
+.a2a-wide-page table,
+.a2a-wide-page input,
+.a2a-wide-page select,
+.a2a-wide-page textarea {
+  max-width: 100%;
+}

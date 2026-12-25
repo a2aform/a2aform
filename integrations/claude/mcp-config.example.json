@@ -1,0 +1,28 @@
+{
+  "name": "A2A Form (Verified Organization Instance)",
+  "transport": "streamable-http",
+  "protocolVersion": "2025-06-18",
+  "url": "https://forms.example.org/mcp",
+  "headers": {
+    "x-a2aform-mcp-profile": "extended"
+  },
+  "oauth": {
+    "protectedResourceMetadataUrl": "https://forms.example.org/.well-known/oauth-protected-resource",
+    "grantType": "authorization_code_pkce",
+    "scopes": [
+      "form.read",
+      "case.read",
+      "case.write",
+      "attachment.write",
+      "case.check",
+      "confirmation.request"
+    ]
+  },
+  "safety": {
+    "browserConfirmationRequired": true,
+    "autoSubmitForbidden": true,
+    "autoContributionForbidden": true,
+    "simulationIsolated": true
+  },
+  "verificationStatus": "NOT_RUN"
+}

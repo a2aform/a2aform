@@ -68,6 +68,15 @@ export function buildPasteRequestTemplate(manifest: Manifest): string {
  * - Rejects unknown fields, webOnly fields, attachments, non-pasteAllowed fields, and invalid dates.
  * - Never pre-checks overwrite items (design-system.md).
  */
+export function stripMarkdownCodeFence(rawText: string): string {
+  const trimmed = rawText.trim();
+  const fenced = /^```(?:json|javascript|js|ts)?\s*\r?\n([\s\S]*?)\r?\n```\s*$/i.exec(trimmed);
+  if (fenced?.[1]) return fenced[1].trim();
+  const inlineBlock = /```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```/i.exec(trimmed);
+  if (inlineBlock?.[1]) return inlineBlock[1].trim();
+  return trimmed;
+}
+
 export function parsePastePayload(
   rawText: string,
   manifest: Manifest,
@@ -75,7 +84,7 @@ export function parsePastePayload(
 ): PasteParseResult {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawText);
+    parsed = JSON.parse(stripMarkdownCodeFence(rawText));
   } catch {
     return { valid: false, errorKey: "paste.invalid", candidates: [], rejected: [] };
   }

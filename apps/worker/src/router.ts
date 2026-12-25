@@ -23,10 +23,14 @@ export interface WorkerDeps {
   identityRoutes?: SubRouter;
   /** G03: /api/v1/forms/*, /api/v1/cases/*, /api/v1/confirmations/* */
   casesRoutes?: SubRouter;
+  /** G03: /api/v1/catalog*, /api/v1/contributions*, /api/v1/reviews* */
+  catalogRoutes?: SubRouter;
   /** G05: /api/v1/admin/*, /api/v1/staff/* */
   staffRoutes?: SubRouter;
   /** G06: /.well-known/agent-card.json, /mcp, /a2a */
   agentRoutes?: SubRouter;
+  /** G07: /api/v1/distribution*, package download & sync endpoints */
+  distributionRoutes?: SubRouter;
   /** G07: queue consumer & cron sweeper */
   jobs?: JobsPort;
   clock?: ClockPort;
@@ -42,6 +46,14 @@ const SPA_SHELL_PATTERNS = [
   /^\/me(?:\/.*)?$/,
   /^\/staff(?:\/.*)?$/,
   /^\/admin(?:\/.*)?$/,
+  /^\/catalog(?:\/.*)?$/,
+  /^\/templates(?:\/.*)?$/,
+  /^\/simulate(?:\/.*)?$/,
+  /^\/workspace(?:\/.*)?$/,
+  /^\/builder(?:\/.*)?$/,
+  /^\/contributions(?:\/.*)?$/,
+  /^\/reviews(?:\/.*)?$/,
+  /^\/downloads(?:\/.*)?$/,
 ];
 
 function isStaticAssetPath(pathname: string): boolean {
@@ -84,6 +96,37 @@ export function formLinkTags(manifestHref: string): string {
     `<link rel="mcp" href="/mcp" />`,
     `<link rel="agent-card" type="application/json" href="/.well-known/agent-card.json" />`,
   ].join("\n  ");
+}
+
+/**
+ * Resolves the machine-readable JSON discovery endpoint for any public SPA page
+ * so AI agents & non-JS crawlers never face an empty `<div id="root"></div>`.
+ */
+export function resolveSpaDiscoveryHref(pathname: string, url: URL): string | null {
+  const formMatch = pathname.match(/^\/f\/([a-z0-9][a-z0-9-]{0,79})$/);
+  if (formMatch?.[1]) return `/api/v1/forms/${formMatch[1]}/manifest`;
+  if (pathname === "/" || pathname === "/catalog" || pathname === "/catalog/") {
+    return `/api/v1/catalog${url.search || ""}`;
+  }
+  if (pathname === "/downloads" || pathname === "/downloads/") {
+    return "/api/v1/catalog/manifest";
+  }
+  const catItemMatch = pathname.match(/^\/(?:catalog|templates)\/([A-Za-z0-9._-]{1,120})$/);
+  if (catItemMatch?.[1]) {
+    return `/api/v1/catalog/${encodeURIComponent(catItemMatch[1])}`;
+  }
+  const simMatch = pathname.match(/^\/simulate\/([A-Za-z0-9._-]{1,120})$/);
+  if (simMatch?.[1]) {
+    return `/api/v1/agent/discover?url=${encodeURIComponent(`${url.origin}${pathname}`)}`;
+  }
+  return null;
+}
+
+function prefersExplicitJsonOverHtml(request: Request): boolean {
+  if (request.method.toUpperCase() !== "GET") return false;
+  if ((request.headers.get("sec-fetch-dest") ?? "").toLowerCase() === "document") return false;
+  const accept = (request.headers.get("accept") ?? "").toLowerCase();
+  return accept.includes("application/json") && !accept.includes("text/html") && !accept.includes("*/*");
 }
 
 const SPA_HTML_LANGS = new Set(["zh-CN", "en", "ja", "es"]);
@@ -192,7 +235,7 @@ export function createWorkerHandler(
   const clock = deps.clock ?? systemClock;
   const idGen = deps.idGen ?? cryptoIdGenerator;
 
-  return {
+  const handler: ExportedHandler<WorkerEnv> = {
     async fetch(
       request: Request,
       env: WorkerEnv,
@@ -285,7 +328,12 @@ export function createWorkerHandler(
           pathname.startsWith("/oauth/") ||
           pathname.startsWith("/.well-known/oauth-") ||
           pathname === "/.well-known/openid-configuration" ||
-          pathname.startsWith("/api/v1/me/grants")
+          pathname.startsWith("/api/v1/me/grants") ||
+          pathname.startsWith("/api/v1/identity/") ||
+          pathname.startsWith("/api/v1/me/organizations") ||
+          pathname.startsWith("/api/v1/me/delegations") ||
+          pathname.startsWith("/api/v1/confirmations/challenges") ||
+          pathname.startsWith("/api/v1/contributions/outbound-")
         ) {
           if (!deps.identityRoutes) {
             notImplementedLane("G02", pathname);
@@ -295,9 +343,10 @@ export function createWorkerHandler(
           throw new AppError("NOT_FOUND", "Identity endpoint not found.");
         }
 
-        // 3. Agent protocol routes: MCP & A2A (G06)
+        // 3. Agent protocol routes: MCP & A2A & Link Discovery (G06)
         if (
           pathname === "/.well-known/agent-card.json" ||
+          pathname === "/api/v1/agent/discover" ||
           pathname === "/mcp" ||
           pathname.startsWith("/mcp/") ||
           pathname === "/a2a" ||
@@ -353,6 +402,48 @@ export function createWorkerHandler(
           throw new AppError("NOT_FOUND", "Case API endpoint not found.");
         }
 
+        // 5b. Public catalog, distribution, contribution & moderation routes (G03 / G05 / G07)
+        if (pathname === "/api/v1/distribution" || pathname.startsWith("/api/v1/distribution/")) {
+          if (!deps.distributionRoutes) {
+            notImplementedLane("G07", pathname);
+          }
+          const res = await deps.distributionRoutes.handle(rc);
+          if (res) return res;
+          throw new AppError("NOT_FOUND", "Distribution endpoint not found.");
+        }
+
+        if (
+          pathname === "/api/v1/catalog" ||
+          pathname.startsWith("/api/v1/catalog/") ||
+          pathname === "/api/v1/contributions" ||
+          pathname.startsWith("/api/v1/contributions/") ||
+          pathname === "/api/v1/reviews" ||
+          pathname.startsWith("/api/v1/reviews/")
+        ) {
+          const preferStaffRoute =
+            pathname === "/api/v1/contributions/preview" ||
+            (pathname === "/api/v1/contributions" && method === "GET") ||
+            pathname === "/api/v1/reviews" ||
+            (pathname.startsWith("/api/v1/reviews/") && !pathname.endsWith("/decisions"));
+          if (preferStaffRoute && deps.staffRoutes) {
+            const staffFirst = await deps.staffRoutes.handle(rc);
+            if (staffFirst) return staffFirst;
+          }
+          if (deps.catalogRoutes) {
+            const catRes = await deps.catalogRoutes.handle(rc);
+            if (catRes) return catRes;
+          }
+          if (deps.staffRoutes) {
+            const staffRes = await deps.staffRoutes.handle(rc);
+            if (staffRes) return staffRes;
+          }
+          if (deps.distributionRoutes) {
+            const distRes = await deps.distributionRoutes.handle(rc);
+            if (distRes) return distRes;
+          }
+          notImplementedLane("G03", pathname);
+        }
+
         // 6. Unknown /api/* MUST return structured 404 JSON, never SPA HTML 200
         if (pathname === "/api" || pathname.startsWith("/api/")) {
           throw new AppError("NOT_FOUND", "API endpoint not found.");
@@ -385,6 +476,25 @@ export function createWorkerHandler(
               headers: { allow: "GET, HEAD" },
             });
           }
+
+          const discoveryHref = !isStaticAssetPath(pathname) ? resolveSpaDiscoveryHref(pathname, url) : null;
+          if (discoveryHref && prefersExplicitJsonOverHtml(request)) {
+            const internalUrl = new URL(discoveryHref, url.origin);
+            const subReq = new Request(internalUrl.toString(), {
+              method: "GET",
+              headers: request.headers,
+            });
+            const subRes = await handler.fetch!(subReq as unknown as Parameters<NonNullable<ExportedHandler<WorkerEnv>["fetch"]>>[0], env, ctx);
+            const jsonHeaders = new Headers(subRes.headers);
+            jsonHeaders.set("link", formLinkHeader(discoveryHref));
+            addVary(jsonHeaders, ["Accept"]);
+            return new Response(subRes.body, {
+              status: subRes.status,
+              statusText: subRes.statusText,
+              headers: jsonHeaders,
+            });
+          }
+
           if (!env.ASSETS) {
             throw new AppError(
               "SERVICE_UNAVAILABLE",
@@ -421,18 +531,17 @@ export function createWorkerHandler(
             if ((headers.get("content-type") ?? "").includes("text/html") && spaChoice) {
               addVary(headers, spaChoice.vary);
             }
-            const formMatch = pathname.match(/^\/f\/([a-z0-9][a-z0-9-]{0,79})$/);
-            if (formMatch?.[1]) {
-              const manifestHref = `/api/v1/forms/${formMatch[1]}/manifest`;
-              headers.set("link", formLinkHeader(manifestHref));
+            if (discoveryHref) {
+              headers.set("link", formLinkHeader(discoveryHref));
               const ct = headers.get("content-type") ?? "";
               if (ct.includes("text/html") && method === "GET") {
                 const html = applySpaHtmlLang(await assetRes.text(), spaLang);
-                const linkTag = formLinkTags(manifestHref);
+                const linkTag = formLinkTags(discoveryHref);
                 const injected = html.includes("</head>")
                   ? html.replace("</head>", `  ${linkTag}\n  </head>`)
                   : `${linkTag}\n${html}`;
                 headers.delete("content-length");
+                headers.delete("etag");
                 return new Response(injected, {
                   status: assetRes.status,
                   statusText: assetRes.statusText,
@@ -498,4 +607,5 @@ export function createWorkerHandler(
       await deps.jobs.sweep(controller, env, ctx);
     },
   };
+  return handler;
 }

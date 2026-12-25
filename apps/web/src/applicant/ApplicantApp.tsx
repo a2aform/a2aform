@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { I18nProvider, useI18n, type SupportedLocale } from "../i18n";
+import { CatalogI18nBridge } from "../catalog/CatalogI18nBridge";
 import { AlertBanner, AppShell } from "../ui";
 import { FixtureApplicantClient } from "./client";
 import type {
@@ -594,14 +595,15 @@ export function ApplicantApp({
     [client]
   );
 
+  void I18nProvider;
   return (
-    <I18nProvider initialLocale={initialLocale}>
+    <CatalogI18nBridge initialLocale={initialLocale}>
       <ApplicantAppInner
         slug={slug}
         client={effectiveClient}
         initialRoute={initialRoute}
         initialModelEnabled={modelEnabled}
       />
-    </I18nProvider>
+    </CatalogI18nBridge>
   );
 }

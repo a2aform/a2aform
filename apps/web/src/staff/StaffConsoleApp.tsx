@@ -16,6 +16,7 @@ import {
   type StaffFormInfo,
 } from "./staff-labels.ts";
 import { localizeCorrectionReason } from "../../../../packages/forms/src/correction-reason.ts";
+import { g05Text } from "./g05-i18n.ts";
 
 interface StaffCaseSummary {
   caseId: string;
@@ -157,9 +158,25 @@ export function StaffConsoleApp({
   const [forms, setForms] = useState<AdminFormItem[]>([]);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [reason, setReason] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [slugFilter, setSlugFilter] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const filteredCases = cases.filter((c) => {
+    const st = c.status || c.reviewStatus || "";
+    if (statusFilter && st !== statusFilter) return false;
+    if (slugFilter && c.slug !== slugFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      const hay = `${c.caseId} ${c.slug} ${c.applicantId} ${c.applicantName ?? ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  const distinctSlugs = [...new Set(cases.map((c) => c.slug))];
 
   const loadSession = useCallback(async () => {
     const res = await fetch("/auth/session", { credentials: "same-origin" });
@@ -354,38 +371,107 @@ export function StaffConsoleApp({
     }
   };
 
+  const allStatusLabel =
+    locale === "en" ? "All statuses" : locale === "ja" ? "すべての状態" : locale === "es" ? "Todos los estados" : "全部状态";
+  const allFormsLabel =
+    locale === "en" ? "All forms" : locale === "ja" ? "すべてのフォーム" : locale === "es" ? "Todos los formularios" : "全部表单";
+  const signInHref = `/auth/login?returnTo=${encodeURIComponent("/staff")}&lang=${encodeURIComponent(locale)}`;
+
   return (
-    <div style={{ maxWidth: 960, margin: "0 auto", padding: "24px 16px" }}>
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 16 }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: 22 }}>{t("staffConsole.title")}</h1>
-          <p style={{ margin: "4px 0 0", fontSize: 13, color: "#666" }}>
-            {t("nav.signedInAs", { name: principalId || t("staffConsole.anonymous") })}
-          </p>
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
-          <button type="button" onClick={() => go("/staff")}>{t("staffConsole.reviewQueue")}</button>
-          <button type="button" onClick={() => go("/admin/forms")}>{t("staffConsole.adminForms")}</button>
-          <button type="button" onClick={() => go("/f/relocation")}>{t("staffConsole.applicantForm")}</button>
+    <div className="a2a-wide-page">
+      <div className="a2a-card">
+        <div className="a2a-row-between">
+          <div className="a2a-stack" style={{ gap: "4px" }}>
+            <h1>{t("staffConsole.title")}</h1>
+            <p className="a2a-small">
+              {principalId
+                ? t("nav.signedInAs", { name: principalId })
+                : t("staffConsole.anonymous")}
+            </p>
+          </div>
+          <div className="a2a-row" style={{ gap: "6px" }}>
+            {!principalId ? (
+              <a className="a2a-btn a2a-btn-primary a2a-btn-sm" href={signInHref}>
+                {t("entry.signIn")}
+              </a>
+            ) : null}
+            <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" onClick={() => go("/staff")}>{t("staffConsole.reviewQueue")}</button>
+            <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" onClick={() => go("/admin/forms")}>{t("staffConsole.adminForms")}</button>
+            <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" data-testid="staff-nav-builder" onClick={() => go("/builder")}>{g05Text(locale, "g05.nav.builder")}</button>
+            <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" data-testid="staff-nav-contributions" onClick={() => go("/contributions")}>{g05Text(locale, "g05.nav.contributions")}</button>
+            <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" data-testid="staff-nav-reviews" onClick={() => go("/reviews")}>{g05Text(locale, "g05.nav.reviews")}</button>
+            <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" onClick={() => go("/f/relocation")}>{t("staffConsole.applicantForm")}</button>
+          </div>
         </div>
       </div>
 
       {error ? (
-        <div role="alert" style={{ padding: 12, marginBottom: 16, background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", borderRadius: 6 }}>
-          {error}
+        <div role="alert" className="a2a-alert a2a-alert-danger">
+          <div className="a2a-row-between">
+            <span>{error}</span>
+            {!principalId ? (
+              <a className="a2a-btn a2a-btn-primary a2a-btn-sm" href={signInHref}>
+                {t("entry.signIn")} →
+              </a>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
       {message ? (
-        <div role="status" style={{ padding: 12, marginBottom: 16, background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#166534", borderRadius: 6 }}>
-          {message}
+        <div role="status" className="a2a-alert a2a-alert-success">
+          <div>{message}</div>
         </div>
       ) : null}
 
       {view === "staff-queue" ? (
-        <section>
-          <h2>{t("staffConsole.assignedCases", { count: cases.length })}</h2>
-          {cases.length === 0 ? (
+        <section className="a2a-card">
+          <h2>{t("staffConsole.assignedCases", { count: filteredCases.length })}</h2>
+          <div className="a2a-row" data-testid="staff-inbox-toolbar">
+            <input
+              type="search"
+              className="a2a-input"
+              data-testid="staff-inbox-search"
+              placeholder={g05Text(locale, "g05.staff.searchPlaceholder")}
+              aria-label={g05Text(locale, "g05.staff.searchPlaceholder")}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{ flex: "1 1 220px" }}
+            />
+            <select
+              className="a2a-select"
+              data-testid="staff-inbox-status-filter"
+              aria-label={t("staffConsole.col.status")}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              style={{ width: "auto" }}
+            >
+              <option value="">{allStatusLabel}</option>
+              <option value="SUBMITTED">SUBMITTED</option>
+              <option value="NEEDS_INFO">NEEDS_INFO</option>
+              <option value="ACCEPTED">ACCEPTED</option>
+            </select>
+            <select
+              className="a2a-select"
+              data-testid="staff-inbox-slug-filter"
+              aria-label={t("staffConsole.col.form")}
+              value={slugFilter}
+              onChange={(e) => setSlugFilter(e.target.value)}
+              style={{ width: "auto" }}
+            >
+              <option value="">{allFormsLabel}</option>
+              {distinctSlugs.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            <a href="/api/v1/staff/inbox/export?format=csv" data-testid="staff-export-csv" className="a2a-btn a2a-btn-secondary a2a-btn-sm">
+              {g05Text(locale, "g05.staff.exportCsv")}
+            </a>
+            <a href="/api/v1/staff/inbox/export?format=json" data-testid="staff-export-json" className="a2a-btn a2a-btn-secondary a2a-btn-sm">
+              {g05Text(locale, "g05.staff.exportJson")}
+            </a>
+          </div>
+          {filteredCases.length === 0 ? (
             <p data-testid="staff-queue-empty">{t("staffConsole.emptyQueue")}</p>
           ) : (
             <div style={{ overflowX: "auto", maxWidth: "100%", WebkitOverflowScrolling: "touch" }}>
@@ -401,7 +487,7 @@ export function StaffConsoleApp({
                 </tr>
               </thead>
               <tbody>
-                {cases.map((c) => (
+                {filteredCases.map((c) => (
                   <tr key={c.caseId} style={{ borderBottom: "1px solid #f3f4f6" }}>
                     <td style={{ padding: 8 }}><code>{c.caseId}</code></td>
                     <td style={{ padding: 8 }} data-form-slug={c.slug}>{c.form ? staffFormTitle(c.form, locale, c.slug) : c.slug}</td>
@@ -629,6 +715,12 @@ export function StaffConsoleApp({
                 {t("staffConsole.accept")}
               </button>
             </div>
+            <p style={{ fontSize: 12, color: "#486069", marginTop: 10, marginBottom: 4 }} data-testid="staff-correction-scope-note">
+              {g05Text(locale, "g05.staff.correctionScopeNote")}
+            </p>
+            <p style={{ fontSize: 12, color: "#7b4700", background: "#fff3d7", padding: "8px 10px", borderRadius: 6, margin: 0 }} data-testid="staff-materials-vs-approval-notice">
+              {g05Text(locale, "g05.staff.materialsVsApproval")}
+            </p>
           </div>
         </section>
       ) : null}
