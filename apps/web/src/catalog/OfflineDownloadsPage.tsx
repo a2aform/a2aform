@@ -68,7 +68,10 @@ function OfflineDownloadsPageInner({
   );
 
   const indexOnlyItems = useMemo(
-    () => SYNTHETIC_CATALOG_ITEMS.filter((i) => i.license.reusePolicy === "index_only"),
+    () =>
+      SYNTHETIC_CATALOG_ITEMS.filter(
+        (i) => i.license.reusePolicy === "index_only" && !i.isDeprecated && i.reviewStatus !== "historical",
+      ),
     [],
   );
 
@@ -144,10 +147,11 @@ function OfflineDownloadsPageInner({
         onOpenContribute={() => setContribOpen(true)}
       />
 
-      <Card
-        title={t("catalog.downloads.title")}
-        subtitle={t("catalog.downloads.subtitle")}
-      >
+      <Card>
+        <div className="a2a-stack" style={{ gap: "4px" }}>
+          <h1>{t("catalog.downloads.title")}</h1>
+          <p className="a2a-small">{t("catalog.downloads.subtitle")}</p>
+        </div>
         <p className="a2a-small a2a-tabular" data-testid="downloads-sync-status">
           {t("catalog.downloads.lastSync", {
             time: formatDateTime(snapshot.lastSyncAt),

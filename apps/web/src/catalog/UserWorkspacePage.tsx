@@ -129,8 +129,6 @@ function UserWorkspacePageInner({
       />
 
       <Card
-        title={t("catalog.workspace.title")}
-        subtitle={t("catalog.workspace.subtitle")}
         actions={
           <div className="a2a-row">
             <Button
@@ -151,6 +149,10 @@ function UserWorkspacePageInner({
           </div>
         }
       >
+        <div className="a2a-stack" style={{ gap: "4px" }}>
+          <h1>{t("catalog.workspace.title")}</h1>
+          <p className="a2a-small">{t("catalog.workspace.subtitle")}</p>
+        </div>
         <div className="a2a-tabs" role="tablist" aria-label={t("catalog.workspace.title")}>
           {ALL_SECTIONS.map((tab) => (
             <button

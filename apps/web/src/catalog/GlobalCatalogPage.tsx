@@ -32,7 +32,8 @@ function readUrlFilter(): Partial<CatalogFilterState> {
     q: params.get("q") ?? "",
     country: params.get("country") ?? "",
     category: params.get("category") ?? "",
-    lang: params.get("lang") ?? "",
+    // Keep UI ?lang= completely separate from original form language filter (?formLang=)
+    lang: params.get("formLang") ?? "",
     year: params.get("year") ?? "",
     kind: (params.get("kind") as CatalogEntryKind) || "",
     downloadable: params.get("downloadable") === "true",
