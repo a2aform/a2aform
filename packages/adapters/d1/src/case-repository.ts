@@ -1,6 +1,7 @@
 import type { D1Database, D1PreparedStatement } from "./d1-client.ts";
 import { computeRequestRef, computeSnapshotRef } from "./snapshot.ts";
 import { staffFormInfo } from "./staff-form-info.ts";
+import { withSeededRelocationLocales } from "../../../forms/src/seeded-relocation-locales.ts";
 import { defaultPrecheckEvaluator } from "./default-precheck.ts";
 import { resolveManualReviewFieldKey } from "../../../forms/src/runtime.ts";
 import {
@@ -160,7 +161,7 @@ export class D1CaseRepository {
       mcpEnabled: row.mcp_enabled === 1,
       a2aEnabled: row.a2a_enabled === 1,
       formVersion: row.latest_version,
-      manifest: { ...manifest, slug: row.slug, formVersion: row.latest_version },
+      manifest: withSeededRelocationLocales({ ...manifest, slug: row.slug, formVersion: row.latest_version }, row.slug),
     };
   }
 
@@ -180,7 +181,7 @@ export class D1CaseRepository {
       .first<{ definition_json: string; slug: string }>();
     if (!row) return null;
     const parsed = JSON.parse(row.definition_json) as FormManifest;
-    return { ...parsed, slug: row.slug, formVersion };
+    return withSeededRelocationLocales({ ...parsed, slug: row.slug, formVersion }, row.slug);
   }
 
   // ---------------------------------------------------------------------------
