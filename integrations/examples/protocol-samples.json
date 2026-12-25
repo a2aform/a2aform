@@ -1,0 +1,202 @@
+{
+  "extensionNamespace": "a2a-form",
+  "extensionVersion": "1.0",
+  "protocols": {
+    "mcp": ["2025-06-18", "2025-03-26"],
+    "a2a": "1.0.1",
+    "oauthMetadata": "RFC 9728"
+  },
+  "samples": {
+    "oauthProtectedResourceMetadata": {
+      "request": "GET https://forms.example.org/.well-known/oauth-protected-resource",
+      "response": {
+        "resource": "https://forms.example.org",
+        "authorization_servers": ["https://forms.example.org"],
+        "scopes_supported": [
+          "form.read",
+          "case.read",
+          "case.write",
+          "attachment.write",
+          "case.check",
+          "confirmation.request"
+        ],
+        "bearer_methods_supported": ["header"]
+      }
+    },
+    "mcpDiscoverCorrection": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "discover_form",
+          "arguments": {
+            "url": "https://forms.example.org/f/onboarding-official",
+            "locale": "zh-CN"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "isError": false,
+          "structuredContent": {
+            "extension": { "namespace": "a2a-form", "version": "1.0" },
+            "resourceType": "correction_request",
+            "canonicalUrl": "https://forms.example.org/f/onboarding-official",
+            "activeCorrection": {
+              "caseId": "c_017",
+              "version": 8,
+              "correctionId": "cor_1",
+              "allowedFieldPaths": ["employmentHistory[1].proof"],
+              "reason": "第二段工作经历证明模糊，请仅替换 employmentHistory[1].proof。"
+            },
+            "sideEffectsPerformed": 0
+          }
+        }
+      }
+    },
+    "mcpSimulationEscalationBlocked": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "create_draft",
+          "arguments": {
+            "formUrl": "https://forms.example.org/simulate/us-ds160"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "isError": true,
+          "structuredContent": {
+            "code": "SIMULATION_ONLY",
+            "message": "Simulation URLs are practice-only and cannot create formal applications or submissions.",
+            "requestId": "req_mcp_example"
+          }
+        }
+      }
+    },
+    "mcpUntouchedCorrectionFieldBlocked": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "update_correction",
+          "arguments": {
+            "caseId": "c_017",
+            "version": 8,
+            "fields": { "applicantName": "未授权修改" }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "isError": true,
+          "structuredContent": {
+            "code": "FIELD_NOT_ALLOWED",
+            "key": "applicantName",
+            "message": "During correction, only requested keys (employmentHistory[1].proof) may be modified.",
+            "requestId": "req_mcp_example"
+          }
+        }
+      }
+    },
+    "a2aAgentCard": {
+      "request": "GET https://forms.example.org/.well-known/agent-card.json",
+      "response": {
+        "protocolVersion": "1.0.1",
+        "name": "Qingyu Technology A2A Form Agent",
+        "url": "https://forms.example.org/a2a",
+        "version": "0.2.0",
+        "capabilities": {
+          "streaming": false,
+          "pushNotifications": false,
+          "stateTransitionHistory": true,
+          "extensions": [
+            {
+              "uri": "https://a2aform.org/extensions/a2a-form/v1",
+              "required": false,
+              "params": {
+                "namespace": "a2a-form",
+                "version": "1.0",
+                "profile": "a2a-form/0.1",
+                "simulationIsolated": true,
+                "browserConfirmationRequired": true,
+                "autoSubmitForbidden": true,
+                "autoContributionForbidden": true
+              }
+            }
+          ]
+        },
+        "skills": [
+          { "id": "form.prepare", "name": "Prepare Form Application" },
+          { "id": "form.status", "name": "Check Application Status" }
+        ]
+      }
+    },
+    "a2aRequestResubmission": {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "message/send",
+        "params": {
+          "message": {
+            "messageId": "msg_resub_01",
+            "role": "user",
+            "contextId": "ctx_example",
+            "taskId": "task_t2_example",
+            "parts": [
+              {
+                "kind": "data",
+                "data": {
+                  "profile": "a2a-form/0.1",
+                  "action": "request_resubmission",
+                  "caseId": "c_017",
+                  "locale": "zh-CN"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "task": {
+            "id": "task_t2_example",
+            "contextId": "ctx_example",
+            "status": {
+              "state": "TASK_STATE_AUTH_REQUIRED",
+              "message": {
+                "role": "agent",
+                "parts": [
+                  {
+                    "kind": "data",
+                    "data": {
+                      "profile": "a2a-form/0.1",
+                      "caseId": "c_017",
+                      "status": "AWAITING_CONFIRMATION",
+                      "confirmationUrl": "https://forms.example.org/confirm/cf_21",
+                      "applicantActionRequired": true,
+                      "submitted": false
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

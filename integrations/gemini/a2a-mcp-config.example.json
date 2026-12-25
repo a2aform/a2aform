@@ -1,0 +1,30 @@
+{
+  "name": "A2A Form (Gemini MCP & A2A Example Config)",
+  "mcp": {
+    "transport": "streamable-http",
+    "protocolVersion": "2025-06-18",
+    "endpoint": "https://forms.example.org/mcp",
+    "profileHeader": {
+      "x-a2aform-mcp-profile": "extended"
+    }
+  },
+  "a2a": {
+    "protocolVersion": "1.0.1",
+    "agentCardUrl": "https://forms.example.org/.well-known/agent-card.json",
+    "endpoint": "https://forms.example.org/a2a",
+    "extensionNamespace": "a2a-form",
+    "extensionVersion": "1.0"
+  },
+  "oauth": {
+    "protectedResourceMetadataUrl": "https://forms.example.org/.well-known/oauth-protected-resource",
+    "scopes": [
+      "form.read",
+      "case.read",
+      "case.write",
+      "attachment.write",
+      "case.check",
+      "confirmation.request"
+    ]
+  },
+  "verificationStatus": "NOT_RUN"
+}
