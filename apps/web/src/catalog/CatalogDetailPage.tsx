@@ -7,11 +7,13 @@ import {
 } from "../i18n";
 import { AiAssistPanel, GenericFormRenderer } from "../applicant";
 import { AlertBanner, Badge, Button, Card, DiffTable, Modal } from "../ui";
+import { IconSparkles } from "../ui/Icons";
+import { AiHandoffModal } from "./AiHandoffModal";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
 import { ContributionModal } from "./ContributionModal";
 import { AllowedActionButtons, ResourceStatusBadges } from "./ResourceBadges";
-import { getSharedCatalogClient, type CatalogClient } from "./client";
+import { getSharedCatalogClient, triggerBrowserDownload, type CatalogClient } from "./client";
 import type { CatalogDataSourceMode, CatalogEntryDetail } from "./types";
 
 export interface CatalogDetailPageProps {
@@ -40,21 +42,34 @@ function CatalogDetailPageInner({
   const [contribKind, setContribKind] = useState<"translation" | "correction">("translation");
   const [reportOpen, setReportOpen] = useState(false);
   const [reportNote, setReportNote] = useState("");
+  const [aiModalOpen, setAiModalOpen] = useState(false);
 
   const allItems = useMemo(
     () => client.getAllLocalEntries(),
     [client, snapshot.connectionMode, snapshot.installedTemplates],
   );
-  const item: CatalogEntryDetail | null = useMemo(
-    () => allItems.find((i) => i.id === resourceId) ?? null,
-    [allItems, resourceId],
-  );
+  const [resolvedRemoteItem, setResolvedRemoteItem] = useState<CatalogEntryDetail | null>(null);
+  const item: CatalogEntryDetail | null = useMemo(() => {
+    const direct = allItems.find((i) => i.id === resourceId);
+    if (direct) return direct;
+    const stripped = resourceId.replace(/^raw-/, "").replace(/-form$/, "").replace(/^global-/, "");
+    return (
+      allItems.find(
+        (i) =>
+          i.id === stripped ||
+          i.aliases?.some(
+            (a) => a.toLowerCase() === resourceId.toLowerCase() || a.toLowerCase() === stripped.toLowerCase(),
+          ),
+      ) ?? resolvedRemoteItem
+    );
+  }, [allItems, resourceId, resolvedRemoteItem]);
 
   useEffect(() => {
     client.recordRecentlyViewed(resourceId);
     let cancelled = false;
     void client.getItemDetail(resourceId).then((res) => {
       if (!cancelled) {
+        if (res.item) setResolvedRemoteItem(res.item);
         setDataSource(res.dataSource);
         setSnapshot(client.getSnapshot());
       }
@@ -123,7 +138,9 @@ function CatalogDetailPageInner({
     setErrorMsg(null);
     try {
       const bundle = client.downloadSingleTemplate(target.id);
-      client.importOfflinePack(JSON.stringify(bundle));
+      const rawJson = JSON.stringify(bundle, null, 2);
+      client.importOfflinePack(rawJson);
+      triggerBrowserDownload(`${target.id}-v${target.version}.a2aform.json`, rawJson);
       setSnapshot(client.getSnapshot());
       setStatusMsg(t("catalog.detail.downloadedSuccess", { version: target.version }));
     } catch {
@@ -133,9 +150,9 @@ function CatalogDetailPageInner({
 
   const handleClone = (target: CatalogEntryDetail) => {
     setErrorMsg(null);
-    const local = client.cloneTemplateLocally(target.id);
+    client.cloneTemplateLocally(target.id);
     setSnapshot(client.getSnapshot());
-    setStatusMsg(t("catalog.detail.clonedSuccess", { localId: local.localId }));
+    navigatePath(`/builder/${encodeURIComponent(target.id)}`, onNavigate);
   };
 
   const formUrl =
@@ -166,6 +183,10 @@ function CatalogDetailPageInner({
           ← {t("catalog.detail.backToCatalog")}
         </Button>
         <div className="a2a-row">
+          <Button variant="primary" size="sm" onClick={() => setAiModalOpen(true)}>
+            <IconSparkles size={14} />
+            <span>AI / MCP</span>
+          </Button>
           <Button
             variant="secondary"
             size="sm"
@@ -196,7 +217,7 @@ function CatalogDetailPageInner({
       {/* Header & Actions */}
       <Card>
         <div className="a2a-stack">
-          <ResourceStatusBadges item={item} />
+          <ResourceStatusBadges item={item} compact={false} />
           <h1>{title}</h1>
           <p className="a2a-small">
             {t("catalog.detail.uiVsSourceLang", {
@@ -528,6 +549,15 @@ function CatalogDetailPageInner({
         initialJurisdiction={item.country}
         onClose={() => setContribOpen(false)}
         onSubmitted={() => setSnapshot(client.getSnapshot())}
+      />
+
+      <AiHandoffModal
+        open={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        pageUrl={formUrl}
+        title={title}
+        purpose={purpose}
+        definition={item.definition}
       />
     </div>
   );

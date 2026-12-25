@@ -768,7 +768,57 @@ export class D1CatalogRepository {
    * Returns a single publicly published catalog item (reads exclusively from v_public_catalog_resources).
    * Returns 410 RESOURCE_REVOKED if revoked, 404 NOT_FOUND if absent or unreviewed/private.
    */
-  async getCatalogItem(id: string): Promise<{ item: CatalogResourceItem; etag: string; indexVersion: string }> {
+  async #resolveResourceAlias(id: string): Promise<string> {
+    const trimmed = id.trim();
+    const direct = await this.db
+      .prepare("SELECT resource_id FROM catalog_resources WHERE resource_id = ? LIMIT 1")
+      .bind(trimmed)
+      .first<{ resource_id: string }>();
+    if (direct?.resource_id) return direct.resource_id;
+
+    const STATIC_ALIASES: Record<string, string> = {
+      onboarding: "raw-global-onboarding",
+      "employee-onboarding": "raw-global-onboarding",
+      "us-1040": "raw-us-1040-2026",
+      "us-w4": "raw-us-w4-2026",
+      "cn-civil-loan": "raw-cn-court-loan",
+      "asset-interest-disclosure": "raw-global-asset-disclosure",
+    };
+
+    const candidates = [
+      STATIC_ALIASES[trimmed] ?? "",
+      `raw-${trimmed}-form`,
+      `raw-${trimmed}-2026`,
+      `raw-${trimmed}`,
+      trimmed.startsWith("raw-") ? trimmed.replace(/^raw-/, "").replace(/-form$/, "") : "",
+    ].filter(Boolean);
+
+    for (const cand of candidates) {
+      const hit = await this.db
+        .prepare("SELECT resource_id FROM catalog_resources WHERE resource_id = ? LIMIT 1")
+        .bind(cand)
+        .first<{ resource_id: string }>();
+      if (hit?.resource_id) return hit.resource_id;
+    }
+
+    const codeNorm = trimmed.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (codeNorm.length >= 2) {
+      const byCode = await this.db
+        .prepare(
+          `SELECT resource_id FROM v_public_catalog_resources
+           WHERE code_norm = ?
+           ORDER BY CASE WHEN review_status = 'verified' THEN 0 ELSE 1 END, updated_at DESC
+           LIMIT 1`,
+        )
+        .bind(codeNorm)
+        .first<{ resource_id: string }>();
+      if (byCode?.resource_id) return byCode.resource_id;
+    }
+    return trimmed;
+  }
+
+  async getCatalogItem(rawId: string): Promise<{ item: CatalogResourceItem; etag: string; indexVersion: string }> {
+    const id = await this.#resolveResourceAlias(rawId);
     const rev = await this.db
       .prepare(
         `SELECT revocation_id, reason FROM catalog_revocations
@@ -810,7 +860,8 @@ export class D1CatalogRepository {
    * Anonymous blank template download (EX-03 / EX-12 / EX-14).
    * Enforces revocation (410), public visibility (404), and redistribution/reuse license (403).
    */
-  async downloadCatalogTemplate(id: string, version: string): Promise<CatalogDownloadResponse> {
+  async downloadCatalogTemplate(rawId: string, version: string): Promise<CatalogDownloadResponse> {
+    const id = await this.#resolveResourceAlias(rawId);
     const rev = await this.db
       .prepare(
         `SELECT reason FROM catalog_revocations

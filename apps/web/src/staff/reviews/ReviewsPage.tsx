@@ -168,7 +168,15 @@ export function ReviewsPage({ reviewId, onNavigate }: ReviewsPageProps) {
 
       {error ? (
         <div role="alert" className="a2a-alert a2a-alert-danger" data-testid="g05-review-error">
-          <div className="a2a-alert-body">{error}</div>
+          <div className="a2a-row-between">
+            <div className="a2a-alert-body">{error}</div>
+            <a
+              className="a2a-btn a2a-btn-primary a2a-btn-sm"
+              href={`/auth/login?returnTo=${encodeURIComponent("/reviews")}&lang=${encodeURIComponent(locale)}`}
+            >
+              {locale === "en" ? "Sign in" : locale === "ja" ? "ログイン" : locale === "es" ? "Iniciar sesión" : "登录审核账号"} →
+            </a>
+          </div>
         </div>
       ) : null}
       {notice ? (
@@ -181,7 +189,9 @@ export function ReviewsPage({ reviewId, onNavigate }: ReviewsPageProps) {
         <section className="g05-panel" data-testid="g05-review-reports">
           <h2>{gt("g05.review.q.reports")} ({reports.length})</h2>
           {reports.length === 0 ? (
-            <p className="a2a-help">No open reports.</p>
+            <p className="a2a-help">
+              {locale === "en" ? "No open reports." : locale === "ja" ? "未処理の報告はありません。" : locale === "es" ? "No hay reportes abiertos." : "当前暂无待处理的举报记录。"}
+            </p>
           ) : (
             <ul>
               {reports.map((r) => (
@@ -196,7 +206,9 @@ export function ReviewsPage({ reviewId, onNavigate }: ReviewsPageProps) {
         <div className="g05-review-grid">
           <aside className="g05-panel" data-testid="g05-review-list">
             {items.length === 0 ? (
-              <p className="a2a-help">Queue is empty.</p>
+              <p className="a2a-help">
+                {locale === "en" ? "Queue is empty." : locale === "ja" ? "キューは空です。" : locale === "es" ? "La cola está vacía." : "当前审核队列为空。"}
+              </p>
             ) : (
               items.map((item) => (
                 <div
@@ -223,7 +235,15 @@ export function ReviewsPage({ reviewId, onNavigate }: ReviewsPageProps) {
 
           <section className="g05-panel" data-testid="g05-review-detail">
             {!selected ? (
-              <p className="a2a-help">Select a contribution to inspect structure, license, scan status, duplicates, and risks.</p>
+              <p className="a2a-help">
+                {locale === "en"
+                  ? "Select a contribution to inspect structure, license, scan status, duplicates, and risks."
+                  : locale === "ja"
+                    ? "左のリストから投稿を選択して構造・ライセンス・スキャン状態を審査してください。"
+                    : locale === "es"
+                      ? "Seleccione una contribución para revisar estructura, licencia y seguridad."
+                      : "请从左侧队列选择一条投稿，核查字段结构、开源许可、安全扫描状态与重复风险。"}
+              </p>
             ) : (
               <>
                 <h2 style={{ marginTop: 0 }}>

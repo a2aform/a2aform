@@ -110,11 +110,11 @@ export class CatalogClient {
       outboundRequestCount: 0,
       blockedOutboundCount: 0,
       searchHistory: saved?.searchHistory ?? [],
-      favorites: saved?.favorites ?? ["onboarding", "us-ds160"],
-      recentlyViewed: saved?.recentlyViewed ?? ["us-ds160", "onboarding"],
+      favorites: saved?.favorites ?? (this.persist ? [] : ["onboarding", "us-ds160"]),
+      recentlyViewed: saved?.recentlyViewed ?? (this.persist ? [] : ["us-ds160", "onboarding"]),
       installedTemplates: saved?.installedTemplates ?? structuredClone(INITIAL_INSTALLED_TEMPLATES),
-      contributions: saved?.contributions ?? structuredClone(INITIAL_SEED_CONTRIBUTIONS),
-      notifications: saved?.notifications ?? structuredClone(INITIAL_SEED_NOTIFICATIONS),
+      contributions: saved?.contributions ?? (this.persist ? [] : structuredClone(INITIAL_SEED_CONTRIBUTIONS)),
+      notifications: saved?.notifications ?? (this.persist ? [] : structuredClone(INITIAL_SEED_NOTIFICATIONS)),
       feedbackReports: saved?.feedbackReports ?? [],
     };
   }
@@ -203,16 +203,114 @@ export class CatalogClient {
     return "";
   }
 
+  private resolveLocalEntry(id: string): CatalogEntryDetail | null {
+    const direct = this.catalogMap.get(id);
+    if (direct) return structuredClone(direct);
+    const stripped = id.replace(/^raw-/, "").replace(/-form$/, "").replace(/^global-/, "");
+    for (const item of this.catalogMap.values()) {
+      if (
+        item.id === stripped ||
+        item.aliases?.some((a) => a.toLowerCase() === id.toLowerCase() || a.toLowerCase() === stripped.toLowerCase()) ||
+        (item.code && item.code.toLowerCase().replace(/[^a-z0-9]/g, "") === stripped.toLowerCase().replace(/[^a-z0-9]/g, ""))
+      ) {
+        return structuredClone(item);
+      }
+    }
+    return null;
+  }
+
+  private ingestRemoteItems(remoteItems: unknown[]): void {
+    for (const raw of remoteItems) {
+      if (!raw || typeof raw !== "object") continue;
+      const r = raw as Record<string, unknown>;
+      const remoteId = typeof r.id === "string" ? r.id : "";
+      if (!remoteId) continue;
+      // Skip duplicating an item that already maps to a richer interactive scenario entry
+      if (this.resolveLocalEntry(remoteId)) continue;
+      const titleStr = typeof r.title === "string" ? r.title : remoteId;
+      const locTitles =
+        r.localizedTitles && typeof r.localizedTitles === "object"
+          ? (r.localizedTitles as Record<string, string>)
+          : { "zh-CN": titleStr, en: titleStr };
+      const actions = Array.isArray(r.allowedActions)
+        ? (r.allowedActions as CatalogEntryDetail["allowedActions"])
+        : ["view_source"];
+      const lic =
+        r.license && typeof r.license === "object"
+          ? (r.license as CatalogEntryDetail["license"])
+          : {
+              reusePolicy: "index_only" as const,
+              indexAllowed: true,
+              redistributeOriginalAllowed: false,
+              templateReuseAllowed: false,
+              derivativeAllowed: false,
+              translationAllowed: true,
+              officialIntakeAuthorized: false,
+            };
+      this.catalogMap.set(remoteId, {
+        id: remoteId,
+        title: titleStr,
+        originalTitle: titleStr,
+        localizedTitles: locTitles,
+        code: typeof r.code === "string" ? r.code : undefined,
+        country: typeof r.country === "string" ? r.country : "GLOBAL",
+        category: typeof r.category === "string" ? r.category : "general",
+        kind: (typeof r.kind === "string" ? r.kind : "form_page") as CatalogEntryDetail["kind"],
+        lang: typeof r.lang === "string" ? r.lang : "en",
+        applicableYear: typeof r.applicableYear === "number" ? r.applicableYear : undefined,
+        publisher: typeof r.publisher === "string" ? r.publisher : "Public Registry",
+        sourceUrl: typeof r.sourceUrl === "string" ? r.sourceUrl : undefined,
+        sourceOrigin: typeof r.sourceOrigin === "string" ? r.sourceOrigin : "catalog",
+        version: typeof r.version === "string" ? r.version : "1.0.0",
+        reviewStatus: (typeof r.reviewStatus === "string" ? r.reviewStatus : "verified") as CatalogEntryDetail["reviewStatus"],
+        officialAffiliation: false,
+        license: lic,
+        allowedActions: actions as CatalogEntryDetail["allowedActions"],
+        updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : new Date().toISOString(),
+        aliases: [remoteId, ...(typeof r.code === "string" ? [r.code] : [])],
+        purpose: {
+          "zh-CN": `${titleStr}（全球公开目录核验索引条目）。`,
+          en: `${titleStr} (Verified Global Public Form Registry entry).`,
+          ja: `${titleStr}（グローバル公開フォーム索引）。`,
+          es: `${titleStr} (Registro público verificado).`,
+        },
+        audience: {
+          "zh-CN": "相关事项申请人与经办准备人员",
+          en: "Applicants and document preparers",
+          ja: "申請者および準備担当者",
+          es: "Solicitantes y preparadores",
+        },
+        requiredMaterials: [],
+        fillingSteps: [],
+        commonMistakes: [],
+        versionHistory: [
+          {
+            version: typeof r.version === "string" ? r.version : "1.0.0",
+            date: new Date().toISOString().slice(0, 10),
+            status: "current",
+            summary: {
+              "zh-CN": "D1 全球目录在线核验版本",
+              en: "Live D1 verified catalog entry",
+              ja: "D1 オンライン検証版",
+              es: "Versión verificada en D1",
+            },
+          },
+        ],
+        relatedIds: [],
+      });
+    }
+  }
+
   /**
    * Executes search & filtering.
    * - In offline mode: ZERO fetch calls (EX-04), searches locally installed templates only.
-   * - In online/mirror mode: attempts GET /api/v1/catalog, merges/falls back cleanly to synthetic fixtures.
+   * - In online/mirror mode: fetches GET /api/v1/catalog, ingests live D1 entries, and searches unified pool.
    */
   async searchCatalog(
     filter: CatalogFilterState,
     locale: SupportedLocale,
   ): Promise<CatalogSearchPageResult> {
-    let dataSource: CatalogDataSourceMode = "synthetic_fallback";
+    let dataSource: CatalogDataSourceMode = "live_http";
 
     if (this.state.connectionMode === "offline") {
       this.state.blockedOutboundCount += 1;
@@ -236,14 +334,19 @@ export class CatalogClient {
         );
         if (res.ok) {
           const json = (await res.json()) as { items?: unknown[] };
-          if (Array.isArray(json.items) && json.items.length > 0) {
+          if (Array.isArray(json.items)) {
+            this.ingestRemoteItems(json.items);
             dataSource = "live_http";
             this.state.lastSyncAt = new Date().toISOString();
           }
+        } else {
+          dataSource = "synthetic_fallback";
         }
       } catch {
         dataSource = "synthetic_fallback";
       }
+    } else {
+      dataSource = "synthetic_fallback";
     }
 
     const pool = this.getAllLocalEntries();
@@ -259,13 +362,11 @@ export class CatalogClient {
   }
 
   async getItemDetail(id: string): Promise<{ item: CatalogEntryDetail | null; dataSource: CatalogDataSourceMode }> {
-    const pool = this.getAllLocalEntries();
-    const found = pool.find((i) => i.id === id) ?? null;
-
     if (this.state.connectionMode === "offline") {
+      const foundOffline = this.getAllLocalEntries().find((i) => i.id === id) ?? this.resolveLocalEntry(id);
       this.state.blockedOutboundCount += 1;
       this.save();
-      return { item: found, dataSource: "offline_local" };
+      return { item: foundOffline, dataSource: "offline_local" };
     }
 
     if (this.fetchImpl) {
@@ -276,13 +377,15 @@ export class CatalogClient {
           { headers: { accept: "application/json" } },
         );
         if (res.ok) {
-          return { item: found, dataSource: "live_http" };
+          const json = (await res.json()) as { item?: unknown };
+          if (json?.item) this.ingestRemoteItems([json.item]);
+          return { item: this.resolveLocalEntry(id), dataSource: "live_http" };
         }
       } catch {
-        // Fallback cleanly to synthetic detail
+        // Fallback cleanly to local detail
       }
     }
-    return { item: found, dataSource: "synthetic_fallback" };
+    return { item: this.resolveLocalEntry(id), dataSource: "synthetic_fallback" };
   }
 
   /**
@@ -290,7 +393,7 @@ export class CatalogClient {
    * Strictly refuses index-only / non-redistributable resources with LICENSE_RESTRICTED.
    */
   downloadSingleTemplate(id: string): SignedOfflineBundle {
-    const item = this.catalogMap.get(id);
+    const item = this.resolveLocalEntry(id);
     if (!item) {
       throw new AppError("NOT_FOUND", "Catalog resource not found.");
     }
@@ -793,4 +896,29 @@ export function getSharedCatalogClient(): CatalogClient {
     sharedClient = new CatalogClient();
   }
   return sharedClient;
+}
+
+export function triggerBrowserDownload(
+  filename: string,
+  content: string,
+  mimeType = "application/json;charset=utf-8",
+): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined" || typeof Blob === "undefined") {
+    return false;
+  }
+  try {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    return true;
+  } catch {
+    return false;
+  }
 }

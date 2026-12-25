@@ -25,6 +25,8 @@ export interface GenericFormRendererProps {
   issues?: UnifiedValidationIssue[];
   practiceOnly?: boolean;
   allowFormalSubmit?: boolean;
+  hideErrorSummary?: boolean;
+  statusLabel?: string;
   autoSaveTimestamp?: string | null;
   dirty?: boolean;
   onChangeValues: (nextValues: Record<string, unknown>) => void;
@@ -40,6 +42,8 @@ export function GenericFormRenderer({
   issues: externalIssues,
   practiceOnly = true,
   allowFormalSubmit = false,
+  hideErrorSummary = false,
+  statusLabel,
   autoSaveTimestamp,
   dirty = false,
   onChangeValues,
@@ -652,7 +656,7 @@ export function GenericFormRenderer({
             ? t("renderer.autosaveDirty")
             : autoSaveTimestamp
               ? t("renderer.autosaveSaved", { time: formatDateTime(autoSaveTimestamp) })
-              : t("catalog.mode.self")}
+              : (statusLabel ?? t("catalog.mode.self"))}
         </p>
         {sections.length > 1 ? (
           <div className="a2a-row">
@@ -679,7 +683,7 @@ export function GenericFormRenderer({
       </div>
 
       {/* Structured Error Summary: Where + Why + How to fix + Preserved assurance */}
-      {blockingIssues.length > 0 ? (
+      {!hideErrorSummary && blockingIssues.length > 0 ? (
         <AlertBanner
           tone="danger"
           role="alert"
@@ -744,15 +748,14 @@ export function GenericFormRenderer({
               {sectionFields.map((field) => {
                 if (!visibleKeys.has(field.key)) {
                   return (
-                    <p
+                    <span
                       key={field.key}
-                      className="a2a-small"
+                      className="a2a-sr-only"
                       data-testid={`gfr-hidden-${field.key}`}
-                      style={{ marginBottom: "12px" }}
                     >
                       {resolveLocalizedText(field.label, locale, definition.defaultLocale).text}:{" "}
                       {t("renderer.hiddenExcluded")}
-                    </p>
+                    </span>
                   );
                 }
                 return renderFieldInput(field);

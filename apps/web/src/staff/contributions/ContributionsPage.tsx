@@ -232,38 +232,50 @@ export function ContributionsPage({ contributionId, onNavigate }: ContributionsP
             </select>
           </div>
           <div className="a2a-field">
-            <label className="a2a-label">Title</label>
-            <input className="a2a-input" data-testid="g05-contrib-title" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <label className="a2a-label" htmlFor="g05-contrib-title">
+              {locale === "en" ? "Title" : locale === "ja" ? "タイトル" : locale === "es" ? "Título" : "模板或资源标题"}
+            </label>
+            <input id="g05-contrib-title" className="a2a-input" data-testid="g05-contrib-title" value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
           <div className="a2a-field">
-            <label className="a2a-label">Jurisdiction / Category / Language</label>
+            <label className="a2a-label" htmlFor="g05-contrib-jurisdiction">
+              {locale === "en" ? "Region / Category / Lang" : locale === "ja" ? "地域 / 分類 / 言語" : locale === "es" ? "Región / Categoría / Idioma" : "国家地区 / 分类 / 语言"}
+            </label>
             <div className="g05-topbar-group">
-              <input className="a2a-input" style={{ width: 90 }} value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)} />
-              <input className="a2a-input" style={{ width: 90 }} value={category} onChange={(e) => setCategory(e.target.value)} />
-              <input className="a2a-input" style={{ width: 90 }} value={language} onChange={(e) => setLanguage(e.target.value)} />
+              <input id="g05-contrib-jurisdiction" aria-label="Jurisdiction" className="a2a-input" style={{ width: 90 }} value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)} />
+              <input aria-label="Category" className="a2a-input" style={{ width: 90 }} value={category} onChange={(e) => setCategory(e.target.value)} />
+              <input aria-label="Language" className="a2a-input" style={{ width: 90 }} value={language} onChange={(e) => setLanguage(e.target.value)} />
             </div>
           </div>
         </div>
         <div className="admin-grid-3">
           <div className="a2a-field">
-            <label className="a2a-label">Purpose</label>
-            <input className="a2a-input" value={purpose} onChange={(e) => setPurpose(e.target.value)} />
+            <label className="a2a-label" htmlFor="g05-contrib-purpose">
+              {locale === "en" ? "Purpose" : locale === "ja" ? "用途説明" : locale === "es" ? "Propósito" : "适用场景与用途"}
+            </label>
+            <input id="g05-contrib-purpose" className="a2a-input" value={purpose} onChange={(e) => setPurpose(e.target.value)} />
           </div>
           <div className="a2a-field">
-            <label className="a2a-label">Attribution & SPDX License</label>
+            <label className="a2a-label" htmlFor="g05-contrib-attr">
+              {locale === "en" ? "Attribution & License" : locale === "ja" ? "署名とライセンス" : locale === "es" ? "Autoría y licencia" : "作者署名与开源许可"}
+            </label>
             <div className="g05-topbar-group">
-              <input className="a2a-input" value={attribution} onChange={(e) => setAttribution(e.target.value)} />
-              <input className="a2a-input" style={{ width: 120 }} value={spdxId} onChange={(e) => setSpdxId(e.target.value)} />
+              <input id="g05-contrib-attr" className="a2a-input" value={attribution} onChange={(e) => setAttribution(e.target.value)} />
+              <input aria-label="SPDX License" className="a2a-input" style={{ width: 120 }} value={spdxId} onChange={(e) => setSpdxId(e.target.value)} />
             </div>
           </div>
           <div className="a2a-field">
-            <label className="a2a-label">Public Source URL (HTTPS)</label>
-            <input className="a2a-input" placeholder="https://…" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} />
+            <label className="a2a-label" htmlFor="g05-contrib-url">
+              {locale === "en" ? "Public Source URL (HTTPS)" : locale === "ja" ? "公開元 URL (HTTPS)" : locale === "es" ? "URL pública (HTTPS)" : "公开来源链接 (HTTPS)"}
+            </label>
+            <input id="g05-contrib-url" className="a2a-input" placeholder="https://…" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} />
           </div>
         </div>
         <div className="a2a-field">
-          <label className="a2a-label">Version Notes</label>
-          <input className="a2a-input" value={versionNotes} onChange={(e) => setVersionNotes(e.target.value)} />
+          <label className="a2a-label" htmlFor="g05-contrib-notes">
+            {locale === "en" ? "Version Notes" : locale === "ja" ? "更新メモ" : locale === "es" ? "Notas de versión" : "版本与变更说明"}
+          </label>
+          <input id="g05-contrib-notes" className="a2a-input" value={versionNotes} onChange={(e) => setVersionNotes(e.target.value)} />
         </div>
         <button type="button" className="a2a-btn a2a-btn-primary" data-testid="g05-contrib-preview-btn" onClick={handleGeneratePreview}>
           {gt("g05.contrib.previewBtn")}
@@ -273,7 +285,10 @@ export function ContributionsPage({ contributionId, onNavigate }: ContributionsP
       {/* Step 2: Mandatory Outbound Allowlist Preview & Explicit Confirmation (EX-08) */}
       {preview ? (
         <section className="g05-panel" data-testid="g05-outbound-preview">
-          <h2>Outbound Allowlist Preview → <code>{preview.targetServiceOrigin}</code></h2>
+          <h2>
+            {locale === "en" ? "Outbound Allowlist Preview → " : "出站安全脱敏预览 → "}
+            <code>{preview.targetServiceOrigin}</code>
+          </h2>
           {preview.safetyFindings.length > 0 ? (
             <ul data-testid="g05-outbound-findings">
               {preview.safetyFindings.map((f, idx) => (
@@ -320,9 +335,25 @@ export function ContributionsPage({ contributionId, onNavigate }: ContributionsP
 
       {/* Step 3: Contribution Receipts & Resubmission */}
       <section className="g05-panel" data-testid="g05-contrib-list">
-        <h2>My Contributions ({items.length})</h2>
+        <h2>
+          {locale === "en"
+            ? `My Contributions (${items.length})`
+            : locale === "ja"
+              ? `投稿履歴 (${items.length})`
+              : locale === "es"
+                ? `Mis contribuciones (${items.length})`
+                : `我的投稿记录 (${items.length})`}
+        </h2>
         {items.length === 0 ? (
-          <p className="a2a-help">No submitted contributions yet.</p>
+          <p className="a2a-help">
+            {locale === "en"
+              ? "No submitted contributions yet."
+              : locale === "ja"
+                ? "まだ投稿記録はありません。"
+                : locale === "es"
+                  ? "Aún no hay contribuciones enviadas."
+                  : "暂无已提交的社区投稿记录。"}
+          </p>
         ) : (
           items.map((item) => (
             <div key={item.contributionId} className="g05-canvas-item" data-testid={`g05-contrib-row-${item.contributionId}`}>

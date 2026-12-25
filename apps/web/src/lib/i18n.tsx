@@ -116,10 +116,29 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     setLocaleState(next);
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("lang")) {
+        url.searchParams.set("lang", next);
+        window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+      }
     } catch {
       // Ignore storage access errors.
     }
     if (isSupportedLocale(next)) syncLocaleCookie(next);
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => {
+      const q = queryLocale();
+      if (q) {
+        setLocaleState(q);
+      } else {
+        const s = savedLocale();
+        if (s) setLocaleState(s);
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
 
   useEffect(() => {
@@ -146,4 +165,8 @@ export function useI18n(): I18nContextValue {
     throw new Error("useI18n must be used inside I18nProvider");
   }
   return ctx;
+}
+
+export function useOptionalLibI18n(): I18nContextValue | null {
+  return useContext(I18nContext);
 }

@@ -49,6 +49,7 @@ import {
   type TrialRunResult,
 } from "../../../../../packages/forms/src/index.ts";
 import { useI18n } from "../../lib/i18n.tsx";
+import { IconCopy, IconTrash } from "../../ui/Icons.tsx";
 import { g05Text } from "../g05-i18n.ts";
 import "./builder.css";
 
@@ -132,19 +133,43 @@ export interface BuilderPageProps {
   initialDoc?: BuilderDocument;
 }
 
+function resolveInitialBuilderDoc(slug?: string, initialDoc?: BuilderDocument): BuilderDocument {
+  if (initialDoc) return initialDoc;
+  const isBlankMode =
+    slug === "blank" ||
+    slug === "custom-form" ||
+    (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode") === "blank");
+  const baseDoc = isBlankMode
+    ? blankBuilderDoc("custom-form")
+    : slug === "relocation"
+      ? relocationBuilderTemplate()
+      : slug === "us-ds160" || slug === "raw-us-ds160-form"
+        ? practiceOnlyPublicTemplate("us-ds160")
+        : slug === "supplier" || slug === "supplier-onboarding"
+          ? formDraftToBuilderDoc(supplierOnboardingSample(), "tpl_supplier_public")
+          : onboardingBuilderTemplate(slug ?? "employee-onboarding");
+  if (!isBlankMode && typeof window !== "undefined") {
+    try {
+      const savedRaw = window.localStorage.getItem(`a2aform.g05.draft.${baseDoc.slug}`);
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw) as Partial<BuilderDocument>;
+        if (parsed && typeof parsed === "object" && Array.isArray(parsed.fields) && Array.isArray(parsed.sections)) {
+          return { ...baseDoc, ...parsed } as BuilderDocument;
+        }
+      }
+    } catch {
+      // Ignore invalid or inaccessible localStorage draft
+    }
+  }
+  return baseDoc;
+}
+
 export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) {
   const { locale } = useI18n();
   const gt = (key: string, vars?: Record<string, string | number>) => g05Text(locale, key, vars);
 
   const [history, setHistory] = useState(() =>
-    createBuilderHistory(
-      initialDoc ??
-        (slug === "relocation"
-          ? relocationBuilderTemplate()
-          : slug === "us-ds160"
-            ? practiceOnlyPublicTemplate("us-ds160")
-            : onboardingBuilderTemplate(slug ?? "employee-onboarding")),
-    ),
+    createBuilderHistory(resolveInitialBuilderDoc(slug, initialDoc)),
   );
   const doc = history.present;
 
@@ -218,6 +243,34 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
     }, 800);
     return () => window.clearTimeout(timer);
   }, [history.dirty, doc]);
+
+  // Keyboard Undo / Redo shortcuts (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Ctrl+Y) outside text inputs
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) {
+        e.preventDefault();
+        setHistory((prev) => (canUndoBuilder(prev) ? undoBuilderHistory(prev) : prev));
+      } else if ((k === "z" && e.shiftKey) || k === "y") {
+        e.preventDefault();
+        setHistory((prev) => (canRedoBuilder(prev) ? redoBuilderHistory(prev) : prev));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const commitDoc = (next: BuilderDocument) => {
     setHistory((prev) => pushBuilderHistory(prev, next));
@@ -399,7 +452,9 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
     setStatusNotice(`Frozen immutable template version v${nextVer}`);
   };
 
-  const handlePublishOfficialIntake = () => {
+  const [publishingBusy, setPublishingBusy] = useState(false);
+
+  const handlePublishOfficialIntake = async () => {
     const docToCheck: BuilderDocument = {
       ...doc,
       recipient: { ...doc.recipient, ...intakeConfig.recipientOrg },
@@ -411,14 +466,52 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
       setStatusNotice(res.errors.map((e) => `[${e.code}] ${e.detail}`).join(" | "));
       return;
     }
-    const url = `https://forms.example.org/f/${encodeURIComponent(doc.slug)}`;
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://a2aform.com";
+    let url = `${origin}/f/${encodeURIComponent(doc.slug)}`;
+    let pinnedVersion = doc.version;
+    if (typeof window !== "undefined" && typeof fetch !== "undefined") {
+      setPublishingBusy(true);
+      try {
+        const resp = await fetch("/api/v1/staff/builder/publish", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            slug: doc.slug,
+            title: doc.title,
+            purpose: pickBuilderLabel(intakeConfig.intakeNotice, locale, doc.defaultLocale),
+            recipient: pickBuilderLabel(intakeConfig.recipientOrg, locale, doc.defaultLocale),
+            allowAnonymous: intakeConfig.allowAnonymous,
+            fields: doc.fields,
+          }),
+        });
+        if (resp.status === 401 || resp.status === 403) {
+          const loginUrl = `/auth/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+          setStatusNotice(`需要表单管理员身份（例如 ed_hr）方可发布正式收件链接 → ${loginUrl}`);
+          setPublishingBusy(false);
+          if (onNavigate) {
+            window.location.assign(loginUrl);
+          }
+          return;
+        }
+        if (resp.ok) {
+          const payload = (await resp.json()) as { url?: string; versionNumber?: number };
+          if (payload.url) url = payload.url;
+          if (payload.versionNumber) pinnedVersion = `${payload.versionNumber}.0.0`;
+        }
+      } catch {
+        // Offline / unit-test fallback uses origin URL
+      } finally {
+        setPublishingBusy(false);
+      }
+    }
     setPublishedInstance({
       url,
       svg: qrSvg(url, { title: url, moduleSize: 4 }),
       status: "ACTIVE",
-      pinnedVersion: doc.version,
+      pinnedVersion,
     });
-    setStatusNotice(`Published official intake portal (${doc.version}): ${url}`);
+    setStatusNotice(`Published official intake portal (${pinnedVersion}): ${url}`);
   };
 
   const selectedField = doc.fields.find((f) => f.key === selectedFieldKey) ?? null;
@@ -456,17 +549,17 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
             {gt("g05.builder.newBlank")}
           </button>
           <select
-            aria-label="Global templates"
+            aria-label={gt("g05.builder.templatePickerPlaceholder")}
             data-testid="g05-global-template-picker"
             className="a2a-select"
             style={{ width: "auto" }}
             value=""
             onChange={(e) => { if (e.target.value) handleCloneGlobalTemplate(e.target.value); }}
           >
-            <option value="">{gt("g05.builder.fromOnboarding")} / Templates…</option>
+            <option value="">{gt("g05.builder.templatePickerPlaceholder")}</option>
             <option value="onboarding">{gt("g05.builder.fromOnboarding")}</option>
             <option value="relocation">{gt("g05.builder.fromRelocation")}</option>
-            <option value="supplier">Supplier Onboarding</option>
+            <option value="supplier">{gt("g05.builder.fromSupplier")}</option>
             <option value="practice_ds160">{gt("g05.builder.fromPractice")}</option>
           </select>
           <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" data-testid="g05-fork-local" onClick={handleForkLocal}>
@@ -572,14 +665,15 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
             </button>
             <button
               type="button"
-              className="a2a-btn a2a-btn-danger a2a-btn-sm"
+              className="a2a-btn a2a-btn-subtle-danger a2a-btn-sm"
               data-testid="g05-trial-clear"
               onClick={() => {
                 setTrialValues({});
                 setTrialAttachments({});
               }}
             >
-              {gt("g05.builder.trial.clear")}
+              <IconTrash size={14} />
+              <span>{gt("g05.builder.trial.clear")}</span>
             </button>
           </div>
 
@@ -851,8 +945,8 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
             type="button"
             className="a2a-btn a2a-btn-primary"
             data-testid="g05-publish-confirm"
-            disabled={!diagnostics.ok || doc.publicAffairsPracticeOnly || doc.license.reusePolicy === "practice_only"}
-            onClick={handlePublishOfficialIntake}
+            disabled={publishingBusy || !diagnostics.ok || doc.publicAffairsPracticeOnly || doc.license.reusePolicy === "practice_only"}
+            onClick={() => void handlePublishOfficialIntake()}
           >
             {gt("g05.builder.publish.confirmBtn")}
           </button>
@@ -861,16 +955,31 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
             <div className="g05-panel" style={{ marginTop: 12 }} data-testid="g05-published-result">
               <p>
                 <strong>HTTPS:</strong> <a href={publishedInstance.url}>{publishedInstance.url}</a> ·{" "}
-                <span className="g05-pill ok">{publishedInstance.status}</span> · Pinned v{publishedInstance.pinnedVersion}
+                <span className="g05-pill ok">{publishedInstance.status}</span> · v{publishedInstance.pinnedVersion}
               </p>
-              <div className="g05-topbar-group" style={{ marginBottom: 8 }}>
+              <div className="g05-topbar-group" style={{ marginBottom: 10 }}>
+                <a className="a2a-btn a2a-btn-primary a2a-btn-sm" href={publishedInstance.url}>
+                  {gt("g05.builder.publish.openLiveBtn")}
+                </a>
+                <button
+                  type="button"
+                  className="a2a-btn a2a-btn-secondary a2a-btn-sm"
+                  onClick={() => {
+                    if (typeof navigator !== "undefined" && navigator.clipboard) {
+                      void navigator.clipboard.writeText(publishedInstance.url).catch(() => {});
+                    }
+                  }}
+                >
+                  <IconCopy size={13} />
+                  <span>{gt("g05.builder.publish.copyUrlBtn")}</span>
+                </button>
                 <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" onClick={() => setPublishedInstance((p) => (p ? { ...p, status: "PAUSED" } : p))}>
                   {gt("g05.builder.publish.pause")}
                 </button>
                 <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" onClick={() => setPublishedInstance((p) => (p ? { ...p, status: "ACTIVE" } : p))}>
                   {gt("g05.builder.publish.resume")}
                 </button>
-                <button type="button" className="a2a-btn a2a-btn-danger a2a-btn-sm" onClick={() => setPublishedInstance((p) => (p ? { ...p, status: "CLOSED" } : p))}>
+                <button type="button" className="a2a-btn a2a-btn-subtle-danger a2a-btn-sm" onClick={() => setPublishedInstance((p) => (p ? { ...p, status: "CLOSED" } : p))}>
                   {gt("g05.builder.publish.close")}
                 </button>
               </div>
@@ -904,12 +1013,12 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
 
           {/* 3-Column Visual Studio */}
           <div className="g05-workspace" data-mobile-pane={mobilePane}>
-            {/* Left: 31-widget Palette */}
+            {/* Left: 31-widget Palette (Collapsible categories; all 31 buttons stay mounted in DOM) */}
             <aside className="g05-panel g05-pane-palette" aria-label={gt("g05.builder.palette", { count: BUILDER_WIDGET_PALETTE.length })}>
-              <h2 style={{ fontSize: 15, marginTop: 0 }}>{gt("g05.builder.palette", { count: BUILDER_WIDGET_PALETTE.length })}</h2>
+              <h2 style={{ fontSize: 14, marginTop: 0, marginBottom: 10 }}>{gt("g05.builder.palette", { count: BUILDER_WIDGET_PALETTE.length })}</h2>
               {PALETTE_CATEGORIES.map((cat) => (
-                <div key={cat} className="g05-palette-cat">
-                  <h3>{gt(`g05.builder.cat.${cat}`)}</h3>
+                <details key={cat} className="g05-palette-cat" open={cat === "basic" || cat === "contact_identity"}>
+                  <summary className="g05-palette-summary">{gt(`g05.builder.cat.${cat}`)}</summary>
                   <div className="g05-palette-grid">
                     {BUILDER_WIDGET_PALETTE.filter((w) => w.category === cat).map((w) => (
                       <button
@@ -922,11 +1031,11 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
                         onClick={() => addWidget(w.type)}
                       >
                         <strong>{w.labels[locale]}</strong>
-                        <span style={{ fontSize: 10, color: "#64748b" }}>{w.type}</span>
+                        <span className="g05-widget-type">{w.type}</span>
                       </button>
                     ))}
                   </div>
-                </div>
+                </details>
               ))}
             </aside>
 
@@ -984,11 +1093,11 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
                     commitDoc(next);
                   }}
                 >
-                  <option value="private">private</option>
-                  <option value="members">members</option>
-                  <option value="organization">organization</option>
-                  <option value="unlisted_link">unlisted_link</option>
-                  <option value="public">public</option>
+                  <option value="private">{gt("g05.builder.visibility.private")}</option>
+                  <option value="members">{gt("g05.builder.visibility.members")}</option>
+                  <option value="organization">{gt("g05.builder.visibility.organization")}</option>
+                  <option value="unlisted_link">{gt("g05.builder.visibility.unlisted_link")}</option>
+                  <option value="public">{gt("g05.builder.visibility.public")}</option>
                 </select>
               </div>
 
@@ -1025,11 +1134,19 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
                         {!f.aiAssistAllowed ? <span className="g05-pill">No-AI</span> : null}
                         {cycleFieldSet.has(f.key) ? <span className="g05-pill danger">CYCLE</span> : null}
                       </div>
-                      <div className="g05-topbar-group">
-                        <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" disabled={idx === 0} onClick={(e) => { e.stopPropagation(); commitDoc(reorderBuilderFields(doc, idx, idx - 1)); }}>↑</button>
-                        <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" disabled={idx === doc.fields.length - 1} onClick={(e) => { e.stopPropagation(); commitDoc(reorderBuilderFields(doc, idx, idx + 1)); }}>↓</button>
+                      <div className="g05-canvas-actions">
+                        <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" aria-label={gt("g05.builder.moveUp")} disabled={idx === 0} onClick={(e) => { e.stopPropagation(); commitDoc(reorderBuilderFields(doc, idx, idx - 1)); }}>↑</button>
+                        <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" aria-label={gt("g05.builder.moveDown")} disabled={idx === doc.fields.length - 1} onClick={(e) => { e.stopPropagation(); commitDoc(reorderBuilderFields(doc, idx, idx + 1)); }}>↓</button>
                         <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" onClick={(e) => { e.stopPropagation(); commitDoc(duplicateBuilderField(doc, f.key)); }}>{gt("g05.builder.duplicate")}</button>
-                        <button type="button" className="a2a-btn a2a-btn-danger a2a-btn-sm" onClick={(e) => { e.stopPropagation(); commitDoc(deleteBuilderField(doc, f.key)); }}>{gt("g05.builder.delete")}</button>
+                        <button
+                          type="button"
+                          className="a2a-btn a2a-btn-subtle-danger a2a-btn-sm"
+                          aria-label={`${gt("g05.builder.delete")} ${f.key}`}
+                          onClick={(e) => { e.stopPropagation(); commitDoc(deleteBuilderField(doc, f.key)); }}
+                        >
+                          <IconTrash size={14} />
+                          <span className="a2a-sr-only">{gt("g05.builder.delete")}</span>
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -1144,7 +1261,7 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
                               value={opt.label[locale] ?? ""}
                               onChange={(e) => updateSelectedField((f) => { f.options![oi]!.label = { ...f.options![oi]!.label, [locale]: e.target.value }; })}
                             />
-                            <button type="button" className="a2a-btn a2a-btn-danger a2a-btn-sm" onClick={() => updateSelectedField((f) => { f.options = (f.options ?? []).filter((_, j) => j !== oi); })}>✕</button>
+                            <button type="button" className="a2a-btn a2a-btn-subtle-danger a2a-btn-sm" onClick={() => updateSelectedField((f) => { f.options = (f.options ?? []).filter((_, j) => j !== oi); })}>✕</button>
                           </div>
                         ))}
                         <button
@@ -1152,7 +1269,7 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
                           className="a2a-btn a2a-btn-secondary a2a-btn-sm"
                           onClick={() => updateSelectedField((f) => { const n = (f.options?.length ?? 0) + 1; f.options = [...(f.options ?? []), { value: `opt_${n}`, label: { "zh-CN": `选项${n}`, en: `Option ${n}`, ja: `選択肢${n}`, es: `Opción ${n}` } }]; })}
                         >
-                          + Add option
+                          {gt("g05.builder.addOption")}
                         </button>
                       </fieldset>
                     ) : null}
@@ -1240,7 +1357,7 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
                                 value={child.label[locale] ?? ""}
                                 onChange={(e) => updateSelectedField((f) => { f.children![ci]!.label = { ...f.children![ci]!.label, [locale]: e.target.value }; })}
                               />
-                              <button type="button" className="a2a-btn a2a-btn-danger a2a-btn-sm" onClick={() => updateSelectedField((f) => { f.children = (f.children ?? []).filter((_, j) => j !== ci); })}>✕</button>
+                              <button type="button" className="a2a-btn a2a-btn-subtle-danger a2a-btn-sm" onClick={() => updateSelectedField((f) => { f.children = (f.children ?? []).filter((_, j) => j !== ci); })}>✕</button>
                             </div>
                           </div>
                         ))}
@@ -1254,7 +1371,7 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
                             })
                           }
                         >
-                          + Add sub-field
+                          {gt("g05.builder.addSubField")}
                         </button>
                       </fieldset>
                     ) : null}
@@ -1387,12 +1504,11 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
 
                   <h3>{gt("g05.builder.rules.visibility")} ({doc.visibilityRules.length})</h3>
                   {doc.visibilityRules.map((r, idx) => (
-                    <div key={r.ruleId} className="g05-canvas-item">
-                      <code>{r.targetPath}</code> ← <code>{r.condition.op}</code>
+                    <div key={r.ruleId} className="g05-canvas-item g05-canvas-item-head">
+                      <span><code>{r.targetPath}</code> ← <code>{r.condition.op}</code></span>
                       <button
                         type="button"
-                        className="a2a-btn a2a-btn-danger a2a-btn-sm"
-                        style={{ float: "right" }}
+                        className="a2a-btn a2a-btn-subtle-danger a2a-btn-sm"
                         onClick={() => {
                           const next = structuredClone(doc);
                           next.visibilityRules.splice(idx, 1);
@@ -1406,12 +1522,11 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
 
                   <h3>{gt("g05.builder.rules.requirement")} ({doc.requirementRules.length})</h3>
                   {doc.requirementRules.map((r, idx) => (
-                    <div key={r.ruleId} className="g05-canvas-item">
-                      <code>{r.targetPath}</code> ← <code>{r.condition.op}</code>
+                    <div key={r.ruleId} className="g05-canvas-item g05-canvas-item-head">
+                      <span><code>{r.targetPath}</code> ← <code>{r.condition.op}</code></span>
                       <button
                         type="button"
-                        className="a2a-btn a2a-btn-danger a2a-btn-sm"
-                        style={{ float: "right" }}
+                        className="a2a-btn a2a-btn-subtle-danger a2a-btn-sm"
                         onClick={() => {
                           const next = structuredClone(doc);
                           next.requirementRules.splice(idx, 1);

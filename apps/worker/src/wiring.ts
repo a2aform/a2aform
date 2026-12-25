@@ -73,6 +73,7 @@ import { DisabledMailProvider, StubMailProvider, type MailProvider } from "../..
 import { localControls, localNow, LocalFakeDnsVerifier, configuredDomainVerifier } from "./round4.ts";
 import { handleIdentityRoutes, type IdentityWorkerDeps } from "./identity/routes.ts";
 import { handleExtendedIdentityRoutes } from "./identity/authorization-hooks.ts";
+import { handleBuilderQuickPublish, handleDemoRoleRoutes } from "./demo-role-login.ts";
 import { localAccountsEnabled, offlineHttpAllowed } from "./offline-mode.ts";
 import { handleLocalAccountRoutes } from "./local-accounts.ts";
 import type { D1DatabaseLike } from "@a2aform/contracts";
@@ -1181,6 +1182,17 @@ export function createIntegratedWorkerHandler(
         if (localRes) return localRes;
       }
 
+      // Staging / Preview 1-click demo persona login (strictly disabled on APP_ENV=production).
+      if (pathname === "/auth/login" || pathname === "/auth/demo-role-login") {
+        const demoRes = await handleDemoRoleRoutes(rc.request, rc.env, {
+          db: (resolveDb(rc.env) as unknown as D1DatabaseLike | null),
+          store,
+          domainService,
+          sessionManager,
+        });
+        if (demoRes) return demoRes;
+      }
+
       const extendedIdentityRes = await handleExtendedIdentityRoutes(rc.request, {
         ...deps,
         appEnv: rc.env.APP_ENV,
@@ -1206,7 +1218,15 @@ export function createIntegratedWorkerHandler(
     async handle(rc: SubRouterContext): Promise<Response | null> {
       const db = resolveDb(rc.env);
       const objects = resolveObjects(rc.env);
-      const { resolver } = buildIdentityStack(rc.env, rc.url);
+      const { resolver, domainService } = buildIdentityStack(rc.env, rc.url);
+      if (rc.url.pathname === "/api/v1/staff/builder/publish") {
+        const p = await resolveStaffPrincipal(rc.request, resolver);
+        return handleBuilderQuickPublish(rc.request, rc.env, {
+          db: (db as unknown as D1DatabaseLike | null),
+          domainService,
+          principalId: p?.principalId ?? null,
+        });
+      }
       const staffStore: StaffStore = opts.staffStore ?? (db ? new D1StaffStore(db) : fallbackStaffStore);
       const staffFiles: SubmissionFileReader =
         opts.submissionFiles ?? (db ? createR2SubmissionFileReader(db, objects) : { async read() { return null; } });
@@ -1522,7 +1542,7 @@ export function createIntegratedWorkerHandler(
           },
         },
         simulations: sharedAgentSimulations,
-        toolProfile: "core-v0.1",
+        toolProfile: rc.env.MCP_DEFAULT_PROFILE === "extended" ? "extended" : "core-v0.1",
       };
 
       if (pathname === "/api/v1/agent/discover") {

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import type { FormDefinitionSpec, FormFieldSpec } from "@a2aform/contracts";
 import { resolveLocalizedText, useI18n } from "../i18n";
 import { AlertBanner, Badge, Button, Card } from "../ui";
-import type { UiBadgeTone } from "../ui";
+import { stripMarkdownCodeFence } from "./paste";
 
 export type AiSuggestionProvenance =
   | "AI_SUGGESTED"
@@ -36,6 +36,12 @@ export interface AiSuggestionParseResult {
   rejected: AiSuggestionRejected[];
 }
 
+import type { UiBadgeTone } from "../ui";
+
+const CROSS_SCHEMA_FIELD_ALIASES: Record<string, string> = {
+  taxYear: "filingYear",
+  w2DocumentYear: "incomeDocYear",
+};
 const PROVENANCE_TONE: Record<AiSuggestionProvenance, { tone: UiBadgeTone; icon: string }> = {
   AI_SUGGESTED: { tone: "info", icon: "✦" },
   USER_PROFILE: { tone: "success", icon: "✓" },
@@ -79,6 +85,9 @@ export function buildStructuredAiPrompt(
     label: resolveLocalizedText(f.label, locale, definition.defaultLocale).text,
     type: f.type,
     required: f.required,
+    ...(f.options && f.options.length > 0
+      ? { options: f.options.map((o) => o.value) }
+      : {}),
   }));
 
   const payload = {
@@ -113,7 +122,7 @@ export function parseAiSuggestionPayload(
 ): AiSuggestionParseResult {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawText);
+    parsed = JSON.parse(stripMarkdownCodeFence(rawText));
   } catch {
     return { valid: false, errorKey: "paste.invalid", candidates: [], rejected: [] };
   }
@@ -154,7 +163,10 @@ export function parseAiSuggestionPayload(
   }
 
   for (const entry of rawEntries) {
-    const field = fieldByKey.get(entry.key);
+    const mappedKey = fieldByKey.has(entry.key)
+      ? entry.key
+      : (CROSS_SCHEMA_FIELD_ALIASES[entry.key] ?? entry.key);
+    const field = fieldByKey.get(mappedKey);
     const rawStr = entry.value === null || entry.value === undefined ? "" : String(entry.value).trim();
 
     if (!field) {

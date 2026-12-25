@@ -10,7 +10,7 @@ import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
 import { ContributionModal } from "./ContributionModal";
 import { AllowedActionButtons, ResourceStatusBadges } from "./ResourceBadges";
-import { getSharedCatalogClient, type CatalogClient } from "./client";
+import { getSharedCatalogClient, triggerBrowserDownload, type CatalogClient } from "./client";
 import { buildSearchSuggestions, searchAndFilterCatalog } from "./search";
 import {
   DEFAULT_CATALOG_FILTER,
@@ -80,6 +80,39 @@ function GlobalCatalogPageInner({
     [pool, filter.q, locale],
   );
 
+  // Sync active filters into URL query string so browser Back/Forward preserves search state
+  useEffect(() => {
+    if (typeof window === "undefined" || injectedClient) return;
+    const cur = new URL(window.location.href);
+    const setOrDel = (k: string, v: string) => {
+      if (v) cur.searchParams.set(k, v);
+      else cur.searchParams.delete(k);
+    };
+    setOrDel("q", filter.q.trim());
+    setOrDel("country", filter.country);
+    setOrDel("category", filter.category);
+    setOrDel("formLang", filter.lang);
+    setOrDel("year", filter.year);
+    setOrDel("kind", filter.kind);
+    setOrDel("downloadable", filter.downloadable ? "true" : "");
+    setOrDel("simulatable", filter.simulatable ? "true" : "");
+    const nextSearch = cur.searchParams.toString();
+    const target = `${cur.pathname}${nextSearch ? `?${nextSearch}` : ""}`;
+    if (target !== `${window.location.pathname}${window.location.search}`) {
+      window.history.replaceState({}, "", target);
+    }
+  }, [
+    injectedClient,
+    filter.q,
+    filter.country,
+    filter.category,
+    filter.lang,
+    filter.year,
+    filter.kind,
+    filter.downloadable,
+    filter.simulatable,
+  ]);
+
   // Opportunistic HTTP catalog probe (skipped automatically in offline mode with 0 fetch calls)
   useEffect(() => {
     let cancelled = false;
@@ -142,7 +175,9 @@ function GlobalCatalogPageInner({
     setErrorMsg(null);
     try {
       const bundle = client.downloadSingleTemplate(item.id);
-      client.importOfflinePack(JSON.stringify(bundle));
+      const rawJson = JSON.stringify(bundle, null, 2);
+      client.importOfflinePack(rawJson);
+      triggerBrowserDownload(`${item.id}-v${item.version}.a2aform.json`, rawJson);
       setSnapshot(client.getSnapshot());
       setStatusMsg(t("catalog.detail.downloadedSuccess", { version: item.version }));
     } catch {
@@ -152,9 +187,9 @@ function GlobalCatalogPageInner({
 
   const handleClone = (item: CatalogEntryDetail) => {
     setErrorMsg(null);
-    const local = client.cloneTemplateLocally(item.id);
+    client.cloneTemplateLocally(item.id);
     setSnapshot(client.getSnapshot());
-    setStatusMsg(t("catalog.detail.clonedSuccess", { localId: local.localId }));
+    navigatePath(`/builder/${encodeURIComponent(item.id)}`, onNavigate);
   };
 
   const renderCard = (item: CatalogEntryDetail) => {
@@ -168,10 +203,10 @@ function GlobalCatalogPageInner({
         data-testid={`catalog-card-${item.id}`}
         className={`a2a-resource-card${viewMode === "list" ? " a2a-resource-card-list" : ""}`}
       >
-        <div className="a2a-stack" style={{ gap: "8px", flex: 1, minWidth: 0 }}>
-          <ResourceStatusBadges item={item} />
+        <div className="a2a-stack" style={{ gap: "6px", flex: 1, minWidth: 0 }}>
+          <ResourceStatusBadges item={item} compact />
 
-          <div className="a2a-stack" style={{ gap: "4px" }}>
+          <div className="a2a-stack" style={{ gap: "2px" }}>
             <h3>
               <a
                 href={`/catalog/${item.id}`}
@@ -185,22 +220,20 @@ function GlobalCatalogPageInner({
                 {title}
               </a>
             </h3>
-            <p className="a2a-small">
-              {item.originalTitle}
-              {item.code ? <span className="a2a-mono"> · {item.code}</span> : null}
-            </p>
+            {item.code ? (
+              <span className="a2a-small a2a-mono" style={{ fontSize: "0.75rem" }}>
+                {item.code}
+              </span>
+            ) : null}
           </div>
 
           <p className="a2a-small">{purpose}</p>
 
-          <p className="a2a-small a2a-tabular">
+          <p className="a2a-small a2a-tabular" style={{ fontSize: "0.75rem" }}>
             {t(`catalog.country.${item.country}`)} · {t(`catalog.category.${item.category}`)} ·{" "}
             {getLanguageDisplayName(item.lang, locale)}
-            {item.applicableYear ? ` · ${item.applicableYear}` : ""} · v{item.version}
-          </p>
-          <p className="a2a-small">
-            {item.publisher ?? item.sourceOrigin} · {item.sourceOrigin}
-            {item.checkedAt ? ` · ${t("catalog.detail.checkedAt")}: ${formatDateTime(item.checkedAt)}` : ""}
+            {item.applicableYear ? ` · ${item.applicableYear}` : ""} · {item.publisher ?? item.sourceOrigin}
+            {item.checkedAt ? ` · ${formatDateTime(item.checkedAt)}` : ""}
           </p>
         </div>
 

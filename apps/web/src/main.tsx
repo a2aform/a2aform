@@ -1,10 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "./ui/tokens.css";
+import "./ui/components.css";
+import "./lib/styles.css";
 import { G04CatalogMounts } from "./catalog/index.ts";
 import { G02IdentityMounts } from "./identity/index.ts";
 import { I18nProvider } from "./lib/i18n.tsx";
 import type { WebRouteMounts } from "./lib/routes.ts";
-import "./lib/styles.css";
 import { AppRouter } from "./router.tsx";
 import { G05StaffMounts } from "./staff/index.ts";
 

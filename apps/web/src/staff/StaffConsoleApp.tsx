@@ -371,70 +371,95 @@ export function StaffConsoleApp({
     }
   };
 
+  const allStatusLabel =
+    locale === "en" ? "All statuses" : locale === "ja" ? "すべての状態" : locale === "es" ? "Todos los estados" : "全部状态";
+  const allFormsLabel =
+    locale === "en" ? "All forms" : locale === "ja" ? "すべてのフォーム" : locale === "es" ? "Todos los formularios" : "全部表单";
+  const signInHref = `/auth/login?returnTo=${encodeURIComponent("/staff")}&lang=${encodeURIComponent(locale)}`;
+
   return (
-    <div style={{ maxWidth: 960, margin: "0 auto", padding: "24px 16px" }}>
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 16 }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: 22 }}>{t("staffConsole.title")}</h1>
-          <p style={{ margin: "4px 0 0", fontSize: 13, color: "#666" }}>
-            {t("nav.signedInAs", { name: principalId || t("staffConsole.anonymous") })}
-          </p>
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
-          <button type="button" onClick={() => go("/staff")}>{t("staffConsole.reviewQueue")}</button>
-          <button type="button" onClick={() => go("/admin/forms")}>{t("staffConsole.adminForms")}</button>
-          <button type="button" data-testid="staff-nav-builder" onClick={() => go("/builder")}>{g05Text(locale, "g05.nav.builder")}</button>
-          <button type="button" data-testid="staff-nav-contributions" onClick={() => go("/contributions")}>{g05Text(locale, "g05.nav.contributions")}</button>
-          <button type="button" data-testid="staff-nav-reviews" onClick={() => go("/reviews")}>{g05Text(locale, "g05.nav.reviews")}</button>
-          <button type="button" onClick={() => go("/f/relocation")}>{t("staffConsole.applicantForm")}</button>
+    <div className="a2a-wide-page">
+      <div className="a2a-card">
+        <div className="a2a-row-between">
+          <div className="a2a-stack" style={{ gap: "4px" }}>
+            <h1>{t("staffConsole.title")}</h1>
+            <p className="a2a-small">
+              {principalId
+                ? t("nav.signedInAs", { name: principalId })
+                : t("staffConsole.anonymous")}
+            </p>
+          </div>
+          <div className="a2a-row" style={{ gap: "6px" }}>
+            {!principalId ? (
+              <a className="a2a-btn a2a-btn-primary a2a-btn-sm" href={signInHref}>
+                {t("entry.signIn")}
+              </a>
+            ) : null}
+            <button type="button" className="a2a-btn a2a-btn-secondary a2a-btn-sm" onClick={() => go("/staff")}>{t("staffConsole.reviewQueue")}</button>
+            <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" onClick={() => go("/admin/forms")}>{t("staffConsole.adminForms")}</button>
+            <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" data-testid="staff-nav-builder" onClick={() => go("/builder")}>{g05Text(locale, "g05.nav.builder")}</button>
+            <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" data-testid="staff-nav-contributions" onClick={() => go("/contributions")}>{g05Text(locale, "g05.nav.contributions")}</button>
+            <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" data-testid="staff-nav-reviews" onClick={() => go("/reviews")}>{g05Text(locale, "g05.nav.reviews")}</button>
+            <button type="button" className="a2a-btn a2a-btn-ghost a2a-btn-sm" onClick={() => go("/f/relocation")}>{t("staffConsole.applicantForm")}</button>
+          </div>
         </div>
       </div>
 
       {error ? (
-        <div role="alert" style={{ padding: 12, marginBottom: 16, background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", borderRadius: 6 }}>
-          {error}
+        <div role="alert" className="a2a-alert a2a-alert-danger">
+          <div className="a2a-row-between">
+            <span>{error}</span>
+            {!principalId ? (
+              <a className="a2a-btn a2a-btn-primary a2a-btn-sm" href={signInHref}>
+                {t("entry.signIn")} →
+              </a>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
       {message ? (
-        <div role="status" style={{ padding: 12, marginBottom: 16, background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#166534", borderRadius: 6 }}>
-          {message}
+        <div role="status" className="a2a-alert a2a-alert-success">
+          <div>{message}</div>
         </div>
       ) : null}
 
       {view === "staff-queue" ? (
-        <section>
+        <section className="a2a-card">
           <h2>{t("staffConsole.assignedCases", { count: filteredCases.length })}</h2>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }} data-testid="staff-inbox-toolbar">
+          <div className="a2a-row" data-testid="staff-inbox-toolbar">
             <input
               type="search"
+              className="a2a-input"
               data-testid="staff-inbox-search"
               placeholder={g05Text(locale, "g05.staff.searchPlaceholder")}
               aria-label={g05Text(locale, "g05.staff.searchPlaceholder")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              style={{ flex: "1 1 200px", padding: "6px 10px" }}
+              style={{ flex: "1 1 220px" }}
             />
             <select
+              className="a2a-select"
               data-testid="staff-inbox-status-filter"
               aria-label={t("staffConsole.col.status")}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              style={{ padding: "6px 10px" }}
+              style={{ width: "auto" }}
             >
-              <option value="">All</option>
+              <option value="">{allStatusLabel}</option>
               <option value="SUBMITTED">SUBMITTED</option>
               <option value="NEEDS_INFO">NEEDS_INFO</option>
               <option value="ACCEPTED">ACCEPTED</option>
             </select>
             <select
+              className="a2a-select"
               data-testid="staff-inbox-slug-filter"
               aria-label={t("staffConsole.col.form")}
               value={slugFilter}
               onChange={(e) => setSlugFilter(e.target.value)}
-              style={{ padding: "6px 10px" }}
+              style={{ width: "auto" }}
             >
-              <option value="">All forms</option>
+              <option value="">{allFormsLabel}</option>
               {distinctSlugs.map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}

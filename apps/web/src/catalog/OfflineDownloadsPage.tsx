@@ -417,6 +417,9 @@ function OfflineDownloadsPageInner({
       {/* 4. Installed Local Templates, Diff Compare & Selective Fork-Safe Upgrade (EX-07) */}
       <Card title={t("catalog.downloads.installedTitle")}>
         <div className="a2a-stack" data-testid="installed-templates-list">
+          {snapshot.installedTemplates.length === 0 ? (
+            <p className="a2a-small">{t("catalog.workspace.emptySection")}</p>
+          ) : null}
           {snapshot.installedTemplates.map((tpl) => {
             const diff = client.getUpstreamDiff(tpl.localId);
             const hasUpdate = Boolean(diff);

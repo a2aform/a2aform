@@ -11,9 +11,12 @@ import {
 import type { AgentCard } from "./types.ts";
 
 export function buildAgentCard(tenant: VerifiedTenantOrigin): AgentCard {
+  const cardName = /^a2a\s*form\b/i.test(tenant.displayName.trim())
+    ? `${tenant.displayName.trim()} Agent`
+    : `${tenant.displayName.trim()} A2A Form Agent`;
   return {
     protocolVersion: "1.0.1",
-    name: `${tenant.displayName} A2A Form Agent`,
+    name: cardName,
     description:
       "Prepare and track authorized form applications via A2A Form v0.1. Final submission always requires applicant confirmation in the browser.",
     url: `${tenant.origin}/a2a`,

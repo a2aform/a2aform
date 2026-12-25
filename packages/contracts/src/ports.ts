@@ -155,6 +155,10 @@ export interface WorkerEnv {
   CATALOG_VERIFY_PUBLIC_KEY?: string;
   /** G07: optional signing key ID for catalog package manifests in local/test mode. */
   CATALOG_SIGNING_KEY_ID?: string;
+  /** Staging/preview demo role sign-in & quick-publish enablement (never enabled when APP_ENV="production"). */
+  DEMO_ROLE_LOGIN?: string;
+  /** Optional default MCP tool profile ("core-v0.1" | "extended"). */
+  MCP_DEFAULT_PROFILE?: string;
 }
 
 /**

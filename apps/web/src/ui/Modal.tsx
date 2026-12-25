@@ -1,7 +1,11 @@
 import React, { useEffect, useId, useRef } from "react";
 import { useI18n } from "../i18n";
 import { Button } from "./Button";
+import { IconClose } from "./Icons";
 import type { ModalProps } from "./types";
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function Modal({
   open,
@@ -14,6 +18,7 @@ export function Modal({
 }: ModalProps): React.ReactElement | null {
   const { t } = useI18n();
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const previousScrollYRef = useRef<number>(0);
@@ -33,6 +38,29 @@ export function Modal({
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const nodes = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+        ).filter((el) => el.offsetParent !== null);
+        if (nodes.length === 0) {
+          e.preventDefault();
+          headingRef.current?.focus();
+          return;
+        }
+        const first = nodes[0]!;
+        const last = nodes[nodes.length - 1]!;
+        const active = document.activeElement;
+        if (e.shiftKey) {
+          if (active === first || !dialogRef.current.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !dialogRef.current.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -57,21 +85,23 @@ export function Modal({
       }}
     >
       <div
+        ref={dialogRef}
         className="a2a-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
       >
-        <div className="a2a-row-between">
+        <div className="a2a-modal-header a2a-row-between">
           <h2 id={titleId} ref={headingRef} tabIndex={-1}>
             {title}
           </h2>
           <Button variant="ghost" size="sm" onClick={onClose} aria-label={t("common.close")}>
-            {t("common.close")}
+            <IconClose size={15} />
+            <span>{t("common.close")}</span>
           </Button>
         </div>
-        <div className="a2a-stack">{children}</div>
-        {footer ? <div className="a2a-row">{footer}</div> : null}
+        <div className="a2a-modal-body a2a-stack">{children}</div>
+        {footer ? <div className="a2a-modal-footer a2a-row">{footer}</div> : null}
       </div>
     </div>
   );

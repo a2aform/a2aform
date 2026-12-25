@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { FixtureApplicantClient, type AgentGrant, type Case } from "../applicant";
+import { createHttpApplicantClient } from "../lib/http-applicant-client";
 import { resolveLocalizedText, useI18n } from "../i18n";
 import {
   AlertBanner,
@@ -10,6 +11,7 @@ import {
   ReceiptCard,
   StatusBadge,
 } from "../ui";
+import { IconUser } from "../ui/Icons";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
 import { ContributionModal } from "./ContributionModal";
@@ -64,12 +66,16 @@ function UserWorkspacePageInner({
   const { locale, t, formatDateTime } = useI18n();
   const catalogClient = useMemo(() => injectedClient ?? getSharedCatalogClient(), [injectedClient]);
   const applicantClient = useMemo(
-    () => new FixtureApplicantClient({ initialSignedIn: true, seedTraceDraft: true }),
-    [],
+    () =>
+      injectedClient
+        ? new FixtureApplicantClient({ initialSignedIn: true, seedTraceDraft: true })
+        : createHttpApplicantClient(),
+    [injectedClient],
   );
 
   const [activeTab, setActiveTab] = useState<WorkspaceSectionId>(() => normalizeSection(section));
   const [snapshot, setSnapshot] = useState(() => catalogClient.getSnapshot());
+  const [signedIn, setSignedIn] = useState<boolean>(Boolean(injectedClient));
   const [cases, setCases] = useState<Case[]>([]);
   const [grants, setGrants] = useState<AgentGrant[]>([]);
   const [contribOpen, setContribOpen] = useState(false);
@@ -82,14 +88,30 @@ function UserWorkspacePageInner({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const summaries = await applicantClient.listMyCases("relocation", locale);
-      const detailed = await Promise.all(
-        summaries.map((s) => applicantClient.getCase(s.caseId, locale)),
-      );
-      const grantList = await applicantClient.listGrants();
-      if (!cancelled) {
-        setCases(detailed);
-        setGrants(grantList);
+      try {
+        const sess = await applicantClient.getSession();
+        if (cancelled) return;
+        setSignedIn(Boolean(sess.signedIn));
+        if (!sess.signedIn) {
+          setCases([]);
+          setGrants([]);
+          return;
+        }
+        const summaries = await applicantClient.listMyCases("relocation", locale);
+        const detailed = await Promise.all(
+          summaries.map((s) => applicantClient.getCase(s.caseId, locale)),
+        );
+        const grantList = await applicantClient.listGrants();
+        if (!cancelled) {
+          setCases(detailed);
+          setGrants(grantList);
+        }
+      } catch {
+        if (!cancelled) {
+          setSignedIn(false);
+          setCases([]);
+          setGrants([]);
+        }
       }
     })();
     return () => {
@@ -129,8 +151,19 @@ function UserWorkspacePageInner({
       />
 
       <Card
+        title={t("catalog.workspace.title")}
+        subtitle={t("catalog.workspace.subtitle")}
         actions={
           <div className="a2a-row">
+            {!signedIn ? (
+              <a
+                className="a2a-btn a2a-btn-primary a2a-btn-sm"
+                href={`/auth/login?returnTo=${encodeURIComponent("/workspace")}&lang=${encodeURIComponent(locale)}`}
+              >
+                <IconUser size={14} />
+                <span>{t("entry.signIn")}</span>
+              </a>
+            ) : null}
             <Button
               variant="secondary"
               size="sm"
@@ -139,7 +172,7 @@ function UserWorkspacePageInner({
               {t("catalog.workspace.openRelocation")}
             </Button>
             <Button
-              variant="primary"
+              variant={signedIn ? "primary" : "secondary"}
               size="sm"
               data-testid="ws-new-contrib-btn"
               onClick={() => setContribOpen(true)}
@@ -149,10 +182,6 @@ function UserWorkspacePageInner({
           </div>
         }
       >
-        <div className="a2a-stack" style={{ gap: "4px" }}>
-          <h1>{t("catalog.workspace.title")}</h1>
-          <p className="a2a-small">{t("catalog.workspace.subtitle")}</p>
-        </div>
         <div className="a2a-tabs" role="tablist" aria-label={t("catalog.workspace.title")}>
           {ALL_SECTIONS.map((tab) => (
             <button

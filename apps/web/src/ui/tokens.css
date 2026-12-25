@@ -1,32 +1,40 @@
-/* A2A Form Design System Tokens — strictly aligned with docs/product/design-system.md */
+/* A2A Form Unified Design System Tokens (v2 Modern Single-Shell Edition) */
 :root {
-  /* Core palette (contrast >= 4.5:1 for text, >= 3:1 for controls & focus) */
-  --ink: #142F35;
+  /* Core surfaces & ink (WCAG AA/AAA verified) */
+  --ink: #0F1F24;
+  --ink-secondary: #334850;
+  --muted: #4C636B;
   --surface: #FFFFFF;
-  --muted: #486069;
-  --canvas: #F5F8F8;
+  --surface-subtle: #F2F6F7;
+  --canvas: #F7F9FA;
 
-  /* Single primary action color */
-  --action: #00655A;
-  --action-hover: #004D45;
+  /* Brand primary action (Deep Emerald Teal) */
+  --action: #0B6B5F;
+  --action-hover: #075349;
+  --action-soft: #E8F6F3;
   --action-ink: #FFFFFF;
 
-  /* Semantic status colors (never used alone without icon + text) */
-  --success: #145B3A;
-  --success-bg: #E5F7EC;
-  --info: #194D84;
-  --info-bg: #EDF5FF;
-  --attention: #7B4700;
-  --attention-bg: #FFF3D7;
-  --danger: #9D2235;
-  --danger-bg: #FFF0F1;
+  /* Semantic status palette (soft tinted fills, high-legibility foregrounds) */
+  --success: #0E623D;
+  --success-bg: #E7F7EF;
+  --info: #15528A;
+  --info-bg: #ECF4FC;
+  --attention: #854B00;
+  --attention-bg: #FEF4DE;
+  --danger: #A61E31;
+  --danger-bg: #FDEEEF;
 
-  /* Borders & keyboard focus */
-  --line: #657E85;
-  --line-subtle: #D5E0E2;
+  /* Borders, elevation & focus */
+  --line: #7B929A;
+  --line-subtle: #DFE6E9;
+  --border: #DFE6E9;
+  --a2a-border: #DFE6E9;
   --focus: #005FCC;
+  --shadow-xs: 0 1px 2px rgba(15, 31, 36, 0.04);
+  --shadow-sm: 0 2px 8px rgba(15, 31, 36, 0.05);
+  --shadow-md: 0 10px 28px rgba(15, 31, 36, 0.08);
 
-  /* Spacing scale: 4, 8, 12, 16, 24, 32, 48 px */
+  /* Spacing scale */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -36,35 +44,37 @@
   --space-8: 2rem;
   --space-12: 3rem;
 
-  /* Radius & hit target */
-  --radius: 0.5rem;
-  --hit-min: 2.75rem; /* 44px */
+  /* Radii & touch targets */
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --hit-min: 2.5rem; /* 40px crisp modern control height */
 
-  /* Typography — system sans-serif, respects document lang */
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans", sans-serif;
+  /* Multilingual CJK + Latin Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Hiragino Kaku Gothic ProN", "Noto Sans CJK SC", "Noto Sans JP", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 
-  --text-h1-size: 1.5rem;      /* 24px mobile */
-  --text-h1-lh: 2.125rem;      /* 34px mobile */
-  --text-h2-size: 1.25rem;     /* 20px */
-  --text-h2-lh: 1.875rem;      /* 30px */
-  --text-body-size: 1rem;      /* 16px */
-  --text-body-lh: 1.625rem;    /* 26px */
-  --text-small-size: 0.875rem; /* 14px */
-  --text-small-lh: 1.375rem;   /* 22px */
+  --text-h1-size: 1.5rem;
+  --text-h1-lh: 2.05rem;
+  --text-h2-size: 1.1875rem;
+  --text-h2-lh: 1.7rem;
+  --text-body-size: 0.9375rem;
+  --text-body-lh: 1.55rem;
+  --text-small-size: 0.8125rem;
+  --text-small-lh: 1.3rem;
 
   /* Layout widths */
-  --workspace-max: 1160px;
-  --form-max: 720px;
+  --workspace-max: 1280px;
+  --form-max: 760px;
   --evidence-min: 320px;
-  --side-pad: 1rem; /* 16px <768px */
+  --side-pad: 1rem;
 }
 
 @media (min-width: 768px) {
   :root {
-    --text-h1-size: 1.75rem;  /* 28px desktop */
-    --text-h1-lh: 2.375rem;   /* 38px desktop */
-    --side-pad: 1.5rem;       /* 24px 768-1023px */
+    --text-h1-size: 1.75rem;
+    --text-h1-lh: 2.25rem;
+    --side-pad: 1.5rem;
   }
 }
 
@@ -87,12 +97,19 @@ body {
   color: var(--ink);
   background-color: var(--canvas);
   overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--action);
+  text-underline-offset: 3px;
 }
 
 h1, h2, h3, h4 {
   margin: 0;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--ink);
+  letter-spacing: -0.015em;
   text-align: left;
 }
 
@@ -107,16 +124,21 @@ h2 {
 }
 
 h3 {
-  font-size: 1.0625rem;
-  line-height: 1.5rem;
+  font-size: 1rem;
+  line-height: 1.45rem;
 }
 
 p {
   margin: 0;
 }
 
+::placeholder {
+  color: #5C737B;
+  opacity: 1;
+}
+
 :focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 2.5px solid var(--focus);
   outline-offset: 2px;
 }
 

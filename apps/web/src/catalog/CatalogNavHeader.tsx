@@ -1,6 +1,7 @@
 import React from "react";
 import { useI18n } from "../i18n";
 import { AlertBanner, Badge, Button } from "../ui";
+import { IconPlus } from "../ui/Icons";
 import type { CatalogConnectionMode, CatalogDataSourceMode } from "./types";
 
 export type CatalogActiveTab =
@@ -25,105 +26,54 @@ export function navigatePath(to: string, onNavigate?: (to: string) => void): voi
     return;
   }
   if (typeof window !== "undefined") {
-    window.history.pushState({}, "", to);
+    const curLang = new URLSearchParams(window.location.search).get("lang");
+    const target =
+      curLang && !/[?&]lang=/.test(to)
+        ? `${to}${to.includes("?") ? "&" : "?"}lang=${encodeURIComponent(curLang)}`
+        : to;
+    window.history.pushState({}, "", target);
+    window.scrollTo({ top: 0 });
     window.dispatchEvent(new PopStateEvent("popstate"));
   }
 }
 
+/**
+ * Lightweight contextual status & action bar (the duplicate stacked second navbar and
+ * hardcoded synthetic_fallback debug banner have been retired into the unified 56px AppRouter header).
+ */
 export function CatalogNavHeader({
-  active,
   connectionMode,
-  dataSource,
   mirrorOrigin,
-  onNavigate,
   onOpenContribute,
-}: CatalogNavHeaderProps): React.ReactElement {
+}: CatalogNavHeaderProps): React.ReactElement | null {
   const { t } = useI18n();
+  const showOffline = connectionMode === "offline";
+  const showMirror = connectionMode === "mirror";
 
-  const items: Array<{ id: CatalogActiveTab; label: string; to: string }> = [
-    { id: "home", label: t("catalog.nav.home"), to: "/" },
-    { id: "catalog", label: t("catalog.nav.catalog"), to: "/catalog" },
-    { id: "simulate", label: t("catalog.nav.simulate"), to: "/simulate/us-ds160" },
-    { id: "workspace", label: t("catalog.nav.workspace"), to: "/workspace" },
-    { id: "downloads", label: t("catalog.nav.downloads"), to: "/downloads" },
-  ];
+  if (!showOffline && !showMirror && !onOpenContribute) {
+    return null;
+  }
 
   return (
-    <div className="a2a-stack" style={{ gap: "12px" }}>
-      <div
-        role="region"
-        className="a2a-cat-subnav"
-        aria-label={t("catalog.nav.label")}
-        data-testid="catalog-subnav"
-      >
-        <div className="a2a-cat-subnav-links">
-          {items.map((item) => (
-            <Button
-              key={item.id}
-              variant={active === item.id ? "primary" : "ghost"}
-              size="sm"
-              aria-current={active === item.id ? "page" : undefined}
-              data-testid={`cat-nav-${item.id}`}
-              onClick={() => navigatePath(item.to, onNavigate)}
-            >
-              {item.label}
-            </Button>
-          ))}
-          <Button
-            variant="ghost"
-            size="sm"
-            data-testid="cat-nav-relocation"
-            onClick={() => navigatePath("/f/relocation", onNavigate)}
-          >
-            {t("catalog.nav.relocation")}
-          </Button>
-        </div>
-
-        <div className="a2a-row" style={{ gap: "8px" }}>
-          {connectionMode === "offline" ? (
-            <Badge tone="attention" icon="⊘" testId="connection-mode-badge">
-              {t("catalog.downloads.mode.offline")}
-            </Badge>
-          ) : connectionMode === "mirror" ? (
-            <Badge tone="info" icon="⇄" testId="connection-mode-badge">
-              {t("catalog.source.mirrorApi", { origin: mirrorOrigin ?? "" })}
-            </Badge>
-          ) : null}
-
-          {onOpenContribute ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              data-testid="cat-nav-contribute"
-              onClick={onOpenContribute}
-            >
-              {t("catalog.nav.contribute")}
-            </Button>
-          ) : null}
-        </div>
+    <div className="a2a-row-between" style={{ gap: "10px" }}>
+      <div className="a2a-row" style={{ gap: "8px" }}>
+        {showOffline ? (
+          <AlertBanner
+            tone="attention"
+            role="status"
+            title={t("catalog.source.offlineActive")}
+          />
+        ) : showMirror ? (
+          <Badge tone="info" testId="connection-mode-badge">
+            {t("catalog.source.mirrorApi", { origin: mirrorOrigin ?? "" })}
+          </Badge>
+        ) : null}
       </div>
-
-      {connectionMode === "offline" ? (
-        <AlertBanner
-          tone="attention"
-          role="status"
-          title={t("catalog.source.offlineActive")}
-        />
-      ) : dataSource === "synthetic_fallback" ? (
-        <div
-          className="a2a-small"
-          role="status"
-          data-testid="synthetic-fallback-notice"
-          style={{
-            padding: "8px 12px",
-            background: "var(--info-bg)",
-            color: "var(--info)",
-            borderRadius: "var(--radius)",
-            border: "1px solid var(--line-subtle)",
-          }}
-        >
-          {t("catalog.source.syntheticFallback")}
-        </div>
+      {onOpenContribute ? (
+        <Button variant="secondary" size="sm" onClick={onOpenContribute}>
+          <IconPlus size={14} />
+          <span>{t("catalog.nav.contribute")}</span>
+        </Button>
       ) : null}
     </div>
   );

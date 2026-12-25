@@ -1,7 +1,9 @@
-import React from "react";
+import React, { useState } from "react";
+import { AiHandoffModal } from "../../catalog/AiHandoffModal";
 import { useI18n } from "../../i18n";
 import { getAnonymousModeNotice } from "../../identity/anonymous-notice";
 import { AlertBanner, Button, Card, StatusBadge } from "../../ui";
+import { IconSparkles } from "../../ui/Icons";
 import type { ApplicantSession, CaseSummary, Manifest } from "../types";
 import { isRelocationForm } from "../form-kind";
 
@@ -31,9 +33,14 @@ export function FormEntryView({
   onResumeCase,
 }: FormEntryViewProps): React.ReactElement {
   const { t, locale, formatDateTime, formatBytes } = useI18n();
+  const [aiModalOpen, setAiModalOpen] = useState(false);
   const anonymousNotice = session.kind === "ANONYMOUS" ? getAnonymousModeNotice(locale) : null;
   const activeCases = cases.filter((c) => c.status !== "WITHDRAWN");
   const primaryActive = activeCases[0];
+  const pageUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/f/${manifest.slug}`
+      : `https://a2aform.com/f/${manifest.slug}`;
 
   return (
     <div className="a2a-stack-lg">
@@ -72,9 +79,15 @@ export function FormEntryView({
             tone="info"
             title={t("entry.signIn")}
             actions={
-              <Button variant="primary" onClick={onSignIn} loading={loading}>
-                {t("entry.signIn")}
-              </Button>
+              <div className="a2a-row" style={{ gap: "8px" }}>
+                <Button variant="primary" onClick={onSignIn} loading={loading}>
+                  {t("entry.signIn")}
+                </Button>
+                <Button variant="secondary" onClick={() => setAiModalOpen(true)}>
+                  <IconSparkles size={14} />
+                  <span>AI / MCP</span>
+                </Button>
+              </div>
             }
           >
             <p>{t("entry.signInHint")}</p>
@@ -221,6 +234,14 @@ export function FormEntryView({
           ))}
         </dl>
       </Card>
+      <AiHandoffModal
+        open={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        pageUrl={pageUrl}
+        title={manifest.title}
+        purpose={manifest.purpose}
+        manifest={manifest}
+      />
     </div>
   );
 }

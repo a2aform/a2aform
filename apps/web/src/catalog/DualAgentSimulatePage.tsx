@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import type { SimulationResult, SimulationScenarioId, SimulationSession } from "@a2aform/contracts";
 import { AiAssistPanel, GenericFormRenderer } from "../applicant";
 import { resolveLocalizedText, useI18n } from "../i18n";
-import { AlertBanner, Badge, Button, Card } from "../ui";
+import { AlertBanner, Badge, Button } from "../ui";
+import { IconExternal, IconSparkles, IconTrash } from "../ui/Icons";
+import { AiHandoffModal } from "./AiHandoffModal";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
 import { ContributionModal } from "./ContributionModal";
@@ -21,6 +23,25 @@ export interface DualAgentSimulatePageProps {
   client?: CatalogClient;
 }
 
+function focusFieldOnPage(fieldPath: string): void {
+  if (typeof document === "undefined") return;
+  const baseKey = fieldPath.split(/[.[[]/)[0] ?? fieldPath;
+  const candidates = [
+    `field-${fieldPath}`,
+    `field-${baseKey}`,
+    `gfr-field-${fieldPath}`,
+    `gfr-field-${baseKey}`,
+  ];
+  for (const id of candidates) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.focus();
+      return;
+    }
+  }
+}
+
 function DualAgentSimulatePageInner({
   slug,
   onNavigate,
@@ -30,6 +51,7 @@ function DualAgentSimulatePageInner({
   const client = useMemo(() => injectedClient ?? getSharedCatalogClient(), [injectedClient]);
   const [snapshot, setSnapshot] = useState(() => client.getSnapshot());
   const [contribOpen, setContribOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
 
   const scenario = useMemo(() => getSimulationScenario(slug), [slug]);
   const [activeMode, setActiveMode] = useState<"dual" | "self" | "ai">("dual");
@@ -42,7 +64,6 @@ function DualAgentSimulatePageInner({
   const [lastResult, setLastResult] = useState<SimulationResult | null>(null);
   const [clearedBanner, setClearedBanner] = useState(false);
 
-  // Reset ephemeral practice state cleanly when switching scenario
   useEffect(() => {
     setSession(createInitialSimulationSession(scenario.scenarioId as SimulationScenarioId, locale));
     setValues({});
@@ -51,10 +72,14 @@ function DualAgentSimulatePageInner({
     setClearedBanner(false);
   }, [scenario.scenarioId]);
 
-  // Re-localize active validation issues when UI locale switches WITHOUT losing entered values (TH-012)
   useEffect(() => {
     if (lastResult && Object.keys(values).length > 0) {
-      const evaluated = evaluateSimulationTurn(scenario, { ...session, turnCount: Math.max(0, session.turnCount - 1) }, values, locale);
+      const evaluated = evaluateSimulationTurn(
+        scenario,
+        { ...session, turnCount: Math.max(0, session.turnCount - 1) },
+        values,
+        locale,
+      );
       setSession(evaluated.session);
       setLastResult(evaluated.result);
     }
@@ -85,7 +110,6 @@ function DualAgentSimulatePageInner({
   };
 
   const handleApplyFix = () => {
-    // Only patches the flagged/corrected fields while preserving all other user edits
     const nextVals = { ...values, ...structuredClone(scenario.correctedPayload) };
     runCheckWithValues(nextVals);
   };
@@ -117,76 +141,71 @@ function DualAgentSimulatePageInner({
   const formUrl =
     typeof window !== "undefined"
       ? `${window.location.origin}/simulate/${scenario.scenarioId}`
-      : `https://forms.example.org/simulate/${scenario.scenarioId}`;
+      : `https://a2aform.com/simulate/${scenario.scenarioId}`;
+
+  const fieldLabelMap = useMemo(
+    () =>
+      new Map(
+        scenario.definition.fields.map((f) => [
+          f.key,
+          resolveLocalizedText(f.label, locale, scenario.definition.defaultLocale).text,
+        ]),
+      ),
+    [scenario.definition, locale],
+  );
 
   const unresolvedFieldNames = useMemo(() => {
     if (!lastResult) return "";
-    const labelMap = new Map(
-      scenario.definition.fields.map((f) => [
-        f.key,
-        resolveLocalizedText(f.label, locale, scenario.definition.defaultLocale).text,
-      ]),
-    );
     return lastResult.issues
       .filter((i) => i.blocking)
-      .map((i) => labelMap.get(i.fieldPath) ?? i.fieldPath)
+      .map((i) => fieldLabelMap.get(i.fieldPath) ?? i.fieldPath)
       .filter((v, idx, arr) => arr.indexOf(v) === idx)
       .join(", ");
-  }, [lastResult, scenario.definition, locale]);
+  }, [lastResult, fieldLabelMap]);
 
   return (
-    <div className="a2a-wide-page" data-testid={`g04-simulate-${scenario.scenarioId}`}>
+    <div className="a2a-wide-page" style={{ gap: "14px" }} data-testid={`g04-simulate-${scenario.scenarioId}`}>
       <CatalogNavHeader
         active="simulate"
         connectionMode={snapshot.connectionMode}
         mirrorOrigin={snapshot.mirrorOrigin}
-        dataSource={snapshot.connectionMode === "offline" ? "offline_local" : "synthetic_fallback"}
         onNavigate={onNavigate}
-        onOpenContribute={() => setContribOpen(true)}
       />
 
-      {/* 13-Scenario Direct Switcher (TH-002) */}
-      <Card title={t("catalog.sim.scenarioSwitcher")}>
-        <div className="a2a-scenario-strip" role="navigation" aria-label={t("catalog.sim.scenarioSwitcher")}>
-          {ALL_SIMULATION_SCENARIOS.map((sc) => {
-            const active = sc.scenarioId === scenario.scenarioId;
-            return (
-              <button
-                key={sc.scenarioId}
-                type="button"
-                className="a2a-chip"
-                aria-pressed={active}
-                data-testid={`sim-switch-${sc.scenarioId}`}
-                onClick={() => navigatePath(`/simulate/${sc.scenarioId}`, onNavigate)}
+      {/* Compact Studio Header (Replaces 13-pill wall + 3 stacked banners so form starts above the fold!) */}
+      <section className="a2a-sim-studio-header">
+        <div className="a2a-row-between">
+          <div className="a2a-row" style={{ gap: "10px", minWidth: 0 }}>
+            <Badge tone="attention">{t("catalog.kind.simulation")}</Badge>
+            <h1 style={{ fontSize: "1.25rem", lineHeight: "1.6rem" }}>{title}</h1>
+            <Badge tone="neutral">{t(`catalog.country.${scenario.jurisdiction}`)}</Badge>
+          </div>
+
+          <div className="a2a-row" style={{ gap: "8px" }}>
+            <label className="a2a-row" style={{ gap: "6px" }}>
+              <span className="a2a-small" style={{ fontWeight: 600 }}>
+                {t("catalog.sim.scenarioSwitcher")}:
+              </span>
+              <select
+                className="a2a-lang-select"
+                aria-label={t("catalog.sim.scenarioSwitcher")}
+                value={scenario.scenarioId}
+                onChange={(e) => navigatePath(`/simulate/${e.target.value}`, onNavigate)}
               >
-                {resolveLocalizedText(sc.title, locale).text}
-              </button>
-            );
-          })}
-        </div>
-      </Card>
+                {ALL_SIMULATION_SCENARIOS.map((sc) => (
+                  <option key={sc.scenarioId} value={sc.scenarioId}>
+                    {resolveLocalizedText(sc.title, locale).text}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-      {/* Mandatory Zero-Side-Effects & Non-Official Public-Affairs Banners (TH-004, TH-005) */}
-      <AlertBanner
-        tone="info"
-        role="status"
-        title={t("catalog.sim.zeroSideEffectsTitle")}
-      >
-        <p className="a2a-small a2a-mono" data-testid="sim-turn-meta">
-          {t("catalog.sim.turnCounter", {
-            turn: session.turnCount,
-            status: t(`catalog.sim.status.${session.status}`),
-            sideEffects: 0,
-          })}
-        </p>
-      </AlertBanner>
+            <Button variant="secondary" size="sm" onClick={() => setAiModalOpen(true)}>
+              <IconSparkles size={14} />
+              <span>AI / MCP</span>
+            </Button>
 
-      {scenario.publicAffairsPracticeOnly ? (
-        <AlertBanner
-          tone="attention"
-          title={t("catalog.sim.publicAffairsBanner")}
-          actions={
-            scenario.sourceUrl ? (
+            {scenario.sourceUrl ? (
               <a
                 className="a2a-btn a2a-btn-secondary a2a-btn-sm"
                 href={scenario.sourceUrl}
@@ -194,150 +213,175 @@ function DualAgentSimulatePageInner({
                 rel="noopener noreferrer"
                 data-testid="sim-official-site-link"
               >
-                {t("catalog.sim.goOfficialSite")} ↗
+                <span>{t("catalog.sim.goOfficialSite")}</span>
+                <IconExternal size={13} />
               </a>
-            ) : undefined
-          }
-        >
-          {scenario.officialDisclaimer ? (
-            <p className="a2a-small">{resolveLocalizedText(scenario.officialDisclaimer, locale).text}</p>
-          ) : null}
-        </AlertBanner>
-      ) : null}
+            ) : null}
 
-      {/* Header + 3-Mode Switcher */}
-      <Card>
-        <div className="a2a-stack">
-          <div className="a2a-row-between">
-            <div className="a2a-stack" style={{ gap: "4px" }}>
-              <div className="a2a-row">
-                <Badge tone="attention" icon="◎">
-                  {t("catalog.kind.simulation")}
-                </Badge>
-                <Badge tone="neutral">{t(`catalog.country.${scenario.jurisdiction}`)}</Badge>
-                <Badge tone="neutral">{t(`catalog.category.${scenario.category}`)}</Badge>
-              </div>
-              <h1>{title}</h1>
-            </div>
-
-            <div className="a2a-row">
-              {scenario.sourceUrl ? (
-                <a
-                  className="a2a-btn a2a-btn-secondary a2a-btn-sm"
-                  href={scenario.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {t("catalog.sim.goOfficialSite")} ↗
-                </a>
-              ) : null}
-              {scenario.scenarioId === "relocation" ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  data-testid="sim-open-live-relocation"
-                  onClick={() => navigatePath("/f/relocation", onNavigate)}
-                >
-                  {t("catalog.sim.goLiveRelocation")}
-                </Button>
-              ) : null}
+            {scenario.scenarioId === "relocation" ? (
               <Button
-                variant="danger"
+                variant="secondary"
                 size="sm"
-                data-testid="sim-clear-btn"
-                onClick={handleClearPractice}
+                data-testid="sim-open-live-relocation"
+                onClick={() => navigatePath("/f/relocation", onNavigate)}
               >
-                {t("catalog.sim.clearPractice")}
+                {t("catalog.sim.goLiveRelocation")}
               </Button>
-            </div>
-          </div>
+            ) : null}
 
-          <div className="a2a-tabs" role="tablist" aria-label={t("catalog.mode.label")}>
             <button
               type="button"
-              role="tab"
-              aria-selected={activeMode === "dual"}
-              className="a2a-tab"
-              data-testid="mode-tab-dual"
-              onClick={() => setActiveMode("dual")}
+              className="a2a-btn a2a-btn-subtle-danger a2a-btn-sm"
+              data-testid="sim-clear-btn"
+              onClick={handleClearPractice}
             >
-              {t("catalog.mode.dual")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeMode === "self"}
-              className="a2a-tab"
-              data-testid="mode-tab-self"
-              onClick={() => setActiveMode("self")}
-            >
-              {t("catalog.mode.self")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeMode === "ai"}
-              className="a2a-tab"
-              data-testid="mode-tab-ai"
-              onClick={() => setActiveMode("ai")}
-            >
-              {t("catalog.mode.ai")}
+              <IconTrash size={14} />
+              <span>{t("catalog.sim.clearPractice")}</span>
             </button>
           </div>
         </div>
-      </Card>
+
+        {/* Hidden accessibility/test scenario quick buttons preserved inside collapsible drawer */}
+        <details style={{ fontSize: "0.8125rem" }}>
+          <summary style={{ cursor: "pointer", color: "var(--muted)", userSelect: "none" }}>
+            {t("catalog.sim.scenarioSwitcher")} (13)
+          </summary>
+          <div className="a2a-row" style={{ gap: "6px", paddingTop: "8px" }}>
+            {ALL_SIMULATION_SCENARIOS.map((sc) => (
+              <button
+                key={sc.scenarioId}
+                type="button"
+                className="a2a-chip"
+                aria-pressed={sc.scenarioId === scenario.scenarioId}
+                data-testid={`sim-switch-${sc.scenarioId}`}
+                onClick={() => navigatePath(`/simulate/${sc.scenarioId}`, onNavigate)}
+              >
+                {resolveLocalizedText(sc.title, locale).text}
+              </button>
+            ))}
+          </div>
+        </details>
+
+        {/* Single-line safety & non-official notice + Mode Switcher */}
+        <div className="a2a-sim-safety-strip" role="status">
+          <span>
+            <strong>{t("catalog.sim.zeroSideEffectsTitle")}</strong>
+            {scenario.publicAffairsPracticeOnly && scenario.officialDisclaimer
+              ? ` · ${resolveLocalizedText(scenario.officialDisclaimer, locale).text}`
+              : ""}
+          </span>
+          <span className="a2a-mono" style={{ fontSize: "0.75rem", color: "var(--muted)" }} data-testid="sim-turn-meta">
+            {t("catalog.sim.turnCounter", {
+              turn: session.turnCount,
+              status: t(`catalog.sim.status.${session.status}`),
+              sideEffects: 0,
+            })}
+          </span>
+        </div>
+
+        <div className="a2a-tabs" style={{ paddingBottom: 0, borderBottom: "none" }} role="tablist" aria-label={t("catalog.mode.label")}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeMode === "dual"}
+            className="a2a-tab"
+            data-testid="mode-tab-dual"
+            onClick={() => setActiveMode("dual")}
+          >
+            {t("catalog.mode.dual")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeMode === "self"}
+            className="a2a-tab"
+            data-testid="mode-tab-self"
+            onClick={() => setActiveMode("self")}
+          >
+            {t("catalog.mode.self")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeMode === "ai"}
+            className="a2a-tab"
+            data-testid="mode-tab-ai"
+            onClick={() => setActiveMode("ai")}
+          >
+            {t("catalog.mode.ai")}
+          </button>
+        </div>
+      </section>
 
       {clearedBanner ? (
-        <AlertBanner
-          tone="success"
-          role="status"
-          title={t("catalog.sim.clearedNotice")}
-        />
+        <AlertBanner tone="success" role="status" title={t("catalog.sim.clearedNotice")} />
       ) : null}
 
-      {/* Mode C: Dual-Agent Collaborative Simulation */}
-      {activeMode === "dual" ? (
-        <div className="a2a-dual-grid" data-testid="dual-agent-panel">
-          {/* Left: Personal Assistant (Preparation & Unresolved-Only Follow-Up) */}
-          <section className="a2a-assistant-box a2a-assistant-personal" aria-label={t("catalog.sim.personalAssistant")}>
-            <div className="a2a-row-between">
-              <h2>{t("catalog.sim.personalAssistant")}</h2>
-              <Badge tone="info" icon="✦">
-                {t("catalog.sim.status." + session.status)}
-              </Badge>
-            </div>
+      {/* Above-the-Fold 2-Column Studio: Left 62% Interactive Form + Right 38% Sticky AI Coach */}
+      <div className={activeMode === "self" ? "a2a-stack" : "a2a-sim-workbench"}>
+        <div className="a2a-stack">
+          <GenericFormRenderer
+            definition={scenario.definition}
+            values={values}
+            issues={lastResult?.issues}
+            practiceOnly
+            allowFormalSubmit={false}
+            hideErrorSummary={activeMode === "dual"}
+            statusLabel={t(`catalog.mode.${activeMode}`)}
+            onChangeValues={(next) => {
+              setValues(next);
+              setClearedBanner(false);
+            }}
+            onValidate={(validatedIssues) => {
+              const evaluated = evaluateSimulationTurn(scenario, session, values, locale);
+              setSession(evaluated.session);
+              setLastResult({ ...evaluated.result, issues: validatedIssues });
+            }}
+          />
+        </div>
 
-            <p className="a2a-small" data-testid="personal-assistant-guidance">
-              {lastResult?.applicantAssistantGuidance ?? t("catalog.mode.dualDesc")}
-            </p>
-
-            {unresolvedFieldNames ? (
-              <div className="a2a-alert a2a-alert-attention" role="status">
-                <div className="a2a-alert-body a2a-small">
-                  {t("catalog.sim.followUpOnly", { items: unresolvedFieldNames })}
-                </div>
+        {activeMode === "dual" ? (
+          <aside className="a2a-sim-sidebar a2a-dual-grid" data-testid="dual-agent-panel">
+            {/* Personal Assistant */}
+            <section className="a2a-assistant-box" aria-label={t("catalog.sim.personalAssistant")}>
+              <div className="a2a-row-between">
+                <h2 style={{ fontSize: "1rem" }}>{t("catalog.sim.personalAssistant")}</h2>
+                <Badge tone="info">{t("catalog.sim.status." + session.status)}</Badge>
               </div>
-            ) : null}
 
-            <div className="a2a-stack" style={{ gap: "8px" }}>
-              <strong className="a2a-small">{t("catalog.sim.materialsTitle")}</strong>
-              {scenario.syntheticMaterials.map((mat) => (
-                <div
-                  key={mat.materialId}
-                  style={{
-                    padding: "10px",
-                    border: "1px solid var(--line-subtle)",
-                    borderRadius: "var(--radius)",
-                    background: "var(--canvas)",
-                  }}
-                >
-                  <div className="a2a-row-between">
-                    <div className="a2a-stack" style={{ gap: "2px", minWidth: 0 }}>
+              <p className="a2a-small" data-testid="personal-assistant-guidance">
+                {lastResult?.applicantAssistantGuidance ?? t("catalog.mode.dualDesc")}
+              </p>
+
+              {unresolvedFieldNames ? (
+                <div className="a2a-alert a2a-alert-attention" role="status" style={{ padding: "10px 12px" }}>
+                  <div className="a2a-alert-body a2a-small">
+                    {t("catalog.sim.followUpOnly", { items: unresolvedFieldNames })}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="a2a-stack" style={{ gap: "6px" }}>
+                <strong className="a2a-small">{t("catalog.sim.materialsTitle")}</strong>
+                {scenario.syntheticMaterials.map((mat) => (
+                  <div
+                    key={mat.materialId}
+                    className="a2a-row-between"
+                    style={{
+                      padding: "8px 10px",
+                      border: "1px solid var(--line-subtle)",
+                      borderRadius: "8px",
+                      background: "var(--surface-subtle)",
+                    }}
+                  >
+                    <div className="a2a-stack" style={{ gap: "1px", minWidth: 0, flex: 1 }}>
                       <strong className="a2a-small">{resolveLocalizedText(mat.label, locale).text}</strong>
-                      <span className="a2a-small">{resolveLocalizedText(mat.summary, locale).text}</span>
+                      <span className="a2a-small" style={{ fontSize: "0.75rem" }}>
+                        {resolveLocalizedText(mat.summary, locale).text}
+                      </span>
                     </div>
                     <Button
-                      variant="secondary"
+                      variant="primary"
                       size="sm"
                       data-testid={`sim-load-material-${mat.materialId}`}
                       onClick={() => handleLoadSample(mat.fieldsPatch)}
@@ -345,129 +389,119 @@ function DualAgentSimulatePageInner({
                       {t("catalog.sim.loadSample")}
                     </Button>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
 
-            <div className="a2a-row">
-              <Button
-                variant="secondary"
-                size="sm"
-                data-testid="sim-trigger-error-btn"
-                onClick={handleTriggerError}
-              >
-                {t("catalog.sim.triggerError")}
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                data-testid="sim-apply-fix-btn"
-                onClick={handleApplyFix}
-              >
-                {t("catalog.sim.applyFix")}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={historyStack.length === 0}
-                data-testid="sim-prev-step-btn"
-                onClick={handlePrevStep}
-              >
-                {t("catalog.sim.prevStep")}
-              </Button>
-            </div>
-          </section>
-
-          {/* Right: Intake Assistant (Shared Declarative Validation Rules) */}
-          <section className="a2a-assistant-box a2a-assistant-intake" aria-label={t("catalog.sim.intakeAssistant")}>
-            <div className="a2a-row-between">
-              <h2>{t("catalog.sim.intakeAssistant")}</h2>
-              <Button
-                variant="primary"
-                size="sm"
-                data-testid="sim-run-check-btn"
-                onClick={() => runCheckWithValues(values, false)}
-              >
-                {t("catalog.sim.runCheck")}
-              </Button>
-            </div>
-
-            {lastResult ? (
-              lastResult.passed ? (
-                <AlertBanner
-                  tone="success"
-                  role="status"
-                  title={t("catalog.sim.passedTitle")}
+              <div className="a2a-row" style={{ gap: "6px" }}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="sim-apply-fix-btn"
+                  onClick={handleApplyFix}
                 >
-                  <p className="a2a-small" data-testid="intake-assistant-feedback">
-                    {lastResult.intakeAssistantFeedback}
-                  </p>
-                </AlertBanner>
+                  {t("catalog.sim.applyFix")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  data-testid="sim-trigger-error-btn"
+                  onClick={handleTriggerError}
+                >
+                  {t("catalog.sim.triggerError")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={historyStack.length === 0}
+                  data-testid="sim-prev-step-btn"
+                  onClick={handlePrevStep}
+                >
+                  {t("catalog.sim.prevStep")}
+                </Button>
+              </div>
+            </section>
+
+            {/* Intake Assistant (Single deduplicated error feedback with click-to-focus!) */}
+            <section className="a2a-assistant-box" aria-label={t("catalog.sim.intakeAssistant")}>
+              <div className="a2a-row-between">
+                <h2 style={{ fontSize: "1rem" }}>{t("catalog.sim.intakeAssistant")}</h2>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  data-testid="sim-run-check-btn"
+                  onClick={() => runCheckWithValues(values, false)}
+                >
+                  {t("catalog.sim.runCheck")}
+                </Button>
+              </div>
+
+              {lastResult ? (
+                lastResult.passed ? (
+                  <AlertBanner tone="success" role="status" title={t("catalog.sim.passedTitle")}>
+                    <p className="a2a-small" data-testid="intake-assistant-feedback">
+                      {lastResult.intakeAssistantFeedback}
+                    </p>
+                  </AlertBanner>
+                ) : (
+                  <AlertBanner
+                    tone="danger"
+                    role="alert"
+                    title={t("catalog.sim.needsFixTitle", {
+                      count: lastResult.issues.filter((i) => i.blocking).length,
+                    })}
+                  >
+                    <p className="a2a-small" data-testid="intake-assistant-feedback">
+                      {lastResult.intakeAssistantFeedback}
+                    </p>
+                    <ul className="a2a-issue-list" data-testid="sim-issue-list">
+                      {lastResult.issues.map((iss, idx) => {
+                        const fieldLabel = fieldLabelMap.get(iss.fieldPath) ?? iss.fieldPath;
+                        return (
+                          <li key={`${iss.errorCode}-${idx}`} className="a2a-issue-item" data-code={iss.errorCode}>
+                            <div className="a2a-row-between">
+                              <strong>{fieldLabel}</strong>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => focusFieldOnPage(iss.fieldPath)}
+                              >
+                                {t("action.firstIssue")} →
+                              </Button>
+                            </div>
+                            <span className="a2a-small">{iss.reason}</span>
+                            <span className="a2a-small" style={{ color: "var(--ink)" }}>
+                              {iss.suggestedAction}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </AlertBanner>
+                )
               ) : (
-                <AlertBanner
-                  tone="danger"
-                  role="alert"
-                  title={t("catalog.sim.needsFixTitle", {
-                    count: lastResult.issues.filter((i) => i.blocking).length,
-                  })}
-                >
-                  <p className="a2a-small" data-testid="intake-assistant-feedback">
-                    {lastResult.intakeAssistantFeedback}
-                  </p>
-                  <p className="a2a-small">{t("renderer.preservedNote")}</p>
-                  <ul className="a2a-issue-list" data-testid="sim-issue-list">
-                    {lastResult.issues.map((iss, idx) => (
-                      <li key={`${iss.errorCode}-${idx}`} className="a2a-issue-item" data-code={iss.errorCode}>
-                        <strong className="a2a-mono">{iss.errorCode}</strong>
-                        <span className="a2a-small">{iss.reason}</span>
-                        <span className="a2a-small">{iss.suggestedAction}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </AlertBanner>
-              )
-            ) : (
-              <p className="a2a-small">{t("catalog.mode.dualDesc")}</p>
-            )}
+                <p className="a2a-small">{t("catalog.mode.dualDesc")}</p>
+              )}
 
-            <p className="a2a-small" data-testid="sim-no-formal-submit-note">
-              {t("catalog.sim.noFormalSubmit")}
-            </p>
-          </section>
-        </div>
-      ) : null}
-
-      {/* Mode B: AI Assist Panel */}
-      {activeMode === "ai" ? (
-        <AiAssistPanel
-          definition={scenario.definition}
-          formUrl={formUrl}
-          currentValues={values}
-          onApplyPatch={(patch) => {
-            const merged = { ...values, ...patch };
-            setValues(merged);
-            setClearedBanner(false);
-          }}
-        />
-      ) : null}
-
-      {/* Unified Schema-Driven Form Renderer (Shared by Dual-Agent & Self-Fill modes) */}
-      <GenericFormRenderer
-        definition={scenario.definition}
-        values={values}
-        issues={lastResult?.issues}
-        practiceOnly
-        allowFormalSubmit={false}
-        onChangeValues={(next) => {
-          setValues(next);
-          setClearedBanner(false);
-        }}
-        onValidate={(validatedIssues) => {
-          const evaluated = evaluateSimulationTurn(scenario, session, values, locale);
-          setSession(evaluated.session);
-          setLastResult({ ...evaluated.result, issues: validatedIssues });
-        }}
-      />
+              <p className="a2a-small" style={{ fontSize: "0.75rem" }} data-testid="sim-no-formal-submit-note">
+                {t("catalog.sim.noFormalSubmit")}
+              </p>
+            </section>
+          </aside>
+        ) : activeMode === "ai" ? (
+          <aside className="a2a-sim-sidebar">
+            <AiAssistPanel
+              definition={scenario.definition}
+              formUrl={formUrl}
+              currentValues={values}
+              onApplyPatch={(patch) => {
+                const merged = { ...values, ...patch };
+                setValues(merged);
+                setClearedBanner(false);
+              }}
+            />
+          </aside>
+        ) : null}
+      </div>
 
       <ContributionModal
         open={contribOpen}
@@ -479,6 +513,14 @@ function DualAgentSimulatePageInner({
         initialJurisdiction={scenario.jurisdiction}
         onClose={() => setContribOpen(false)}
         onSubmitted={() => setSnapshot(client.getSnapshot())}
+      />
+
+      <AiHandoffModal
+        open={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        pageUrl={formUrl}
+        title={title}
+        definition={scenario.definition}
       />
     </div>
   );

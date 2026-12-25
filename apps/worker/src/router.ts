@@ -98,6 +98,37 @@ export function formLinkTags(manifestHref: string): string {
   ].join("\n  ");
 }
 
+/**
+ * Resolves the machine-readable JSON discovery endpoint for any public SPA page
+ * so AI agents & non-JS crawlers never face an empty `<div id="root"></div>`.
+ */
+export function resolveSpaDiscoveryHref(pathname: string, url: URL): string | null {
+  const formMatch = pathname.match(/^\/f\/([a-z0-9][a-z0-9-]{0,79})$/);
+  if (formMatch?.[1]) return `/api/v1/forms/${formMatch[1]}/manifest`;
+  if (pathname === "/" || pathname === "/catalog" || pathname === "/catalog/") {
+    return `/api/v1/catalog${url.search || ""}`;
+  }
+  if (pathname === "/downloads" || pathname === "/downloads/") {
+    return "/api/v1/catalog/manifest";
+  }
+  const catItemMatch = pathname.match(/^\/(?:catalog|templates)\/([A-Za-z0-9._-]{1,120})$/);
+  if (catItemMatch?.[1]) {
+    return `/api/v1/catalog/${encodeURIComponent(catItemMatch[1])}`;
+  }
+  const simMatch = pathname.match(/^\/simulate\/([A-Za-z0-9._-]{1,120})$/);
+  if (simMatch?.[1]) {
+    return `/api/v1/agent/discover?url=${encodeURIComponent(`${url.origin}${pathname}`)}`;
+  }
+  return null;
+}
+
+function prefersExplicitJsonOverHtml(request: Request): boolean {
+  if (request.method.toUpperCase() !== "GET") return false;
+  if ((request.headers.get("sec-fetch-dest") ?? "").toLowerCase() === "document") return false;
+  const accept = (request.headers.get("accept") ?? "").toLowerCase();
+  return accept.includes("application/json") && !accept.includes("text/html") && !accept.includes("*/*");
+}
+
 const SPA_HTML_LANGS = new Set(["zh-CN", "en", "ja", "es"]);
 
 /**
@@ -204,7 +235,7 @@ export function createWorkerHandler(
   const clock = deps.clock ?? systemClock;
   const idGen = deps.idGen ?? cryptoIdGenerator;
 
-  return {
+  const handler: ExportedHandler<WorkerEnv> = {
     async fetch(
       request: Request,
       env: WorkerEnv,
@@ -445,6 +476,25 @@ export function createWorkerHandler(
               headers: { allow: "GET, HEAD" },
             });
           }
+
+          const discoveryHref = !isStaticAssetPath(pathname) ? resolveSpaDiscoveryHref(pathname, url) : null;
+          if (discoveryHref && prefersExplicitJsonOverHtml(request)) {
+            const internalUrl = new URL(discoveryHref, url.origin);
+            const subReq = new Request(internalUrl.toString(), {
+              method: "GET",
+              headers: request.headers,
+            });
+            const subRes = await handler.fetch!(subReq as unknown as Parameters<NonNullable<ExportedHandler<WorkerEnv>["fetch"]>>[0], env, ctx);
+            const jsonHeaders = new Headers(subRes.headers);
+            jsonHeaders.set("link", formLinkHeader(discoveryHref));
+            addVary(jsonHeaders, ["Accept"]);
+            return new Response(subRes.body, {
+              status: subRes.status,
+              statusText: subRes.statusText,
+              headers: jsonHeaders,
+            });
+          }
+
           if (!env.ASSETS) {
             throw new AppError(
               "SERVICE_UNAVAILABLE",
@@ -481,18 +531,17 @@ export function createWorkerHandler(
             if ((headers.get("content-type") ?? "").includes("text/html") && spaChoice) {
               addVary(headers, spaChoice.vary);
             }
-            const formMatch = pathname.match(/^\/f\/([a-z0-9][a-z0-9-]{0,79})$/);
-            if (formMatch?.[1]) {
-              const manifestHref = `/api/v1/forms/${formMatch[1]}/manifest`;
-              headers.set("link", formLinkHeader(manifestHref));
+            if (discoveryHref) {
+              headers.set("link", formLinkHeader(discoveryHref));
               const ct = headers.get("content-type") ?? "";
               if (ct.includes("text/html") && method === "GET") {
                 const html = applySpaHtmlLang(await assetRes.text(), spaLang);
-                const linkTag = formLinkTags(manifestHref);
+                const linkTag = formLinkTags(discoveryHref);
                 const injected = html.includes("</head>")
                   ? html.replace("</head>", `  ${linkTag}\n  </head>`)
                   : `${linkTag}\n${html}`;
                 headers.delete("content-length");
+                headers.delete("etag");
                 return new Response(injected, {
                   status: assetRes.status,
                   statusText: assetRes.statusText,
@@ -558,4 +607,5 @@ export function createWorkerHandler(
       await deps.jobs.sweep(controller, env, ctx);
     },
   };
+  return handler;
 }
