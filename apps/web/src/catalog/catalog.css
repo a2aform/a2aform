@@ -32,7 +32,8 @@
 
 /* Search Focus Hero (restrained, intent-driven, zero vanity counters) */
 .a2a-search-panel {
-  background: linear-gradient(180deg, #FFFFFF 0%, #F1F7F6 100%);
+  background-color: var(--surface, #FFFFFF);
+  background-image: linear-gradient(180deg, #FFFFFF 0%, #F1F7F6 100%);
   border: 1px solid var(--line-subtle);
   border-radius: calc(var(--radius) + 4px);
   padding: var(--space-6);
