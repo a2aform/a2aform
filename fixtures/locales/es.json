@@ -285,6 +285,7 @@
   "admin.type.number": "Número",
   "admin.type.boolean": "Sí/No",
   "admin.type.select": "Opción única",
+  "admin.type.textarea": "Texto multilínea",
   "admin.type.attachment": "Adjunto",
   "admin.media.pdf": "PDF",
   "admin.media.jpeg": "Imagen JPEG",
