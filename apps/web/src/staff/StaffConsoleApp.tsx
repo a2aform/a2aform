@@ -464,10 +464,10 @@ export function StaffConsoleApp({
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
-            <a href="/api/v1/staff/inbox/export?format=csv" data-testid="staff-export-csv" className="a2a-btn a2a-btn-secondary a2a-btn-sm">
+            <a href="/api/v1/staff/inbox/export?format=csv" data-testid="staff-export-csv" className="a2a-btn a2a-btn-secondary">
               {g05Text(locale, "g05.staff.exportCsv")}
             </a>
-            <a href="/api/v1/staff/inbox/export?format=json" data-testid="staff-export-json" className="a2a-btn a2a-btn-secondary a2a-btn-sm">
+            <a href="/api/v1/staff/inbox/export?format=json" data-testid="staff-export-json" className="a2a-btn a2a-btn-secondary">
               {g05Text(locale, "g05.staff.exportJson")}
             </a>
           </div>

@@ -6,6 +6,7 @@ import {
   useI18n,
 } from "../i18n";
 import { AlertBanner, Button, Card } from "../ui";
+import { IconPlus, IconSearch } from "../ui/Icons";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
 import { ContributionModal } from "./ContributionModal";
@@ -227,7 +228,7 @@ function GlobalCatalogPageInner({
             ) : null}
           </div>
 
-          <p className="a2a-small">{purpose}</p>
+          <p className="a2a-small a2a-clamp-3">{purpose}</p>
 
           <p className="a2a-small a2a-tabular" style={{ fontSize: "0.75rem" }}>
             {t(`catalog.country.${item.country}`)} · {t(`catalog.category.${item.category}`)} ·{" "}
@@ -303,7 +304,15 @@ function GlobalCatalogPageInner({
         <div className="a2a-stack">
           <div className="a2a-row-between">
             <h1>{t("catalog.nav.catalog")}</h1>
-            <div className="a2a-row">
+            <div className="a2a-row" style={{ gap: "8px" }}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setContribOpen(true)}
+              >
+                <IconPlus size={14} />
+                <span>{t("catalog.nav.contribute")}</span>
+              </Button>
               <Button
                 variant={viewMode === "grid" ? "primary" : "secondary"}
                 size="sm"
@@ -355,7 +364,8 @@ function GlobalCatalogPageInner({
               onChange={(e) => updateFilter({ q: e.target.value })}
             />
             <Button type="submit" variant="primary" data-testid="catalog-search-btn">
-              {t("catalog.home.searchAction")}
+              <IconSearch size={16} />
+              <span>{t("catalog.home.searchAction")}</span>
             </Button>
           </form>
 

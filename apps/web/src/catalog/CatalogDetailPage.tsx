@@ -7,7 +7,7 @@ import {
 } from "../i18n";
 import { AiAssistPanel, GenericFormRenderer } from "../applicant";
 import { AlertBanner, Badge, Button, Card, DiffTable, Modal } from "../ui";
-import { IconSparkles } from "../ui/Icons";
+import { IconPlus, IconSparkles } from "../ui/Icons";
 import { AiHandoffModal } from "./AiHandoffModal";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
@@ -186,6 +186,17 @@ function CatalogDetailPageInner({
           <Button variant="primary" size="sm" onClick={() => setAiModalOpen(true)}>
             <IconSparkles size={14} />
             <span>AI / MCP</span>
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setContribKind("translation");
+              setContribOpen(true);
+            }}
+          >
+            <IconPlus size={14} />
+            <span>{t("catalog.nav.contribute")}</span>
           </Button>
           <Button
             variant="secondary"

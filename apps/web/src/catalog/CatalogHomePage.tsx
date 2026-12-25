@@ -183,30 +183,30 @@ function CatalogHomePageInner({
 
       {/* Focused, Clean Hero Search Panel */}
       <section className="a2a-search-panel" aria-labelledby="home-search-heading">
-        <div className="a2a-row-between" style={{ alignItems: "flex-start" }}>
-          <div className="a2a-stack" style={{ gap: "6px" }}>
+        <div className="a2a-stack" style={{ gap: "8px" }}>
+          <div className="a2a-row-between">
             <h1 id="home-search-heading">{t("catalog.home.heading")}</h1>
-            <p style={{ color: "var(--muted)", maxWidth: "68ch" }}>{t("catalog.home.lead")}</p>
+            <div className="a2a-row" style={{ gap: "8px" }}>
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="home-open-relocation"
+                onClick={() => navigatePath("/f/relocation", onNavigate)}
+              >
+                {t("home.openDemo")}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                data-testid="home-open-contribute"
+                onClick={() => setContribOpen(true)}
+              >
+                <IconPlus size={14} />
+                <span>{t("catalog.nav.contribute")}</span>
+              </Button>
+            </div>
           </div>
-          <div className="a2a-row" style={{ gap: "8px" }}>
-            <Button
-              variant="secondary"
-              size="sm"
-              data-testid="home-open-relocation"
-              onClick={() => navigatePath("/f/relocation", onNavigate)}
-            >
-              {t("home.openDemo")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              data-testid="home-open-contribute"
-              onClick={() => setContribOpen(true)}
-            >
-              <IconPlus size={14} />
-              <span>{t("catalog.nav.contribute")}</span>
-            </Button>
-          </div>
+          <p style={{ color: "var(--muted)", maxWidth: "78ch" }}>{t("catalog.home.lead")}</p>
         </div>
 
         <form
@@ -297,11 +297,22 @@ function CatalogHomePageInner({
         ))}
       </div>
 
-      {/* Featured Reusable Templates (Clean 2-badge cards) */}
+      {/* Featured Reusable Templates (Clean header + flush-left unified filter strip + aligned 3-col cards) */}
       <Card
         title={t("catalog.home.popularTitle")}
         actions={
-          <div className="a2a-row" style={{ gap: "6px" }}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => navigatePath("/catalog", onNavigate)}
+          >
+            {t("catalog.home.viewAllCatalog")} →
+          </Button>
+        }
+      >
+        <div className="a2a-filter-strip">
+          <div className="a2a-filter-row">
+            <span className="a2a-filter-label">{t("catalog.filter.country")}</span>
             {COUNTRIES.map((code) => (
               <button
                 key={code}
@@ -313,28 +324,21 @@ function CatalogHomePageInner({
                 {t(`catalog.country.${code}`)}
               </button>
             ))}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => navigatePath("/catalog", onNavigate)}
-            >
-              {t("catalog.home.viewAllCatalog")} →
-            </Button>
           </div>
-        }
-      >
-        <div className="a2a-row" style={{ gap: "6px", paddingBottom: "4px" }}>
-          {TOP_CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              className="a2a-chip"
-              data-testid={`home-category-${cat}`}
-              onClick={() => navigatePath(`/catalog?category=${cat}`, onNavigate)}
-            >
-              {t(`catalog.category.${cat}`)}
-            </button>
-          ))}
+          <div className="a2a-filter-row">
+            <span className="a2a-filter-label">{t("catalog.filter.category")}</span>
+            {TOP_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className="a2a-chip"
+                data-testid={`home-category-${cat}`}
+                onClick={() => navigatePath(`/catalog?category=${cat}`, onNavigate)}
+              >
+                {t(`catalog.category.${cat}`)}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="a2a-grid-3">
@@ -342,7 +346,7 @@ function CatalogHomePageInner({
             const itemTitle = resolveLocalizedText(item.localizedTitles ?? item.title, locale).text;
             return (
               <article key={item.id} className="a2a-resource-card">
-                <div className="a2a-stack" style={{ gap: "6px" }}>
+                <div className="a2a-stack" style={{ gap: "8px", flex: 1 }}>
                   <ResourceStatusBadges item={item} compact />
                   <h3>
                     <a
@@ -356,10 +360,10 @@ function CatalogHomePageInner({
                       {itemTitle}
                     </a>
                   </h3>
-                  <p className="a2a-small">
+                  <p className="a2a-small a2a-clamp-3">
                     {resolveLocalizedText(item.purpose, locale).text}
                   </p>
-                  <p className="a2a-small" style={{ fontSize: "0.75rem" }}>
+                  <p className="a2a-meta-line">
                     {item.code ? <span className="a2a-mono">{item.code} · </span> : null}
                     {t(`catalog.country.${item.country}`)} · {getLanguageDisplayName(item.lang, locale)} · v{item.version}
                   </p>

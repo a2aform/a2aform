@@ -182,23 +182,18 @@ function DualAgentSimulatePageInner({
           </div>
 
           <div className="a2a-row" style={{ gap: "8px" }}>
-            <label className="a2a-row" style={{ gap: "6px" }}>
-              <span className="a2a-small" style={{ fontWeight: 600 }}>
-                {t("catalog.sim.scenarioSwitcher")}:
-              </span>
-              <select
-                className="a2a-lang-select"
-                aria-label={t("catalog.sim.scenarioSwitcher")}
-                value={scenario.scenarioId}
-                onChange={(e) => navigatePath(`/simulate/${e.target.value}`, onNavigate)}
-              >
-                {ALL_SIMULATION_SCENARIOS.map((sc) => (
-                  <option key={sc.scenarioId} value={sc.scenarioId}>
-                    {resolveLocalizedText(sc.title, locale).text}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <select
+              className="a2a-lang-select"
+              aria-label={t("catalog.sim.scenarioSwitcher")}
+              value={scenario.scenarioId}
+              onChange={(e) => navigatePath(`/simulate/${e.target.value}`, onNavigate)}
+            >
+              {ALL_SIMULATION_SCENARIOS.map((sc) => (
+                <option key={sc.scenarioId} value={sc.scenarioId}>
+                  {resolveLocalizedText(sc.title, locale).text}
+                </option>
+              ))}
+            </select>
 
             <Button variant="secondary" size="sm" onClick={() => setAiModalOpen(true)}>
               <IconSparkles size={14} />

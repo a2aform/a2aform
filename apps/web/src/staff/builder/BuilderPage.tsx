@@ -1050,7 +1050,7 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
                 if (widgetType) addWidget(widgetType);
               }}
             >
-              <div className="g05-topbar-group" style={{ justifyContent: "space-between", marginBottom: 10 }}>
+              <div className="g05-canvas-header">
                 <div className="g05-topbar-group">
                   {doc.sections.map((sec) => (
                     <button
@@ -1085,7 +1085,6 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
                 <select
                   aria-label="Template visibility"
                   className="a2a-select"
-                  style={{ width: "auto" }}
                   value={doc.visibility}
                   onChange={(e) => {
                     const next = structuredClone(doc);
@@ -1125,9 +1124,9 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
                     }}
                   >
                     <div className="g05-canvas-item-head">
-                      <div>
-                        <strong>{pickBuilderLabel(f.label, locale, doc.defaultLocale) || f.key}</strong>{" "}
-                        <code>{f.key}</code>{" "}
+                      <div className="g05-canvas-meta">
+                        <strong>{pickBuilderLabel(f.label, locale, doc.defaultLocale) || f.key}</strong>
+                        <code>{f.key}</code>
                         <span className="g05-pill">{f.type}</span>
                         {f.required ? <span className="g05-pill warn">*</span> : null}
                         {f.sensitivity !== "none" ? <span className="g05-pill info">{f.sensitivity}</span> : null}
