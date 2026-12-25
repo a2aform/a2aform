@@ -1,0 +1,227 @@
+/* A2A Form · G05 · Responsive Visual Form Builder, Contribution & Moderation Workbench styles.
+ * Supports desktop 3-column studio (palette | canvas | inspector) and mobile hierarchical tabs (320px+). */
+
+.g05-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1400px;
+  margin: 0 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.g05-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #d8e2e3);
+  border-radius: 10px;
+}
+
+.g05-topbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.g05-workspace {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 360px;
+  gap: 12px;
+  align-items: start;
+}
+
+.g05-panel {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #d8e2e3);
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+}
+
+.g05-palette-cat {
+  margin-bottom: 10px;
+}
+
+.g05-palette-cat h3 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #486069);
+  margin: 0 0 6px;
+}
+
+.g05-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.g05-widget-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #f9fafb;
+  color: var(--ink, #142f35);
+  font-size: 12px;
+  cursor: grab;
+  text-align: left;
+  min-height: 40px;
+}
+
+.g05-widget-btn:hover {
+  border-color: var(--action, #00655a);
+  background: #eef7f5;
+}
+
+.g05-canvas-item {
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.g05-canvas-item.selected {
+  border-color: var(--action, #00655a);
+  box-shadow: 0 0 0 2px rgba(0, 101, 90, 0.18);
+}
+
+.g05-canvas-item.has-cycle {
+  border-color: var(--danger, #9d2235);
+  background: #fff5f6;
+}
+
+.g05-canvas-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.g05-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #eef2f2;
+  color: #334155;
+}
+
+.g05-pill.ok {
+  background: #e5f7ec;
+  color: #145b3a;
+}
+
+.g05-pill.warn {
+  background: #fff3d7;
+  color: #7b4700;
+}
+
+.g05-pill.danger {
+  background: #fff0f1;
+  color: #9d2235;
+}
+
+.g05-pill.info {
+  background: #edf5ff;
+  color: #194d84;
+}
+
+.g05-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid #e5e7eb;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.g05-tab-btn {
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  background: #fff;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.g05-tab-btn[aria-selected="true"] {
+  background: var(--action, #00655a);
+  color: #fff;
+  border-color: var(--action, #00655a);
+}
+
+.g05-mobile-tabs {
+  display: none;
+}
+
+.g05-trial-frame {
+  border: 2px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 14px;
+  background: #f8fafc;
+  margin: 10px auto;
+  width: 100%;
+  max-width: 100%;
+}
+
+.g05-trial-frame.mobile {
+  max-width: 375px;
+}
+
+.g05-code-pre {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 10px;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 12px;
+  max-height: 280px;
+}
+
+.g05-review-grid {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .g05-mobile-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .g05-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .g05-workspace[data-mobile-pane="palette"] .g05-pane-canvas,
+  .g05-workspace[data-mobile-pane="palette"] .g05-pane-inspector,
+  .g05-workspace[data-mobile-pane="canvas"] .g05-pane-palette,
+  .g05-workspace[data-mobile-pane="canvas"] .g05-pane-inspector,
+  .g05-workspace[data-mobile-pane="inspector"] .g05-pane-palette,
+  .g05-workspace[data-mobile-pane="inspector"] .g05-pane-canvas {
+    display: none;
+  }
+
+  .g05-review-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
