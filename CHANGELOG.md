@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased] — `docs/delivery-refresh-r23` Round 23 delivery refresh (2026-12-25)
+### Changed
+- Delivery and tracking docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, TEST-REPORT.md, PROGRESS.md, ROADMAP.md, TASKS.md) refreshed from round 19 through round 23: round 20 (`2524588`, PR #47) deployed 2026-12-24 22:45 CST, Worker `b19380d4`; round 21 (`485b681`, PR #50) deployed 23:54 CST, Worker `3a546ae0`; round 22 (`7927560`, PR #53) deployed 2026-12-25 04:38 CST, Worker `66084285`; round 23 (`d0d4423`, PR #56 integrating #54 slice 4 and #55 slice 5) deployed 05:42 CST, Worker `02c314f8`, rollback `66084285`. Repeated groups slices 1 to 5 complete; lost-fill WebKit e2e fix (#52) recorded; leftovers fixed in #54 removed from the open lists. Corrected statements that rounds 20 to 22 were not deployed. R2 still unavailable on staging; PostgreSQL and RustFS/S3 backends still not implemented. Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.
+
+## [Unreleased] — `integration/round23` (2026-12-25)
+### Changed
+- Integrated repeated groups slice 4 (#54) and slice 5 (#55); item-scoped corrections can target an attachment child of a group item. No D1 migration.
+
 ## [Unreleased] — `feature/repeated-groups-slice4-r23` Repeated groups slice 4
 ### Added
 - Corrections scoped to a repeated group: reviewers can request a correction on a whole group (`groupKey`), one item (`groupKey[index]`) or one child of one item (`groupKey[index].childKey`). The staff console offers these targets with localized labels. `originals_json` stores the targeted item or child at submission time. `patchCase` (web and MCP/A2A) rejects changes outside the targeted item or child, and precheck blocks resubmission until the target changed and checks that nothing else changed (`REPLACEMENT_REQUIRED`, `CORRECTION_SCOPE_VIOLATION`, four languages). The applicant correction view shows only the targeted item or child as editable. No D1 migration.

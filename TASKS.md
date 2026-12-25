@@ -110,3 +110,23 @@
 | AF-003 / AF-051 real assistant | NOT_RUN: LLM-driven MCP client evidence recorded; approved assistant still needed |
 | AF-034 / AF-043 / AF-050 | NOT_RUN: deployed self-hosted instance, separate customer Cloudflare account, and R2 still missing |
 | Acceptance results | 49 PASS / 7 NOT_RUN |
+
+## Rounds 20–23 Status (2026-12-25, `integration/round23`, tested `d0d4423`)
+| Item | Status |
+| --- | --- |
+| Repeated groups slice 1 (PR #46, round 20) | Completed, deployed with round 20 |
+| Repeated groups slice 2 (PR #48, round 21) | Completed, deployed with round 21 |
+| Repeated groups slice 3, MCP/A2A (PR #51, round 22) | Completed, deployed with round 22; Copy-to-AI paste for groups still not enabled |
+| Repeated groups slice 4, item-scoped corrections (PR #54, round 23) | Completed, deployed with round 23; three leftovers from round 21 fixed |
+| Repeated groups slice 5, attachments in groups (PR #55, round 23) | Completed, deployed with round 23 |
+| Lost-fill WebKit e2e fix (PR #52, round 22) | Completed (test-only) |
+| `pnpm verify` on `d0d4423` | PASS (182/182 lane tests) |
+| Full Playwright, 4 projects, on `d0d4423` | 392 passed; 0 real failures; 32 NOT_RUN placeholders |
+| Staging | Round 23 `d0d4423`, Worker `02c314f8`, rollback `66084285` |
+| R2 file storage on staging | Not available: `/readyz` 503, uploads 503 `FILE_STORAGE_UNAVAILABLE` |
+| PostgreSQL and RustFS/S3 backends | Not implemented; runtime is Cloudflare Workers with D1 and R2 |
+| Acceptance results | 49 PASS / 7 NOT_RUN |
+
+### Still open
+- NOT_RUN: AF-003, AF-032, AF-034, AF-043, AF-050, AF-051, AF-053.
+- Repeated groups slices 4 and 5 could not be checked end to end on staging: no published staging form has a group field, and staging has no R2.

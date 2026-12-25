@@ -153,6 +153,36 @@ test("repeated groups slice 4: reviewer requests a correction on one child of on
   // The correction is resolved by the resubmission; the case is back with the reviewer.
   await expect(rv.getByTestId("staff-case-status")).toHaveAttribute("data-status", "SUBMITTED");
 
+  // Round 24: the resolved item-scoped correction stays visible in the staff case detail history.
+  const history = rv.getByTestId("staff-case-corrections").getByTestId("staff-case-correction-history-item");
+  await expect(history).toHaveCount(1, { timeout: 15_000 });
+  await expect(history.first()).toHaveAttribute("data-state", "RESOLVED");
+  await expect(history.first()).toContainText("Family members · Item #2 · Name");
+  await expect(history.first()).toContainText("misspelled");
+  await expect(history.first()).toContainText("Resolved");
+  await expect(history.first().getByTestId("staff-case-correction-requested-at")).toContainText("Requested");
+  await expect(history.first().getByTestId("staff-case-correction-resolved-at")).toContainText("Resolved");
+  await expect(history.first().getByTestId("staff-case-correction-closure")).toContainText("Resubmitted by the applicant");
+  const apiHistory = await rvCtx.request.get(origin + "/api/v1/reviewer/cases/" + caseId);
+  expect(apiHistory.status()).toBe(200);
+  const apiJson = (await apiHistory.json()) as { correction?: unknown; corrections: Array<{ state: string; keys: string[]; createdAt: string; closedAt?: string }> };
+  expect(apiJson.correction).toBeUndefined();
+  expect(apiJson.corrections.map((c) => [c.state, c.keys])).toEqual([["CLOSED", ["members[1].name"]]]);
+  expect(apiJson.corrections[0]!.closedAt).toBeTruthy();
+
+  // The history is localized in the other three languages too.
+  const localized: Record<string, { target: string; resolved: string }> = {
+    "zh-CN": { target: "家庭成员 · 第 2 项 · 姓名", resolved: "已补交" },
+    ja: { target: "家族メンバー · 項目 #2 · 氏名", resolved: "対応済み" },
+    es: { target: "Familiares · Elemento n.º 2 · Nombre", resolved: "Resuelta" },
+  };
+  for (const [lang, x] of Object.entries(localized)) {
+    await rv.goto("/staff/cases/" + caseId + "?lang=" + lang);
+    const item = rv.getByTestId("staff-case-correction-history-item").first();
+    await expect(item).toContainText(x.target, { timeout: 15_000 });
+    await expect(item).toContainText(x.resolved);
+  }
+
   await edCtx.close();
   await appCtx.close();
   await rvCtx.close();

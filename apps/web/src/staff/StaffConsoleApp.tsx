@@ -4,6 +4,7 @@ import { useI18n } from "../lib/i18n.tsx";
 import {
   pickLocalized,
   staffCorrectionStateLabel,
+  staffCorrectionTargetLabel,
   staffDateTime,
   staffFieldLabel,
   staffFieldInfo,
@@ -58,6 +59,8 @@ interface StaffCaseDetail {
     state: string;
     reviewerId: string;
   }>;
+  /** Round 24: all corrections, oldest first; absent on older servers. */
+  correctionHistory?: StaffCorrectionHistoryItem[];
   form?: StaffFormInfo;
 }
 
@@ -67,6 +70,16 @@ interface StaffCorrection {
   reason: string;
   state: string;
   reviewerId: string;
+}
+
+/** Round 24: one entry of the staff case detail correction history (open and closed). */
+interface StaffCorrectionHistoryItem extends StaffCorrection {
+  sourceVersion?: number;
+  createdAt?: string;
+  escalatedAt?: string;
+  closedAt?: string;
+  closureKind?: string;
+  resolutionNote?: string;
 }
 
 interface AdminFormItem {
@@ -113,6 +126,14 @@ export function correctionKeyOptions(detail: Pick<StaffCaseDetail, "fields" | "a
     keys.add(att.key);
   }
   return keys.size > 0 ? [...keys] : [...DEFAULT_CORRECTION_KEYS];
+}
+
+/**
+ * Round 24: the correction history to show. Newer servers return every correction (open and closed)
+ * in corrections; older servers only returned the open one as correction, which is kept as fallback.
+ */
+function correctionHistoryOf(detail: Pick<StaffCaseDetail, "corrections" | "correctionHistory">): StaffCorrectionHistoryItem[] {
+  return detail.correctionHistory ?? detail.corrections ?? [];
 }
 
 export function StaffConsoleApp({
@@ -200,7 +221,7 @@ export function StaffConsoleApp({
         fields?: Record<string, unknown>;
         attachments?: Array<{ key: string; attachmentId: string; fileName: string; mediaType?: string }>;
         receipts?: Array<{ receiptId: string; version: number; submittedAt: string }>;
-        corrections?: StaffCorrection[];
+        corrections?: StaffCorrectionHistoryItem[];
         correction?: StaffCorrection;
         form?: StaffFormInfo;
         snapshot?: {
@@ -223,6 +244,7 @@ export function StaffConsoleApp({
         attachments: raw.attachments ?? snap.attachments ?? [],
         receipts: raw.receipts ?? (raw.receiptId ? [{ receiptId: raw.receiptId, version: ver, submittedAt: String(raw.submittedAt ?? "") }] : []),
         corrections: raw.corrections ?? (raw.correction ? [raw.correction] : []),
+        ...(raw.corrections ? { correctionHistory: raw.corrections } : {}),
         form: raw.form,
       });
       return;
@@ -500,21 +522,40 @@ export function StaffConsoleApp({
                 ))}
               </ul>
               {(detail.receipts ?? []).length === 0 ? <p style={{ fontSize: 13 }}>{t("staffConsole.noReceipts")}</p> : null}
-              {(detail.corrections ?? []).length > 0 ? (
+              {correctionHistoryOf(detail).length > 0 ? (
                 <>
                   <h4>{t("staffConsole.corrections")}</h4>
-                  <ul style={{ paddingLeft: 18, fontSize: 13 }} data-testid="staff-case-corrections">
-                    {(detail.corrections ?? []).map((c) => (
-                      <li key={c.correctionId}>
-                        {t("staffConsole.correctionItem", {
-                          keys: c.keys.map((k) => staffFieldLabel(detail.form, k, locale)).join(", "),
-                          reason: localizeCorrectionReason(c.reason, locale),
-                        })}
-                        {" "}
-                        <span data-state={c.state}>({staffCorrectionStateLabel(c.state === "CLOSED" ? "RESOLVED" : c.state, t, hasKey)})</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <ol style={{ paddingLeft: 18, fontSize: 13 }} data-testid="staff-case-corrections">
+                    {correctionHistoryOf(detail).map((c) => {
+                      const closed = c.state === "CLOSED";
+                      const closureKey = c.closureKind ? "staffConsole.correctionClosure." + c.closureKind : "";
+                      return (
+                        <li
+                          key={c.correctionId}
+                          data-testid="staff-case-correction-history-item"
+                          data-correction-id={c.correctionId}
+                          data-state={closed ? "RESOLVED" : c.state}
+                          style={{ marginBottom: 6 }}
+                        >
+                          <div>
+                            {t("staffConsole.correctionItem", {
+                              keys: c.keys.map((k) => staffCorrectionTargetLabel(detail.form, k, locale, t)).join(", "),
+                              reason: localizeCorrectionReason(c.reason, locale),
+                            })}
+                            {" "}
+                            <span data-state={c.state}>({staffCorrectionStateLabel(closed ? "RESOLVED" : c.state, t, hasKey)})</span>
+                          </div>
+                          {c.createdAt || c.closedAt ? (
+                            <div style={{ color: "#555", fontSize: 12 }} data-testid="staff-case-correction-times">
+                              {c.createdAt ? <span data-testid="staff-case-correction-requested-at">{t("staffConsole.correctionRequestedAt", { time: staffDateTime(c.createdAt, locale) })}</span> : null}
+                              {c.closedAt ? <span data-testid="staff-case-correction-resolved-at">{" · "}{t("staffConsole.correctionResolvedAt", { time: staffDateTime(c.closedAt, locale) })}</span> : null}
+                              {closed && closureKey && hasKey(closureKey) ? <span data-testid="staff-case-correction-closure">{" · "}{t(closureKey)}</span> : null}
+                            </div>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ol>
                 </>
               ) : null}
             </div>

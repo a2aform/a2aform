@@ -2790,6 +2790,32 @@ export class D1CaseRepository {
         .all<{ field_key: string; attachment_id: string; filename: string }>(),
       this.#loadActiveCorrection(row.tenant_id, row.case_id),
     ]);
+    // Round 24: full correction history (open and closed), oldest first (rowid breaks ties within the
+    // same second, since correction ids are random), so the reviewer can still
+    // see a correction after the applicant resubmitted and closed it.
+    const historyRes = await this.#db
+      .prepare(
+        `SELECT correction_id, source_version, keys_json, reason, reviewer_id, state,
+                specialist_id, created_at, escalated_at, closed_at, closure_kind, resolution_note
+         FROM corrections
+         WHERE tenant_id = ?1 AND case_id = ?2
+         ORDER BY created_at ASC, rowid ASC`,
+      )
+      .bind(row.tenant_id, row.case_id)
+      .all<{
+        correction_id: string;
+        source_version: number;
+        keys_json: string;
+        reason: string;
+        reviewer_id: string;
+        state: string;
+        specialist_id: string | null;
+        created_at: number;
+        escalated_at: number | null;
+        closed_at: number | null;
+        closure_kind: string | null;
+        resolution_note: string | null;
+      }>();
 
     // Locked form definition of this submission, for localized labels in the reviewer console.
     const snapshotVersion = (JSON.parse(row.snapshot_json) as { formVersion?: unknown }).formVersion;
@@ -2840,6 +2866,20 @@ export class D1CaseRepository {
             },
           }
         : {}),
+      corrections: historyRes.results.map((h) => ({
+        correctionId: h.correction_id,
+        sourceVersion: h.source_version,
+        keys: JSON.parse(h.keys_json) as string[],
+        reason: h.reason,
+        state: h.state,
+        reviewerId: h.reviewer_id,
+        specialistId: h.specialist_id,
+        createdAt: toIso(h.created_at),
+        ...(h.escalated_at !== null ? { escalatedAt: toIso(h.escalated_at) } : {}),
+        ...(h.closed_at !== null ? { closedAt: toIso(h.closed_at) } : {}),
+        ...(h.closure_kind !== null ? { closureKind: h.closure_kind } : {}),
+        ...(h.resolution_note !== null ? { resolutionNote: h.resolution_note } : {}),
+      })),
     };
   }
 
