@@ -65,7 +65,14 @@ export interface QueueProducer {
 
 /** 收件人解析。由 G03/G02 提供：按租户策略取收件地址与语言偏好。 */
 export interface RecipientDirectory {
-  resolve(row: OutboxRow): Promise<{ email: string; locale?: string | null; organizationName: string; entryLink: string; defaultLocale?: string | null } | null>;
+  resolve(row: OutboxRow): Promise<{
+    email: string;
+    recipientId?: string;
+    locale?: string | null;
+    organizationName: string;
+    entryLink: string;
+    defaultLocale?: string | null;
+  } | null>;
 }
 
 /** 发送前重查提醒是否因补件关闭、撤回或转专员而失效。 */
