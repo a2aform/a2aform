@@ -218,7 +218,10 @@ paths:
               required: [version, key, file]
               properties:
                 version: {$ref: '#/components/schemas/Version'}
-                key: {$ref: '#/components/schemas/FieldKey'}
+                key:
+                  type: string
+                  description: 顶层附件字段键（如 signedProof）或重复分组条目附件键（groupKey[index].childKey，0 起始）
+                  pattern: '^([a-zA-Z][a-zA-Z0-9_]{0,63}|[a-zA-Z][a-zA-Z0-9_]{0,63}\[\d+\]\.[a-zA-Z][a-zA-Z0-9_]{0,63})$'
                 file: {type: string, format: binary}
       responses:
         '200': {$ref: '#/components/responses/CaseResult'}
@@ -1133,6 +1136,30 @@ components:
     FieldKey:
       type: string
       pattern: '^[a-z][a-zA-Z0-9_]{0,63}$'
+    IssueKey:
+      type: string
+      pattern: '^[a-z][a-zA-Z0-9_]{0,63}(\[\d+\](\.[a-z][a-zA-Z0-9_]{0,63})?)?$'
+      description: 字段键；重复分组内的问题使用 groupKey[index] 或 groupKey[index].childKey（index 从 0 开始）。
+    GroupChildField:
+      type: object
+      required: [key, label, type, required, webOnly]
+      description: 重复分组的子字段。子字段只能是 text、textarea、date、number、boolean、select。
+      properties:
+        key: {$ref: '#/components/schemas/FieldKey'}
+        label: {type: string}
+        type: {type: string, enum: [text, textarea, date, number, boolean, select]}
+        required: {type: boolean}
+        webOnly: {type: boolean, description: 为 true 时仅允许本人在网页填写；代理读写分组条目时不包含该子字段}
+        help: {type: string}
+        pasteAllowed: {type: boolean, const: false}
+        options:
+          type: array
+          items:
+            type: object
+            required: [value, label]
+            properties:
+              value: {type: string}
+              label: {type: string}
     Keys:
       type: array
       minItems: 1
@@ -1156,7 +1183,7 @@ components:
       properties:
         key: {$ref: '#/components/schemas/FieldKey'}
         label: {type: string}
-        type: {type: string, enum: [text, date, number, boolean, select, attachment]}
+        type: {type: string, enum: [text, textarea, date, number, boolean, select, attachment, group]}
         required: {type: boolean}
         webOnly: {type: boolean, description: 为 true 时仅允许受信网页收集和展示值}
         help: {type: string}
@@ -1183,6 +1210,13 @@ components:
             properties:
               value: {type: string}
               label: {type: string}
+        minItems: {type: integer, minimum: 0, description: 仅 group：最少条目数；省略时 required 为 true 则 1，否则 0}
+        maxItems: {type: integer, minimum: 1, maximum: 50, description: 仅 group：最多条目数}
+        fields:
+          type: array
+          minItems: 1
+          description: 仅 group：子字段定义，不支持嵌套分组和分组内附件
+          items: {$ref: '#/components/schemas/GroupChildField'}
     FormRule:
       type: object
       additionalProperties: false
@@ -1247,9 +1281,17 @@ components:
       description: 本人暂时无法提供签署证明或可用替代材料。null 表示取消请求。
     Fields:
       type: object
-      description: 仅允许锁定表单中获授权的非附件字段。日期使用 YYYY-MM-DD，选项提交稳定 value。null 表示清空该键。
+      description: 仅允许锁定表单中获授权的非附件字段。日期使用 YYYY-MM-DD，选项提交稳定 value。null 表示清空该键。重复分组（type 为 group）的值为条目对象数组，每个条目把子字段键映射为标量值。
       propertyNames: {$ref: '#/components/schemas/FieldKey'}
-      additionalProperties: {type: [string, number, boolean, 'null']}
+      additionalProperties:
+        oneOf:
+          - {type: [string, number, boolean, 'null']}
+          - type: array
+            maxItems: 100
+            items:
+              type: object
+              propertyNames: {$ref: '#/components/schemas/FieldKey'}
+              additionalProperties: {type: [string, number, boolean, 'null']}
     Attachment:
       type: object
       required: [key, attachmentId, fileName]
@@ -1324,7 +1366,7 @@ components:
             type: object
             required: [code, severity, message, suggestion]
             properties:
-              key: {$ref: '#/components/schemas/FieldKey'}
+              key: {$ref: '#/components/schemas/IssueKey'}
               code: {type: string}
               severity: {type: string, enum: [BLOCKING, WARNING]}
               message: {type: string}
@@ -1336,4 +1378,4 @@ components:
         code: {type: string, description: 稳定机器码，详见各操作说明}
         message: {type: string, description: 不含隐私数据的修复建议}
         requestId: {$ref: '#/components/schemas/Id'}
-        key: {$ref: '#/components/schemas/FieldKey'}
+        key: {$ref: '#/components/schemas/IssueKey'}

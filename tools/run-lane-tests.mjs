@@ -10,6 +10,8 @@ const suites = [
     "packages/domain/src/__tests__/replay.test.ts",
     "packages/domain/src/__tests__/acceptance.test.ts",
     "packages/domain/src/__tests__/generic-rules.test.ts",
+    "packages/domain/src/__tests__/textarea-rules.test.ts",
+    "packages/domain/src/__tests__/repeated-groups-rules.test.ts",
   ]],
   ["G02 identity", [
     "packages/adapters/identity/test/identity.test.ts",
@@ -28,6 +30,8 @@ const suites = [
   ["G05 forms & staff", [
     "packages/forms/src/forms.test.ts",
     "packages/forms/src/generic-rules.test.ts",
+    "packages/forms/src/textarea.test.ts",
+    "packages/forms/src/repeated-groups.test.ts",
     "apps/worker/src/staff/review.test.ts",
     "apps/web/src/staff/staff-web.test.ts",
   ]],
@@ -56,6 +60,16 @@ const suites = [
     "apps/worker/src/offline-local-accounts.test.ts",
     "apps/worker/src/generic-forms-r17.test.ts",
     "apps/worker/src/staff-console-i18n.test.ts",
+    "apps/worker/src/low-gaps-r18.test.ts",
+    "apps/worker/src/textarea-r18.test.ts",
+    "apps/worker/src/inbox-applicant-r20.test.ts",
+    "apps/worker/src/relocation-wording-r20.test.ts",
+    "apps/worker/src/repeated-groups-r20.test.ts",
+    "apps/worker/src/repeated-groups-s2.test.ts",
+    "apps/worker/src/stability-r21.test.ts",
+    "apps/worker/src/repeated-groups-s3.test.ts",
+    "apps/worker/src/repeated-groups-s4.test.ts",
+    "apps/worker/src/repeated-groups-s5.test.ts",
   ]],
 ];
 

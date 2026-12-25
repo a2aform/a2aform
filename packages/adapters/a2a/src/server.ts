@@ -16,7 +16,9 @@ import {
 import { assertFormUrlOriginAllowed, resolveFormUrl } from "../../../../apps/worker/src/agents/domain-resolver.ts";
 import { AdapterIdempotencyStore } from "../../../../apps/worker/src/agents/idempotency.ts";
 import {
+  agentRequestLocale,
   assertFormChannelEnabled,
+  channelDisabledMessage,
   authorizeAgentRequest,
   buildWwwAuthenticateHeader,
   sanitizeCaseForAgent,
@@ -258,7 +260,7 @@ export class A2AFormProtocolServer {
       return jsonRpcError(null, -32003, ae.message, ae.toBody(), 503);
     }
     if (!tenant.a2aEnabled) {
-      const ae = new AgentError(403, "CHANNEL_DISABLED", "A2A channel is disabled for this tenant.", requestId);
+      const ae = new AgentError(403, "CHANNEL_DISABLED", channelDisabledMessage("a2a", agentRequestLocale(undefined, request.headers.get("accept-language")), "tenant"), requestId);
       return jsonRpcError(null, -32003, ae.message, ae.toBody(), 403);
     }
 
@@ -331,6 +333,22 @@ export class A2AFormProtocolServer {
             // keep header/default locale
           }
           const localized = new AgentError(err.status, err.code, fileStorageMessage(loc, "upload"), err.requestId, err.key);
+          return jsonRpcError(rpc.id, -32000, localized.message, localized.toBody(), localized.status);
+        }
+        if (err.code === "CHANNEL_DISABLED" || /^(MCP|A2A)( channel| access)? is disabled/.test(err.message)) {
+          let explicit: unknown;
+          try {
+            const p = (rpc.params ?? {}) as Record<string, unknown>;
+            const msg = (p.message ?? {}) as Record<string, unknown>;
+            const parts = Array.isArray(msg.parts) ? (msg.parts as Array<Record<string, unknown>>) : [];
+            for (const part of parts) {
+              const data = part?.data as Record<string, unknown> | undefined;
+              if (data && typeof data.locale === "string") explicit = data.locale;
+            }
+          } catch {
+            // header/default locale
+          }
+          const localized = new AgentError(err.status, err.code, channelDisabledMessage("a2a", agentRequestLocale(explicit, request.headers.get("accept-language")), /tenant/.test(err.message) ? "tenant" : "form"), err.requestId, err.key);
           return jsonRpcError(rpc.id, -32000, localized.message, localized.toBody(), localized.status);
         }
         return jsonRpcError(rpc.id, -32000, err.message, err.toBody(), err.status);
@@ -481,7 +499,7 @@ export class A2AFormProtocolServer {
     if (payload.action === "get_form") {
       if (!resolvedSlug) throw new AgentError(400, "INVALID_INPUT", "formUrl is required.", requestId);
       const res = await this.deps.cases.getManifest(ctx, resolvedSlug, locale);
-      assertFormChannelEnabled(res.manifest, "a2a", requestId);
+      assertFormChannelEnabled(res.manifest, "a2a", requestId, locale);
       return { formUrl: resolvedFormUrl, locale: res.locale, manifest: res.manifest };
     }
     if (payload.action === "list_my_cases") {
@@ -526,7 +544,7 @@ export class A2AFormProtocolServer {
     // Ensure form channel is enabled if formUrl/slug known
     if (resolvedSlug) {
       const m = await this.deps.cases.getManifest(ctx, resolvedSlug, locale);
-      assertFormChannelEnabled(m.manifest, "a2a", requestId);
+      assertFormChannelEnabled(m.manifest, "a2a", requestId, locale);
     }
 
     if (payload.action === "create_case") {
@@ -569,7 +587,7 @@ export class A2AFormProtocolServer {
       if (!currentCase) {
         if (!resolvedSlug) throw new AgentError(400, "INVALID_INPUT", "formUrl or caseId is required.", requestId);
         const m = await this.deps.cases.getManifest(ctx, resolvedSlug, locale);
-        assertFormChannelEnabled(m.manifest, "a2a", requestId);
+        assertFormChannelEnabled(m.manifest, "a2a", requestId, locale);
         const { key } = this.idempotency.resolveKey(`a2a:prep_create:${taskId}`, { resolvedSlug, v: m.manifest.formVersion });
         currentCase = await this.deps.cases.createCase(ctx, resolvedSlug, m.manifest.formVersion, key);
         caseId = currentCase.caseId;

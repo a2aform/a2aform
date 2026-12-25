@@ -128,6 +128,56 @@ export function AdminFormsList({ onNavigate }: { onNavigate: (to: string) => voi
         </a>
       </p>
       <p className="a2a-help">{t("admin.list.intro")}</p>
+      {/* The create form comes before the list, session line and errors: those load asynchronously,
+          and rendering them above the form would push it down and lose clicks or input made meanwhile. */}
+      <form className="a2a-card admin-section" onSubmit={onCreate} aria-labelledby="admin-create-heading" noValidate>
+        <h2 id="admin-create-heading">{t("admin.create.title")}</h2>
+        {createError ? (
+          <div role="alert" className="a2a-alert a2a-alert-danger" data-testid="admin-create-error">
+            <div className="a2a-alert-body">{createError}</div>
+          </div>
+        ) : null}
+        <div className="a2a-field">
+          <label className="a2a-label" htmlFor="admin-create-slug">
+            {t("admin.create.slug")}
+          </label>
+          <input
+            id="admin-create-slug"
+            className="a2a-input"
+            data-testid="admin-create-slug"
+            value={slug}
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby="admin-create-slug-help"
+            onChange={(e) => setSlug(e.target.value)}
+          />
+          <p id="admin-create-slug-help" className="a2a-help">
+            {t("admin.create.slugHelp", { slug: slug.trim() || "…" })}
+          </p>
+        </div>
+        <div className="a2a-field">
+          <label className="a2a-label" htmlFor="admin-create-template">
+            {t("admin.create.template")}
+          </label>
+          <select
+            id="admin-create-template"
+            className="a2a-select"
+            data-testid="admin-create-template"
+            value={template}
+            onChange={(e) => setTemplate(e.target.value as TemplateId)}
+          >
+            {TEMPLATE_IDS.map((id) => (
+              <option key={id} value={id}>
+                {t("admin.template." + id)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button type="submit" className="a2a-btn a2a-btn-primary" data-testid="admin-create-submit" disabled={creating || session === null}>
+          {t("admin.create.submit")}
+        </button>
+      </form>
+
       {session ? (
         <p className="a2a-small">
           <code>{session.principalId ?? "—"}</code>
@@ -199,54 +249,6 @@ export function AdminFormsList({ onNavigate }: { onNavigate: (to: string) => voi
           </table>
         </div>
       )}
-
-      <form className="a2a-card admin-section" onSubmit={onCreate} aria-labelledby="admin-create-heading" noValidate>
-        <h2 id="admin-create-heading">{t("admin.create.title")}</h2>
-        {createError ? (
-          <div role="alert" className="a2a-alert a2a-alert-danger" data-testid="admin-create-error">
-            <div className="a2a-alert-body">{createError}</div>
-          </div>
-        ) : null}
-        <div className="a2a-field">
-          <label className="a2a-label" htmlFor="admin-create-slug">
-            {t("admin.create.slug")}
-          </label>
-          <input
-            id="admin-create-slug"
-            className="a2a-input"
-            data-testid="admin-create-slug"
-            value={slug}
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby="admin-create-slug-help"
-            onChange={(e) => setSlug(e.target.value)}
-          />
-          <p id="admin-create-slug-help" className="a2a-help">
-            {t("admin.create.slugHelp", { slug: slug.trim() || "…" })}
-          </p>
-        </div>
-        <div className="a2a-field">
-          <label className="a2a-label" htmlFor="admin-create-template">
-            {t("admin.create.template")}
-          </label>
-          <select
-            id="admin-create-template"
-            className="a2a-select"
-            data-testid="admin-create-template"
-            value={template}
-            onChange={(e) => setTemplate(e.target.value as TemplateId)}
-          >
-            {TEMPLATE_IDS.map((id) => (
-              <option key={id} value={id}>
-                {t("admin.template." + id)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button type="submit" className="a2a-btn a2a-btn-primary" data-testid="admin-create-submit" disabled={creating || session === null}>
-          {t("admin.create.submit")}
-        </button>
-      </form>
     </div>
   );
 }

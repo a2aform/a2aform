@@ -1,3 +1,4 @@
+import { isRelocationFormSlug } from "./relocation-identity.ts";
 // Round 17 staff console gaps: seeded relocation variants (for example relocation-webonly) store
 // only the Chinese text and no locales map, so applicants saw Chinese in every language. When such a
 // definition is read, a locales map is built in memory from the built-in relocation translations
@@ -38,12 +39,6 @@ const TEXT: Record<string, Record<L, string>> = {
   "仅允许本人通过机构网页直传。": { "zh-CN": "仅允许本人通过机构网页直传。", en: "Only the applicant may upload this directly on the organisation's web page.", ja: "本人のみが組織のウェブページから直接アップロードできます。", es: "Solo el solicitante puede subirlo directamente en la página web de la organización." },
 };
 
-const RELOCATION_OPS = new Set(["allowedEvidence", "matchingDocumentNumber", "allPartiesSigned"]);
-
-function isRelocationDefinition(def: Obj): boolean {
-  const rules = Array.isArray(def.rules) ? def.rules : [];
-  return rules.some((r) => isObj(r) && typeof r.op === "string" && RELOCATION_OPS.has(r.op));
-}
 
 function tr(value: unknown, lang: L): unknown {
   if (typeof value !== "string") return value;
@@ -66,14 +61,12 @@ function localizedCopy(def: Obj, lang: L): Obj {
 
 /**
  * Returns a copy of a seeded relocation-variant definition with a locales map for display, or the
- * input unchanged when it already has locales, is not a relocation definition, or the slug is not a
- * relocation slug. The returned object is a copy; the input is not mutated.
+ * input unchanged when it already has locales or the slug is not a built-in relocation form slug. The returned object is a copy; the input is not mutated.
  */
 export function withSeededRelocationLocales<T>(definition: T, slug: string): T {
   if (!isObj(definition)) return definition;
   const hasLocales = isObj(definition.locales) && Object.keys(definition.locales).length > 0;
-  if (hasLocales || !isRelocationDefinition(definition)) return definition;
-  if (!/^relocation(-[a-z0-9-]+)?$/.test(slug)) return definition;
+  if (hasLocales || !isRelocationFormSlug(slug)) return definition;
   if (definition.title !== "安家补贴申请") return definition;
   const locales: Record<string, Obj> = {};
   for (const lang of LANGS) locales[lang] = localizedCopy(definition, lang);

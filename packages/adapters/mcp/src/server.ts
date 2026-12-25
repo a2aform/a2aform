@@ -13,7 +13,9 @@ import {
 import { assertFormUrlOriginAllowed, resolveFormUrl } from "../../../../apps/worker/src/agents/domain-resolver.ts";
 import { AdapterIdempotencyStore } from "../../../../apps/worker/src/agents/idempotency.ts";
 import {
+  agentRequestLocale,
   assertFormChannelEnabled,
+  channelDisabledMessage,
   authorizeAgentRequest,
   buildWwwAuthenticateHeader,
   sanitizeCaseForAgent,
@@ -159,7 +161,7 @@ export class A2AFormMcpServer {
       return jsonRpcError(null, -32003, ae.message, ae.toBody(), 503);
     }
     if (!tenant.mcpEnabled) {
-      const ae = new AgentError(403, "CHANNEL_DISABLED", "MCP channel is disabled for this tenant.", requestId);
+      const ae = new AgentError(403, "CHANNEL_DISABLED", channelDisabledMessage("mcp", agentRequestLocale(undefined, request.headers.get("accept-language")), "tenant"), requestId);
       return jsonRpcError(null, -32003, ae.message, ae.toBody(), 403);
     }
 
@@ -254,6 +256,10 @@ export class A2AFormMcpServer {
             const localized = new AgentError(err.status, err.code, fileStorageMessage(loc, "upload"), err.requestId, err.key);
             return jsonRpcResult(rpc.id, toolError(localized));
           }
+          if (err.code === "CHANNEL_DISABLED" || /^(MCP|A2A)( channel| access)? is disabled/.test(err.message)) {
+            const localized = new AgentError(err.status, err.code, channelDisabledMessage("mcp", agentRequestLocale(args.locale, request.headers.get("accept-language")), /tenant/.test(err.message) ? "tenant" : "form"), err.requestId, err.key);
+            return jsonRpcResult(rpc.id, toolError(localized));
+          }
           return jsonRpcResult(rpc.id, toolError(err));
         }
         const unexpected = new AgentError(500, "INTERNAL_ERROR", "Unexpected MCP adapter error.", requestId);
@@ -317,7 +323,7 @@ export class A2AFormMcpServer {
       case "get_form": {
         const res = await this.deps.cases.getManifest(ctx, resolvedSlug!, locale);
         try {
-          assertFormChannelEnabled(res.manifest, "mcp", requestId);
+          assertFormChannelEnabled(res.manifest, "mcp", requestId, locale);
         } catch (err) {
           if (err instanceof AgentError) {
             return toolError(err, {

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { storageStateFor } from "../support/auth";
+import { fillField } from "../support/fill";
 
 // Admin form management in the SPA (/admin/forms, /admin/forms/:slug):
 // a form editor creates a new fictional form type from scratch in the browser, adds fields in four
@@ -23,13 +24,13 @@ function pdfWithText(text: string): Buffer {
 }
 
 async function fillLocalized(page: Page, prefix: string, values: L4) {
-  for (const l of L) await page.getByTestId(`${prefix}-${l}`).fill(values[l]);
+  for (const l of L) await fillField(page.getByTestId(`${prefix}-${l}`), values[l]);
 }
 
 async function addField(page: Page, index: number, f: { key: string; type: string; required?: boolean; label: L4 }) {
   await page.getByTestId("admin-add-field").click();
   const p = `admin-field-${index}`;
-  await page.getByTestId(`${p}-key`).fill(f.key);
+  await fillField(page.getByTestId(`${p}-key`), f.key);
   await page.getByTestId(`${p}-type`).selectOption(f.type);
   if (f.required) await page.getByTestId(`${p}-required`).check();
   await fillLocalized(page, `${p}-label`, f.label);
@@ -38,6 +39,13 @@ async function addField(page: Page, index: number, f: { key: string; type: strin
 async function addRule(page: Page, index: number, op: string) {
   await page.getByTestId("admin-add-rule").selectOption(op);
   await expect(page.getByTestId(`admin-rule-${index}`)).toBeVisible();
+}
+
+/** Wait until the admin form list has finished loading (table or empty state), so later steps see a settled page. */
+async function waitForFormsList(page: Page) {
+  await expect(page.getByTestId("admin-forms-page")).toBeVisible();
+  await expect(page.getByTestId("admin-forms-table").or(page.getByTestId("admin-forms-empty"))).toBeVisible();
+  await expect(page.getByTestId("admin-forms-page").getByRole("status")).toHaveCount(0);
 }
 
 test.describe("Admin form editor (SPA)", () => {
@@ -51,10 +59,10 @@ test.describe("Admin form editor (SPA)", () => {
     const edCtx = await browser.newContext({ baseURL: origin, storageState: storageStateFor(testInfo, "editor") });
     const ed = await edCtx.newPage();
     await ed.goto("/admin/forms");
-    await expect(ed.getByTestId("admin-forms-page")).toBeVisible();
+    await waitForFormsList(ed);
 
     // Create from scratch (blank template)
-    await ed.getByTestId("admin-create-slug").fill(slug);
+    await fillField(ed.getByTestId("admin-create-slug"), slug);
     await ed.getByTestId("admin-create-template").selectOption("blank");
     await ed.getByTestId("admin-create-submit").click();
     await expect(ed).toHaveURL(new RegExp(`/admin/forms/${slug}$`));
@@ -75,35 +83,35 @@ test.describe("Admin form editor (SPA)", () => {
     ];
     for (const [oi, o] of options.entries()) {
       await ed.getByTestId("admin-field-3-add-option").click();
-      await ed.getByTestId(`admin-field-3-option-${oi}-value`).fill(o.value);
+      await fillField(ed.getByTestId(`admin-field-3-option-${oi}-value`), o.value);
       await fillLocalized(ed, `admin-field-3-option-${oi}-label`, o.label);
     }
     await addField(ed, 4, { key: "onlineNote", type: "text", label: { "zh-CN": "线上参加说明", en: "Online attendance note", ja: "オンライン参加の備考", es: "Nota de asistencia en línea" } });
     await addField(ed, 5, { key: "signupSheet", type: "attachment", required: true, label: { "zh-CN": "报名表扫描件", en: "Signup sheet scan", ja: "申込書の写し", es: "Copia de la hoja de inscripción" } });
-    await ed.getByTestId("admin-field-5-maxmb").fill("5");
+    await fillField(ed.getByTestId("admin-field-5-maxmb"), "5");
     await ed.getByTestId("admin-field-5-media-png").uncheck();
 
     await addRule(ed, 0, "length");
     await ed.getByTestId("admin-rule-0-key0").selectOption("participantName");
-    await ed.getByTestId("admin-rule-0-minLength").fill("2");
-    await ed.getByTestId("admin-rule-0-maxLength").fill("40");
+    await fillField(ed.getByTestId("admin-rule-0-minLength"), "2");
+    await fillField(ed.getByTestId("admin-rule-0-maxLength"), "40");
     await addRule(ed, 1, "pattern");
     await ed.getByTestId("admin-rule-1-key0").selectOption("signupCode");
-    await ed.getByTestId("admin-rule-1-pattern").fill("WS-[0-9]{4}");
+    await fillField(ed.getByTestId("admin-rule-1-pattern"), "WS-[0-9]{4}");
     await addRule(ed, 2, "numericRange");
     await ed.getByTestId("admin-rule-2-key0").selectOption("seats");
-    await ed.getByTestId("admin-rule-2-min").fill("1");
-    await ed.getByTestId("admin-rule-2-max").fill("5");
+    await fillField(ed.getByTestId("admin-rule-2-min"), "1");
+    await fillField(ed.getByTestId("admin-rule-2-max"), "5");
     await addRule(ed, 3, "requiredWhen");
     await ed.getByTestId("admin-rule-3-key0").selectOption("onlineNote");
     await ed.getByTestId("admin-rule-3-whenkey").selectOption("attendance");
-    await ed.getByTestId("admin-rule-3-whenequals").fill("online");
+    await fillField(ed.getByTestId("admin-rule-3-whenequals"), "online");
     await addRule(ed, 4, "attachmentMatchesField");
     await ed.getByTestId("admin-rule-4-key0").selectOption("signupCode");
     await ed.getByTestId("admin-rule-4-key1").selectOption("signupSheet");
 
-    await ed.getByTestId("admin-reviewer").fill("r_hr1");
-    await ed.getByTestId("admin-specialist").fill("sp_hr");
+    await fillField(ed.getByTestId("admin-reviewer"), "r_hr1");
+    await fillField(ed.getByTestId("admin-specialist"), "sp_hr");
 
     const saved = ed.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/admin/forms/${slug}` && r.request().method() === "PATCH");
     await ed.getByTestId("admin-save").click();
@@ -150,9 +158,9 @@ test.describe("Admin form editor (SPA)", () => {
     await expect(app.getByText("工作坊报名").first()).toBeVisible();
     await app.getByTestId("start-case").click();
     await expect(app).toHaveURL(/caseId=|\/cases\//);
-    await app.getByTestId("field-participantName").fill("林夏");
-    await app.getByTestId("field-signupCode").fill("WS-2048");
-    await app.getByTestId("field-seats").fill("2");
+    await fillField(app.getByTestId("field-participantName"), "林夏");
+    await fillField(app.getByTestId("field-signupCode"), "WS-2048");
+    await fillField(app.getByTestId("field-seats"), "2");
     await app.getByTestId("field-attendance").selectOption("onsite");
     await app.getByTestId("save-draft").click();
     const uploaded = app.waitForResponse((r) => /\/attachments$/.test(new URL(r.url()).pathname) && r.request().method() === "POST");
@@ -177,7 +185,7 @@ test.describe("Admin form editor (SPA)", () => {
 
     // Publishing a changed draft creates v2 while the submitted case stays on v1
     await ed.reload();
-    await ed.getByTestId("admin-title-en").fill("Workshop signup form");
+    await fillField(ed.getByTestId("admin-title-en"), "Workshop signup form");
     const saved2 = ed.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/admin/forms/${slug}` && r.request().method() === "PATCH");
     await ed.getByTestId("admin-save").click();
     expect((await saved2).status()).toBe(200);
@@ -203,7 +211,8 @@ test.describe("Admin form editor (SPA)", () => {
     const edCtx = await browser.newContext({ baseURL: origin, storageState: storageStateFor(testInfo, "editor") });
     const ed = await edCtx.newPage();
     await ed.goto("/admin/forms");
-    await ed.getByTestId("admin-create-slug").fill(slug);
+    await waitForFormsList(ed);
+    await fillField(ed.getByTestId("admin-create-slug"), slug);
     await ed.getByTestId("admin-create-template").selectOption("expense-claim");
     await ed.getByTestId("admin-create-submit").click();
     await expect(ed.getByTestId("admin-form-editor")).toBeVisible();
@@ -214,7 +223,8 @@ test.describe("Admin form editor (SPA)", () => {
     await expect(ed.getByTestId("admin-manual-review-field")).toHaveValue("invoiceFile");
 
     await ed.goto("/admin/forms");
-    await ed.getByTestId("admin-create-slug").fill("Bad Slug!");
+    await waitForFormsList(ed);
+    await fillField(ed.getByTestId("admin-create-slug"), "Bad Slug!");
     await ed.getByTestId("admin-create-submit").click();
     await expect(ed.getByTestId("admin-create-error")).toBeVisible();
 

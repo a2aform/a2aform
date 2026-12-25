@@ -55,3 +55,7 @@
 ## 实测状态
 
 本地 MCP 测试端和独立 A2A 客户端的结果属于本地测试。第三方品牌客户端尚未实测，状态见 [integrations/README.md](../../integrations/README.md)。
+
+## 重复分组
+
+MCP 和 A2A 对重复分组（`type: "group"`）的读写和预检约定见 [代理约定](../../contracts/agent-integration.md#六重复分组第三段)。助手读取表单时能看到分组的子字段、`minItems` 和 `maxItems`；填写时分组答案是条目对象数组；预检用 `groupKey[index].childKey` 指出第几条的哪个子字段有问题，并按请求语言返回提示。助手仍然不能确认或提交。

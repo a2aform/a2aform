@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { storageStateFor } from "../support/auth";
+import { fillField } from "../support/fill";
 
 // AF-053 admin UI for customer domains (/admin/domains): an organization administrator requests a
 // binding, sees the TXT record, verifies (simulated local DNS and certificate state), unbinds and
@@ -49,11 +50,11 @@ test.describe("Admin custom domains UI (AF-053)", () => {
     await page.goto("/admin/domains?lang=en");
 
     // Invalid hostname is rejected client-side.
-    await page.getByTestId("admin-domain-hostname").fill("https://bad host");
+    await fillField(page.getByTestId("admin-domain-hostname"), "https://bad host");
     await page.getByTestId("admin-domain-add-submit").click();
     await expect(page.getByTestId("admin-domains-error")).toBeVisible();
 
-    await page.getByTestId("admin-domain-hostname").fill(host.toUpperCase());
+    await fillField(page.getByTestId("admin-domain-hostname"), host.toUpperCase());
     await page.getByTestId("admin-domain-add-submit").click();
     const row = page.getByTestId("admin-domain-row-" + host);
     await expect(row).toBeVisible();

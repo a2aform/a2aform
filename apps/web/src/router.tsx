@@ -278,7 +278,15 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
           </div>
         </div>
       </header>
-      <main id="main-content" tabIndex={-1} className="a2a-main a2a-main-narrow">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className={
+          route.kind === "staffInbox" || route.kind === "staffCase" || route.kind === "adminForms" || route.kind === "adminFormEdit" || route.kind === "adminDomains"
+            ? "a2a-main"
+            : "a2a-main a2a-main-narrow"
+        }
+      >
         {content}
       </main>
     </div>

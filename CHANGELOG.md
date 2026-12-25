@@ -1,5 +1,60 @@
 # Changelog
 
+## [Unreleased] — `docs/delivery-refresh-r23` Round 23 delivery refresh (2026-12-25)
+### Changed
+- Delivery and tracking docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, TEST-REPORT.md, PROGRESS.md, ROADMAP.md, TASKS.md) refreshed from round 19 through round 23: round 20 (`2524588`, PR #47) deployed 2026-12-24 22:45 CST, Worker `b19380d4`; round 21 (`485b681`, PR #50) deployed 23:54 CST, Worker `3a546ae0`; round 22 (`7927560`, PR #53) deployed 2026-12-25 04:38 CST, Worker `66084285`; round 23 (`d0d4423`, PR #56 integrating #54 slice 4 and #55 slice 5) deployed 05:42 CST, Worker `02c314f8`, rollback `66084285`. Repeated groups slices 1 to 5 complete; lost-fill WebKit e2e fix (#52) recorded; leftovers fixed in #54 removed from the open lists. Corrected statements that rounds 20 to 22 were not deployed. R2 still unavailable on staging; PostgreSQL and RustFS/S3 backends still not implemented. Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.
+
+## [Unreleased] — `integration/round23` (2026-12-25)
+### Changed
+- Integrated repeated groups slice 4 (#54) and slice 5 (#55); item-scoped corrections can target an attachment child of a group item. No D1 migration.
+
+## [Unreleased] — `feature/repeated-groups-slice4-r23` Repeated groups slice 4
+### Added
+- Corrections scoped to a repeated group: reviewers can request a correction on a whole group (`groupKey`), one item (`groupKey[index]`) or one child of one item (`groupKey[index].childKey`). The staff console offers these targets with localized labels. `originals_json` stores the targeted item or child at submission time. `patchCase` (web and MCP/A2A) rejects changes outside the targeted item or child, and precheck blocks resubmission until the target changed and checks that nothing else changed (`REPLACEMENT_REQUIRED`, `CORRECTION_SCOPE_VIOLATION`, four languages). The applicant correction view shows only the targeted item or child as editable. No D1 migration.
+### Fixed
+- Older server-rendered staff pages (local demo server) show repeated group answers item by item instead of `[object Object]`.
+- Admin editor preview shows sample items for repeated groups instead of the placeholder "示例".
+- Legacy drafts stored in the locales-map format keep non-default-language child labels, help and option labels of repeated groups when loaded in the admin editor.
+
+## [Unreleased] — `feature/repeated-groups-slice5-r23` Repeated groups Slice 5 (2026-12-25)
+### Added
+- Repeated groups Slice 5: `child.type === "attachment"` inside repeated groups across form definitions, validation, manifest, admin editor, precheck, D1 storage (`case_files.field_key` convention `<groupKey>[<index>].<childKey>`, no migration), `DELETE /api/v1/cases/:caseId/attachments/:key`, applicant web UI (upload, preview modal, remove file, safe item removal cleanup), confirmation/status snapshots, staff review display and file download, and MCP/A2A `upload_attachment` with `webOnly` isolation.
+
+## [Unreleased] — `docs/delivery-refresh-r19` Round 19 delivery refresh (2026-12-23)
+### Changed
+- Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`) and TEST-REPORT.md refreshed: round 18 (`8888af4`, PR #40 integrating #36, #38 and #37, plus round ordering fix d77fe0a) deployed 18:39 CST, Worker `13532ec7`, rollback `ddf960cc`; cases 26 -> 27 (extra draft `c_6b0064e774dd4d08` from the upload check, kept). Round 19 (`cb5a095`, PR #41 integrating #39 textarea field, plus line-break and localized 409 follow-ups) deployed 19:03 CST, Worker `142790d7`, rollback `13532ec7`; localized 409 checks 12 passed, 0 failed; textarea not checkable on staging; cases stayed 27. Corrected statements that round 18 was not deployed. Noted that PostgreSQL and RustFS/S3 backends are not implemented (runtime is Cloudflare Workers with D1 and R2, including the offline bundle). Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.
+
+## [Unreleased] — `integration/round19` (2026-12-23)
+### Added
+- `textarea` multi-line text field type: definitions, OpenAPI, validation, multi-line input in the applicant editor and correction view, line breaks kept in read-only views (#39).
+### Fixed
+- Demo staff review page keeps line breaks of multi-line values.
+- The 409 error for confirming an already-used or invalidated confirmation link is localized in zh-CN, en, ja and es.
+
+## [Unreleased] — `integration/round18` (2026-12-23)
+### Fixed
+- Confirmation page keeps the case's own form when the default-form load finishes first; non-relocation forms use generic accepted wording on a reopened confirmation (#36).
+- Reopened confirmation links show the round of their own submission; used, invalidated and expired links show a localized notice instead of the deadline and enabled buttons (#38).
+- Confirmation round no longer depends on `created_at` and the random confirmation id, so a correction confirmation created in the same second as the first one keeps round 2 (integration fix).
+- Staff console header buttons wrap so Spanish pages fit a 390 px screen; admin editor shows localized built-in rule names and rule codes; MCP and A2A channel-disabled messages are localized in zh-CN, en, ja and es (#38).
+### Changed
+- Staff and admin pages use the workspace width; inbox headers stay on one line (#36).
+- Round 17 delivery docs refresh (#37).
+
+## [Unreleased] — `docs/delivery-refresh-r17` Round 17 (2026-12-23)
+### Changed
+- Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, `cloudflare.md`) refreshed: round 17 (`61008da`, PR #35 integrating #31 to #34) deployed 15:41 CST with no migrations; staff console localized in four languages; inbox applicant column shows the applicant ID; round 18 gaps audit PR #36 recorded as an open follow-up; R2 still unavailable. Corrected the migration range in `cloudflare.md` to `0001`–`0006` and stale gap text in checklist items 13 and 14. Removed the duplicate old H1 in `TEST-REPORT.md`; recorded the later A2A client retests in `integrations/README.md`. Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.
+
+## [Unreleased] — `integration/round17` (2026-12-23)
+### Fixed
+- Generic forms: reloading `/confirm/:id` or navigating after submit keeps the case's own form; built-in precheck issues and the editor's REQUIRED_WHEN code are localized; non-relocation correction and accepted wording; correction view uses select, checkbox and number inputs; confirmation and status views show option labels and yes/no; MCP `get_form` and the admin form list return localized titles (#32).
+- Staff console: the inbox status column was blank and the case detail did not show the correction request (#33).
+- Default correction reason is shown in the viewer's language; seeded `/f/relocation-webonly` applicant page, manifest and MCP `get_form` follow the requested language; the staff inbox Applicant column shows the applicant ID (#34).
+### Added
+- Staff/reviewer console in zh-CN, en, ja and es, with localized field, attachment and option labels; localized admin list title for the seeded `relocation-webonly` (#33).
+### Changed
+- Round 16 delivery docs refresh (#31).
+
 ## [Unreleased] — `docs/delivery-refresh-r16` Round 16 (2026-12-23)
 ### Changed
 - Delivery docs (`docs/delivery/delivery-checklist.md`, `release-record.md`, `demo-evidence.md`, `known-issues.md`, `self-host-operations.md`) refreshed: round 16 (`1f29aae`, PR #30 integrating #27, #28 and #29) deployed 13:57 CST with migration `0006_local_accounts.sql`; local account login not enabled on staging; `/admin/domains` for admins; stale client-guide gap text in checklist item 8 corrected; R2 still unavailable. Acceptance statuses unchanged: 49 PASS, 7 NOT_RUN.
