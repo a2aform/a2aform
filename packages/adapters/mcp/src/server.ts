@@ -10,7 +10,7 @@ import {
   type VerifiedDomainRegistry,
   type VerifiedTenantOrigin,
 } from "../../../../apps/worker/src/agents/contracts.ts";
-import { resolveFormUrl } from "../../../../apps/worker/src/agents/domain-resolver.ts";
+import { assertFormUrlOriginAllowed, resolveFormUrl } from "../../../../apps/worker/src/agents/domain-resolver.ts";
 import { AdapterIdempotencyStore } from "../../../../apps/worker/src/agents/idempotency.ts";
 import {
   assertFormChannelEnabled,
@@ -287,6 +287,7 @@ export class A2AFormMcpServer {
           requestId,
         );
       }
+      await assertFormUrlOriginAllowed(args.formUrl, request, tenant, this.deps.domains, requestId);
       resolvedSlug = resolved.slug;
       resolvedFormUrl = resolved.canonicalFormUrl;
     }

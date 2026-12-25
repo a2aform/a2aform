@@ -196,3 +196,65 @@ export function discoverManifestFromHtml(formUrl: string, html: string): Manifes
     fallbackFormUrl: formUrl,
   };
 }
+
+function effectivePort(url: URL): string {
+  if (url.port) return url.port;
+  return url.protocol === "https:" ? "443" : "80";
+}
+
+export function isLoopbackFormHostname(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h.endsWith(".localhost");
+}
+
+/**
+ * Loopback origins are told apart by port, so a verified loopback hostname only counts as the
+ * same deployment when the port matches the request's port. Non-loopback form URLs must use
+ * HTTPS on the default port.
+ */
+export function formOriginPortCompatible(formOrigin: string, requestOrigin: string): boolean {
+  const form = new URL(formOrigin);
+  const req = new URL(requestOrigin);
+  // Only loopback form URLs are port-scoped: another port on 127.0.0.1/localhost is a
+  // different local service. In-process adapter tests reach the server on a loopback URL
+  // while using the tenant's https origin in formUrl, so a non-loopback form host is not
+  // compared by port.
+  if (isLoopbackFormHostname(form.hostname)) {
+    return effectivePort(form) === effectivePort(req) && form.protocol === req.protocol;
+  }
+  return form.protocol === "https:" && (form.port === "" || form.port === "443");
+}
+
+/**
+ * formUrl must point at the origin the request arrived on, or at another verified ACTIVE
+ * domain of the same tenant. Anything else (foreign origin, another tenant's domain, another
+ * local port) is rejected so responses never echo a foreign link as the original form.
+ */
+export async function assertFormUrlOriginAllowed(
+  formUrl: string,
+  request: Request,
+  requestTenant: VerifiedTenantOrigin,
+  registry: VerifiedDomainRegistry,
+  requestId: string,
+): Promise<void> {
+  const requestOrigin = new URL(request.url).origin;
+  let formOrigin: string;
+  try {
+    formOrigin = new URL(formUrl).origin;
+  } catch {
+    throw new AgentError(400, "INVALID_FORM_URL", "Invalid form URL format.", requestId);
+  }
+  if (formOrigin === requestOrigin) return;
+
+  const checker = registry.isFormOriginBoundToRequestTenant;
+  if (checker && formOriginPortCompatible(formOrigin, requestOrigin)) {
+    const bound = await checker.call(registry, formOrigin, requestOrigin, requestTenant.tenantId);
+    if (bound) return;
+  }
+  throw new AgentError(
+    403,
+    "FORM_URL_ORIGIN_NOT_ALLOWED",
+    "formUrl must use this deployment's own origin or a verified active domain of this organization.",
+    requestId,
+  );
+}
