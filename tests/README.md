@@ -1,57 +1,61 @@
-# G08 测试目录
+# G08 独立质量与验收测试目录
 
-本目录存放验收、契约、端到端和负载测试。根目录 pnpm workspace、锁文件和根脚本由 G00 维护；在其合并前，这里的命令可直接运行。所有数据均为虚构样本（青屿科技、林夏、ZL-2846、ZL-1730）。
+本目录存放 **AF（56 项）+ TH（12 项）+ EX（18 项）** 三套独立可复现验收、契约、端到端与性能基准测试。所有数据均为虚构样本（青屿科技、蓝禾科技、林夏、苏文、ZL-2846、ZL-1730，以及 20,000+ 合成目录条目）。严禁使用真实个人资料、真实附件或云端生产凭据。
 
-## 证据分层
+## 目录结构
+
+| 路径 | 职责 | 证据类型 |
+|---|---|---|
+| `tests/catalog/harness/` | 三实例隔离拓扑夹具（`CatalogService` / `SelfHostedA` / `SelfHostedB`）、12 类合成身份角色矩阵、Web Crypto ECDSA P-256 签名校验、声明式规则/循环检测/四语门禁引擎、13 场景确定性模拟器、20,000+ 流式合成目录索引 | `mock`（默认）/ `local-worker`（设 `A2AFORM_LIVE_URL` 时） |
+| `tests/catalog/01..07-*.test.ts` | EX-01..16、TH-001..12、AF-001/003/022/051 回归、15 步跨实例投稿闭环、13 场景零副作用测试及实时 Worker 探针 | `mock` / `local-worker` |
+| `tests/contract/` | `contracts/openapi.yaml` 契约静态校验（原 23 步与新增 9 个 Catalog/Contribution/Review 操作）与只读在线契约校验 | `reference` / `local-worker` |
+| `tests/e2e/` | Playwright 四浏览器项目（`chromium`、`webkit`、`mobile-chromium`、`mobile-webkit`），含原有 AF 规格及新增 `catalog-g08-readiness.spec.ts` | `local-worker` / `staging` |
+| `tests/load/` | `load.py`（AF-056 20 并发 15 分钟持续负载）与 `catalog_benchmark.mjs`（20,000 目录检索、50 项重复组、乐观锁恢复、分片续传与游标过期恢复基准） | `mock` / `local-worker` |
+
+## 证据分层（严禁混用）
 
 | 类型 | 含义 | 能否作为产品验收 PASS |
 |---|---|---|
-| reference | Python 基线、夹具与 OpenAPI 的一致性 | 否 |
-| mock | 替身服务或假客户端 | 否 |
-| local-worker | 本地 Wrangler/Miniflare Worker + 本地 D1/R2/Queues | 是 |
-| staging | 隔离的 Cloudflare 预发布环境 | 是 |
-| client | 真实 MCP / A2A / 助手客户端联调 | 是 |
-| manual | 人工检查、演练、配置审查 | 是 |
+| `reference` | Python 规格基线、夹具与 OpenAPI 一致性 | 否 |
+| `mock` | 冻结契约替身或三实例内存拓扑夹具 | 否（仅记作 `harnessStatus=PASS`，产品状态保持 `BLOCKED`/`NOT_RUN`） |
+| `local-worker` | 本地 `wrangler dev --local` + 本地 D1/R2/Queues | 是（本地层） |
+| `staging` | 隔离的 Cloudflare 预发布环境 | 是（预发布层） |
+| `client` | 真实获准第三方 MCP / A2A / 品牌助手客户端联调 | 是（客户端层） |
+| `manual` | 人工检查、回滚演练、配置与读屏核验 | 是（人工层） |
 
-## 命令
+## 可复现运行命令
 
 ```bash
-# 记录表校验与汇总
-python3 qa/results/summarize.py
-python3 -m unittest discover -s qa/results -v
+# 1. AF / TH / EX 三套结果表与统一索引校验
+.venv/bin/python qa/results/summarize.py
+.venv/bin/python qa/results/summarize_catalog.py
+.venv/bin/python -m unittest discover -s qa/results -v
 
-# 参考级契约检查（夹具、23 步记录 vs contracts/openapi.yaml）
-.venv/bin/python -m unittest discover -s tests/contract -v      # 需要 qa/requirements.txt
+# 2. G08 Catalog / Simulation / Contribution / Distribution 自动化测试（Node 24 原生 TS）
+node --test tests/catalog/*.test.ts
+pnpm exec tsc -p tests/catalog/tsconfig.json --noEmit
 
-# 只读线上契约检查：0 通过 / 1 失败 / 2 NOT_RUN / 4 BLOCKED
-APP_ORIGIN=http://127.0.0.1:8787 .venv/bin/python tests/contract/live_contract.py
+# 3. 契约校验（参考级）
+.venv/bin/python -m unittest tests/contract/test_catalog_contract.py -v
+.venv/bin/python -m unittest tests/contract/test_fixture_contract.py -v
 
-# 只读巡检
-APP_ORIGIN=http://127.0.0.1:8787 python3 scripts/smoke/smoke.py
+# 4. 本地性能与故障恢复基准测试（20,000 条合成目录 + 50 项重复组 + 同步恢复）
+node tests/load/catalog_benchmark.mjs --out qa/results/perf-benchmark-baseline.json
 
-# Playwright（Chromium、WebKit、移动 Chromium、移动 WebKit）
-cd tests && npm install --no-package-lock && npx playwright install chromium webkit && cd ..
-cd tests/e2e && ../node_modules/.bin/playwright test --config playwright.config.ts
-A2AFORM_BASE_URL=http://127.0.0.1:8787 E2E_AUTH_DIR=/tmp/a2aform-auth ../node_modules/.bin/playwright test --config playwright.config.ts
+# 5. 本地 Worker（端口 8798 隔离状态）只读巡检、在线契约与四浏览器 Playwright E2E
+APP_ORIGIN=http://127.0.0.1:8798 .venv/bin/python scripts/smoke/smoke.py
+APP_ORIGIN=http://127.0.0.1:8798 .venv/bin/python scripts/smoke/catalog_smoke.py --allow-unwired-catalog
+APP_ORIGIN=http://127.0.0.1:8798 .venv/bin/python tests/contract/live_contract.py
+A2AFORM_LIVE_URL=http://127.0.0.1:8798 node --test tests/catalog/07-live-worker-probe.test.ts
 
-# AF-056 负载：默认 20 用户 900 秒，只写本机；0 达标 / 1 未达标 / 2 NOT_RUN / 4 BLOCKED / 5 非完整规格
-APP_ORIGIN=http://127.0.0.1:8787 LOAD_COOKIE=<synthetic session> python3 tests/load/load.py
+# 6. G00-B 集成 G01–G07 后的严格在线复验开关
+G08_REQUIRE_CATALOG_API=1 A2AFORM_LIVE_URL=http://127.0.0.1:8798 node --test tests/catalog/07-live-worker-probe.test.ts
+APP_ORIGIN=http://127.0.0.1:8798 .venv/bin/python scripts/smoke/catalog_smoke.py
+G08_REQUIRE_CATALOG_API=1 A2AFORM_BASE_URL=http://127.0.0.1:8798 E2E_BASE_URL=http://127.0.0.1:8798 E2E_AUTH_DIR=/tmp/a2aform-auth A2AFORM_WORKER_LOG=/tmp/worker.log pnpm test:e2e
 ```
 
-`tests/package.json` 是临时的本地依赖清单，不含锁文件。G00 合并 workspace 后，请把 `@playwright/test` 1.66.1 收入根依赖，并把 `test:e2e`、`smoke`、`test:load` 接到上述命令。
+## 约束
 
-## 结果判定规则
-
-- 未设置目标地址：相关用例以 `NOT_RUN: ...` 失败，退出码非零。
-- 目标不可达：以 `BLOCKED: ...` 失败。
-- 缺少测试身份（`E2E_AUTH_DIR`）：以 `NOT_RUN` 失败。
-- 尚未编写的用例在 `tests/e2e/specs/pending-cases.spec.ts` 中逐条登记为 NOT_RUN。补上真实用例时在同一提交中删除对应登记。
 - 不使用 `test.skip`、`test.fixme` 或 `test.only`（`forbidOnly` 已开启）。
-- `af-reporter` 输出 `test-results/af-report.json`，只汇总自动化检查结果；产品验收结论以 `qa/results/acceptance-results.csv` 为准。
-
-## 需要其他组提供的接口
-
-- G02：本地测试身份钩子，为 applicantA、applicantB、reviewerA1、reviewerA2、reviewerB、editor、specialist 各生成一个 Playwright storageState 文件，放在 `E2E_AUTH_DIR`；另需代理 OAuth 测试令牌和可控测试时钟。
-- G04/G05：稳定的 `data-testid`：`start-case`、`field-<key>`、`upload-<key>`、`save-draft`、`precheck`、`precheck-issues`（带 `data-code`、`data-severity`）、`request-confirmation`、`confirm-submit`、`receipt-list`（`li[data-receipt-id]`）、`case-status[data-status]`、`resume-case-<caseId>`、`correction-reason`、`staff-case-<caseId>`、`staff-correction-key-<key>`、`staff-correction-reason`、`staff-request-correction`、`staff-accept`。
-- G03/G07：故障注入与观测钩子（D1 写失败、队列重复/DLQ、R2 孤儿），以及只读队列积压端点 `LOAD_QUEUE_STATS_URL` 返回 `{"backlog": n}`。
-- G00：把 `tests/` 纳入 workspace 或提供运行入口，并提供 `pnpm dev` 启动的本地 Worker。
+- `qa/results/acceptance-results.csv` 严格仅保存 `AF-001..AF-056`；`TH-*` 与 `EX-*` 独立记录于 `qa/results/th-results.csv`、`qa/results/ex-results.csv` 与 `qa/results/catalog-acceptance-index.json`。
+- 严禁提交临时 `E2E_AUTH_DIR`、Cookie、Token、`.wrangler` 或测试数据库；运行 `seed-local.mjs` 后须用 `git checkout -- scripts/local/seed-local.sql` 还原。
