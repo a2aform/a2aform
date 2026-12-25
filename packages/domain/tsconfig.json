@@ -11,10 +11,12 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "lib": [
-      "ES2024"
+      "ES2024",
+      "DOM"
     ]
   },
   "include": [
-    "src/**/*.ts"
+    "src/**/*.ts",
+    "examples/**/*.ts"
   ]
 }
