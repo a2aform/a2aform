@@ -4,6 +4,7 @@ import { Api } from "../support/api";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { supplierOnboardingSample } from "../../../packages/forms/src/samples.ts";
 import type { FormDraft } from "../../../packages/forms/src/model.ts";
+import { fillField } from "../support/fill";
 
 // Round 17 generic-forms audit regressions (fictional data only):
 // 1. Reloading the personal confirmation page (/confirm/:id) of a non-relocation form must show that
@@ -53,6 +54,19 @@ function caseIdFrom(page: Page): string {
   return u.searchParams.get("caseId") ?? "";
 }
 
+/**
+ * Switches the page language with the header language select instead of reloading the page with
+ * ?lang=. The select re-renders the current view in the chosen language (and re-localizes precheck
+ * issues), which checks the same wording while avoiding a full page load per language.
+ */
+async function switchLanguage(page: Page, lang: string) {
+  const select = page.locator("header select.a2a-lang-select");
+  await expect(select).toBeVisible();
+  await select.selectOption(lang);
+  await expect(page.locator("html")).toHaveAttribute("lang", lang);
+  await expect(select).toHaveValue(lang);
+}
+
 test.describe("Generic forms audit regressions (round 17)", () => {
   test("reloaded confirmation page, localized missing-item messages, generic correction and accepted wording", async ({ browser, playwright }, testInfo) => {
     const origin = requireTarget(testInfo);
@@ -73,15 +87,17 @@ test.describe("Generic forms audit regressions (round 17)", () => {
 
     // 2. Missing required items are reported in the page language.
     const missing: Record<string, string> = { "zh-CN": "请补充这一项。", en: "Please complete this item.", ja: "この項目を入力してください。", es: "Completa este apartado." };
+    await page.goto(`/f/${slug}?caseId=${caseId}&lang=zh-CN`);
     for (const [lang, text] of Object.entries(missing)) {
-      await page.goto(`/f/${slug}?caseId=${caseId}&lang=${lang}`);
+      await switchLanguage(page, lang);
+      await expect(page.getByTestId("precheck")).toBeVisible();
       await page.getByTestId("precheck").click();
       await expect(page.getByTestId("precheck-issues")).toContainText(text);
       await expect(page.getByTestId("precheck-issues")).not.toContainText("Required field or attachment is missing.");
     }
 
     await page.goto(`/f/${slug}?caseId=${caseId}&lang=zh-CN`);
-    await page.getByTestId("field-borrowerName").fill("林夏");
+    await fillField(page.getByTestId("field-borrowerName"), "林夏");
     await page.getByTestId("field-equipmentType").selectOption("camera");
     await page.getByTestId("field-agreeTerms").check();
     await page.getByTestId("save-draft").click();
@@ -108,7 +124,7 @@ test.describe("Generic forms audit regressions (round 17)", () => {
     const rv = await rvCtx.newPage();
     await rv.goto(`/staff/cases/${caseId}`);
     await rv.getByTestId("staff-correction-key-equipmentType").check();
-    await rv.getByTestId("staff-correction-reason").fill("请改选实际借用的设备（虚构测试）。");
+    await fillField(rv.getByTestId("staff-correction-reason"), "请改选实际借用的设备（虚构测试）。");
     await rv.getByTestId("staff-request-correction").click();
     await expect(rv.getByTestId("staff-case-status")).toHaveAttribute("data-status", "NEEDS_INFO");
 
@@ -118,15 +134,16 @@ test.describe("Generic forms audit regressions (round 17)", () => {
       ja: ["担当者が指定した項目だけを修正または追加してください。", "署名の証明書だけ"],
       es: ["Corrige o adjunta solo los elementos que indicó el revisor.", "comprobante de firma"],
     };
+    await page.goto(`/f/${slug}?lang=zh-CN`);
+    await expect(page.getByTestId(`resume-case-${caseId}`)).toBeVisible();
+    await page.getByTestId(`resume-case-${caseId}`).click();
     for (const [lang, [hint, relocationOnly]] of Object.entries(genericHint)) {
-      await page.goto(`/f/${slug}?lang=${lang}`);
-      await page.getByTestId(`resume-case-${caseId}`).click();
+      await switchLanguage(page, lang);
       await expect(page.getByTestId("correction-reason")).toBeVisible();
       await expect(page.locator("main")).toContainText(hint);
       await expect(page.locator("main")).not.toContainText(relocationOnly);
     }
-    await page.goto(`/f/${slug}?lang=en`);
-    await page.getByTestId(`resume-case-${caseId}`).click();
+    await switchLanguage(page, "en");
     const select = page.locator("#cor-equipmentType");
     await expect(select).toHaveJSProperty("tagName", "SELECT");
     await expect(select.locator("option")).toContainText(["None", "Camera", "Projector"]);
@@ -147,9 +164,11 @@ test.describe("Generic forms audit regressions (round 17)", () => {
       ja: ["書類がそろいました。今後の審査をお待ちください", /手当/],
       es: ["Documentación completa. Pendiente de revisión posterior.", /ayuda|subsidio/i],
     };
+    await page.goto(`/f/${slug}?lang=zh-CN`);
+    await expect(page.getByTestId(`resume-case-${caseId}`)).toBeVisible();
+    await page.getByTestId(`resume-case-${caseId}`).click();
     for (const [lang, [text, relocationOnly]] of Object.entries(accepted)) {
-      await page.goto(`/f/${slug}?lang=${lang}`);
-      await page.getByTestId(`resume-case-${caseId}`).click();
+      await switchLanguage(page, lang);
       await expect(page.getByTestId("case-status")).toHaveAttribute("data-status", "ACCEPTED");
       await expect(page.getByTestId("case-status")).toContainText(text);
       await expect(page.locator("main")).not.toContainText(relocationOnly);

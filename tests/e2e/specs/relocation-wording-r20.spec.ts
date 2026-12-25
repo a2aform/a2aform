@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { FILES, LOCALES, messages, requireReachable, requireTarget, syntheticPdf, trace, type Locale } from "../support/fixtures";
 import { csrfHeadersFor, storageStateFor } from "../support/auth";
 import { Api } from "../support/api";
+import { fillField } from "../support/fill";
 
 // Round 20: relocation-specific wording ("subsidy pending", "proof of signing" correction hint,
 // relocation accepted wording) is shown only for the built-in relocation forms, identified by slug.
@@ -27,13 +28,18 @@ async function publishRelocationCopy(ed: Api, origin: string, slug: string) {
 
 async function submitRelocationCase(page: Page, slug: string): Promise<{ caseId: string; confirmUrl: string }> {
   const fields = trace().steps.find((s) => s.step === 5)!.request.body.fields as Record<string, string>;
+  // The entry page shows start-case once the manifest arrives, before the applicant's case list.
+  // When the case list arrives it can move the button, so wait for the list response first.
+  const casesLoaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/forms/" + slug + "/cases" && r.request().method() === "GET");
   await page.goto("/f/" + slug + "?lang=zh-CN");
+  await casesLoaded;
+  await expect(page.getByTestId("start-case")).toBeVisible();
   await page.getByTestId("start-case").click();
   await page.waitForURL(/caseId=/);
   const caseId = new URL(page.url()).searchParams.get("caseId") ?? "";
-  for (const [k, v] of Object.entries(fields)) await page.getByTestId("field-" + k).fill(v);
+  for (const [k, v] of Object.entries(fields)) await fillField(page.getByTestId("field-" + k), v);
   const identity = page.getByTestId("field-identityCheck");
-  if (await identity.count()) await identity.fill("ID-0000");
+  if (await identity.count()) await fillField(identity, "ID-0000");
   await page.getByTestId("save-draft").click();
   await page.getByTestId("upload-leasePages").setInputFiles({ name: FILES.leasePages, mimeType: "application/pdf", buffer: syntheticPdf(FILES.leasePages) });
   await expect(page.getByText(FILES.leasePages).first()).toBeVisible({ timeout: 20_000 });
@@ -129,7 +135,7 @@ test.describe("Relocation wording only for built-in relocation forms (round 20)"
 
       await rv.goto("/staff/cases/" + caseId);
       await rv.getByTestId("staff-correction-key-signedProof").check();
-      await rv.getByTestId("staff-correction-reason").fill("请补充材料（虚构测试）。");
+      await fillField(rv.getByTestId("staff-correction-reason"), "请补充材料（虚构测试）。");
       await rv.getByTestId("staff-request-correction").click();
       await expect(rv.getByTestId("staff-case-status")).toHaveAttribute("data-status", "NEEDS_INFO");
       await checkCorrectionWording(page, slug, caseId, kind);

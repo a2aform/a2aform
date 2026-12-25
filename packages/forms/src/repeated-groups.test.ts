@@ -54,11 +54,11 @@ const codes = (d: FormDraft) => validateDefinition(d).map((i) => i.code);
 
 test("repeated groups: valid group with all six simple child types passes validation", () => {
   assert.ok((FIELD_TYPES as readonly string[]).includes("group"));
-  assert.deepEqual([...GROUP_CHILD_FIELD_TYPES], ["text", "date", "number", "boolean", "select", "textarea"]);
+  assert.deepEqual([...GROUP_CHILD_FIELD_TYPES], ["text", "date", "number", "boolean", "select", "textarea", "attachment"]);
   assert.deepEqual(codes(groupDraft()), []);
 });
 
-test("repeated groups: rejects empty fields, nested groups, attachments inside groups, and bad min/max", () => {
+test("repeated groups: rejects empty fields, nested groups, unknown child types, and bad min/max", () => {
   const empty = groupDraft();
   empty.fields[1]!.fields = [];
   assert.ok(codes(empty).includes("GROUP_FIELDS_EMPTY"));
@@ -67,9 +67,9 @@ test("repeated groups: rejects empty fields, nested groups, attachments inside g
   nested.fields[1]!.fields!.push({ key: "sub", type: "group", required: false, webOnly: false, label: { en: "Sub" }, fields: [{ key: "x", type: "text", required: false, webOnly: false, label: { en: "X" } }] });
   assert.ok(codes(nested).includes("GROUP_NESTED_NOT_SUPPORTED"));
 
-  const att = groupDraft();
-  att.fields[1]!.fields!.push({ key: "receipt", type: "attachment", required: false, webOnly: false, label: { en: "Receipt" }, acceptedMediaTypes: ["application/pdf"], maxBytes: 1024 });
-  assert.ok(codes(att).includes("GROUP_CHILD_TYPE_INVALID"));
+  const unknownType = groupDraft();
+  unknownType.fields[1]!.fields!.push({ key: "weird", type: "unknown" as never, required: false, webOnly: false, label: { en: "Weird" } });
+  assert.ok(codes(unknownType).includes("GROUP_CHILD_TYPE_INVALID"));
 
   const badRange = groupDraft();
   badRange.fields[1]!.minItems = 4;
@@ -120,4 +120,51 @@ test("repeated groups: checkTranslations flags missing child field labels and op
   assert.ok(ja.missingCritical.includes("fields.expenses.fields.title.label"));
   assert.equal(es.publishable, false);
   assert.ok(es.missingCritical.includes("fields.expenses.fields.category.options.travel"));
+});
+
+test("repeated groups (slice 5): allows attachment child with valid media types and maxBytes", () => {
+  const d = groupDraft();
+  d.fields[1]!.fields!.push({
+    key: "receipt",
+    type: "attachment",
+    required: true,
+    webOnly: false,
+    label: LL("收据", "Receipt", "領収書", "Recibo"),
+    acceptedMediaTypes: ["application/pdf", "image/jpeg"],
+    maxBytes: 2 * 1024 * 1024,
+  });
+  assert.deepEqual(codes(d), []);
+  assert.ok(checkTranslations(d).every((r) => r.publishable));
+
+  const m = buildManifest(d, 1, "en");
+  const g = m.fields.find((f) => f.key === "expenses")!;
+  const rec = g.fields!.find((c) => c.key === "receipt")!;
+  assert.equal(rec.type, "attachment");
+  assert.equal(rec.maxBytes, 2 * 1024 * 1024);
+  assert.deepEqual(rec.acceptedMediaTypes, ["application/pdf", "image/jpeg"]);
+  assert.equal(rec.pasteAllowed, false);
+
+  const badMedia = groupDraft();
+  badMedia.fields[1]!.fields!.push({
+    key: "receipt",
+    type: "attachment",
+    required: false,
+    webOnly: false,
+    label: LL("收据", "Receipt", "領収書", "Recibo"),
+    acceptedMediaTypes: ["text/plain"],
+    maxBytes: 1024,
+  });
+  assert.ok(codes(badMedia).includes("ATTACHMENT_MEDIA_TYPES_INVALID"));
+
+  const badSize = groupDraft();
+  badSize.fields[1]!.fields!.push({
+    key: "receipt",
+    type: "attachment",
+    required: false,
+    webOnly: false,
+    label: LL("收据", "Receipt", "領収書", "Recibo"),
+    acceptedMediaTypes: ["application/pdf"],
+    maxBytes: 0,
+  });
+  assert.ok(codes(badSize).includes("ATTACHMENT_MAX_BYTES_INVALID"));
 });

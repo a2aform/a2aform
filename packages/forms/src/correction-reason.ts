@@ -36,13 +36,29 @@ export function localizeCorrectionReason<T>(reason: T, locale: string | null | u
   return DEFAULT_CORRECTION_REASON_TEXT[normalizeLocale(locale)];
 }
 
-/** Returns a shallow copy of a case-like view whose correction.reason is localized when it is the default. */
+/** Returns a shallow copy of a case-like view whose correction.reason (and corrections[].reason) is localized when it is the default. */
 export function localizeCaseCorrectionReason<T>(view: T, locale: string | null | undefined): T {
   if (!view || typeof view !== "object") return view;
   const v = view as Record<string, unknown>;
+  let out: Record<string, unknown> | null = null;
   const c = v.correction;
-  if (!c || typeof c !== "object" || Array.isArray(c)) return view;
-  const reason = (c as Record<string, unknown>).reason;
-  if (!isDefaultCorrectionReason(reason)) return view;
-  return { ...v, correction: { ...(c as Record<string, unknown>), reason: localizeCorrectionReason(reason, locale) } } as T;
+  if (c && typeof c === "object" && !Array.isArray(c)) {
+    const reason = (c as Record<string, unknown>).reason;
+    if (isDefaultCorrectionReason(reason)) {
+      out = { ...v, correction: { ...(c as Record<string, unknown>), reason: localizeCorrectionReason(reason, locale) } };
+    }
+  }
+  // Round 24: staff case detail correction history; localize the default reason in each entry too.
+  const list = v.corrections;
+  if (Array.isArray(list) && list.some((x) => x && typeof x === "object" && isDefaultCorrectionReason((x as Record<string, unknown>).reason))) {
+    out = {
+      ...(out ?? v),
+      corrections: list.map((x) =>
+        x && typeof x === "object" && isDefaultCorrectionReason((x as Record<string, unknown>).reason)
+          ? { ...(x as Record<string, unknown>), reason: localizeCorrectionReason((x as Record<string, unknown>).reason, locale) }
+          : x,
+      ),
+    };
+  }
+  return (out ?? view) as T;
 }

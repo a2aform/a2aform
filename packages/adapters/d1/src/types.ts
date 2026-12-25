@@ -184,7 +184,22 @@ export interface ReviewerSubmissionDetail extends ReviewerSubmissionSummary {
   slug?: string;
   form?: StaffFormInfo;
   attachments: AttachmentView[];
+  /** The currently open (or escalated) correction; unchanged for backward compatibility. */
   correction?: CorrectionView & { state: string; specialistId?: string | null };
+  /** Round 24: every correction of the case, open and closed, oldest first. */
+  corrections: ReviewerCorrectionHistoryItem[];
+}
+
+export interface ReviewerCorrectionHistoryItem extends CorrectionView {
+  sourceVersion: number;
+  state: string;
+  reviewerId: string;
+  specialistId?: string | null;
+  createdAt: string;
+  escalatedAt?: string;
+  closedAt?: string;
+  closureKind?: string;
+  resolutionNote?: string;
 }
 
 export interface OutboxRecord {

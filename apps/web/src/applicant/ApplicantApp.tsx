@@ -308,6 +308,22 @@ function ApplicantAppInner({
       await refreshCases();
     });
 
+  const handleDeleteAttachment = (key: string) =>
+    enqueueMutation(async () => {
+      const cur = activeCaseRef.current;
+      if (!cur || !client.deleteAttachment) return;
+      const updated = await client.deleteAttachment(
+        cur.caseId,
+        cur.version,
+        key,
+        makeIdempotencyKey(`delete-${key}`),
+        locale
+      );
+      setActiveCase(updated);
+      setPrecheck(null);
+      await refreshCases();
+    });
+
   const handleSetManualReview = async (reason: "alternativeUnavailable" | null) => {
     if (!activeCase) return;
     const updated = await client.patchCase(
@@ -476,6 +492,7 @@ function ApplicantAppInner({
           initialOpenPaste={route.openPaste}
           onSaveFields={handleSaveFields}
           onUploadAttachment={handleUploadAttachment}
+          onDeleteAttachment={handleDeleteAttachment}
           onSetManualReview={handleSetManualReview}
           onRunPrecheck={handleRunPrecheck}
           onRequestConfirmation={handleRequestConfirmation}

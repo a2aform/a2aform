@@ -6,8 +6,8 @@ export const DEFAULT_LOCALE: Locale = "zh-CN";
 
 export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment" | "group";
 export const FIELD_TYPES: readonly FieldType[] = ["text", "date", "number", "boolean", "select", "textarea", "attachment", "group"];
-export type GroupChildFieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea";
-export const GROUP_CHILD_FIELD_TYPES: readonly GroupChildFieldType[] = ["text", "date", "number", "boolean", "select", "textarea"];
+export type GroupChildFieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment";
+export const GROUP_CHILD_FIELD_TYPES: readonly GroupChildFieldType[] = ["text", "date", "number", "boolean", "select", "textarea", "attachment"];
 export const MAX_GROUP_ITEMS = 50;
 export const MEDIA_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;

@@ -53,6 +53,20 @@ export function ConfirmationView({
     () => new Map(manifest.fields.map((f) => [f.key, f.label])),
     [manifest.fields]
   );
+  const attByKey = useMemo(
+    () => new Map(caseData.attachments.map((a) => [a.key, a])),
+    [caseData.attachments]
+  );
+  const resolveAttachmentLabel = (key: string): string => {
+    const m = /^([^[]+)\[(\d+)\]\.(.+)$/.exec(key);
+    if (m) {
+      const g = manifest.fields.find((f) => f.key === m[1] && f.type === "group");
+      const gLabel = g?.label ?? m[1]!;
+      const cLabel = g?.fields?.find((c) => c.key === m[3])?.label ?? m[3]!;
+      return `${gLabel} #${Number(m[2]) + 1} · ${cLabel}`;
+    }
+    return fieldLabelMap.get(key) ?? key;
+  };
 
   const nonAttachmentFields = useMemo(
     () => manifest.fields.filter((f) => f.type !== "attachment"),
@@ -244,7 +258,28 @@ export function ConfirmationView({
                                               : "a2a-dd"
                                         }
                                       >
-                                        {displayFieldValue(child, item?.[child.key], t)}
+                                        {child.type === "attachment" ? (() => {
+                                          const att = attByKey.get(`${field.key}[${idx}].${child.key}`);
+                                          return att ? (
+                                            <span className="a2a-row">
+                                              <span className="a2a-mono">{att.fileName}</span>
+                                              <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={(e) => {
+                                                  setPreviewReturnEl(e.currentTarget);
+                                                  setPreviewAtt(att);
+                                                }}
+                                              >
+                                                {t("action.openFile")}
+                                              </Button>
+                                            </span>
+                                          ) : (
+                                            t("common.none")
+                                          );
+                                        })() : (
+                                          displayFieldValue(child, item?.[child.key], t)
+                                        )}
                                       </dd>
                                     </React.Fragment>
                                   ))}
@@ -289,7 +324,7 @@ export function ConfirmationView({
                 {caseData.attachments.map((att) => (
                   <div key={att.attachmentId} className="a2a-row-between">
                     <div className="a2a-stack" style={{ gap: "2px" }}>
-                      <strong>{fieldLabelMap.get(att.key) ?? att.key}</strong>
+                      <strong>{resolveAttachmentLabel(att.key)}</strong>
                       <span className="a2a-mono">{att.fileName}</span>
                     </div>
                     <Button
