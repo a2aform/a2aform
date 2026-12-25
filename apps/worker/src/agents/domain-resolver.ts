@@ -1,4 +1,4 @@
-// Fixed-domain resolution and same-origin manifest discovery (AF-001, AF-003).
+// Fixed-domain resolution and same-origin multi-resource link discovery (AF-001, AF-003, EX-15).
 import {
   AgentError,
   type VerifiedDomainRegistry,
@@ -6,16 +6,26 @@ import {
 } from "./contracts.ts";
 
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/;
+const RESOURCE_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+
 const SENSITIVE_QUERY_KEYS = new Set([
   "token",
   "access_token",
   "id_token",
+  "refresh_token",
   "code",
   "secret",
   "password",
   "session",
   "cookie",
   "authorization",
+  "fields",
+  "answers",
+  "ssn",
+  "idnumber",
+  "applicantid",
+  "private_data",
+  "privatedata",
 ]);
 
 export interface ResolvedFormTarget {
@@ -26,19 +36,35 @@ export interface ResolvedFormTarget {
   manifestUrl: string;
 }
 
-/**
- * Parses and validates a form URL against the verified domain registry.
- * Rejects non-HTTPS, embedded credentials, sensitive query parameters,
- * unknown tenants, and non-/f/{slug} paths.
- */
-export function resolveFormUrl(
-  rawFormUrl: string,
+export type ParsedResourceRouteKind =
+  | "official_form"
+  | "simulation"
+  | "public_index"
+  | "catalog_item"
+  | "template_detail"
+  | "downloadable_template"
+  | "guide"
+  | "existing_case";
+
+export interface ResolvedResourceTarget {
+  tenant: VerifiedTenantOrigin;
+  origin: string;
+  routeKind: ParsedResourceRouteKind;
+  slug?: string;
+  resourceId?: string;
+  caseId?: string;
+  canonicalUrl: string;
+  manifestUrl?: string;
+}
+
+function parseAndValidateOrigin(
+  rawUrl: string,
   registry: VerifiedDomainRegistry,
-  requestId = "req_resolve",
-): ResolvedFormTarget {
+  requestId: string,
+): { parsed: URL; tenant: VerifiedTenantOrigin } {
   let parsed: URL;
   try {
-    parsed = new URL(rawFormUrl);
+    parsed = new URL(rawUrl);
   } catch {
     throw new AgentError(400, "INVALID_FORM_URL", "Invalid form URL format.", requestId);
   }
@@ -69,10 +95,19 @@ export function resolveFormUrl(
       throw new AgentError(
         400,
         "SENSITIVE_QUERY_FORBIDDEN",
-        "Sensitive tokens or credentials must not be passed in URL query parameters.",
+        "Sensitive tokens, credentials, or private applicant data must not be passed in URL query parameters.",
         requestId,
       );
     }
+  }
+
+  if (parsed.hash && /(?:token|secret|password|cookie|session)=/i.test(parsed.hash)) {
+    throw new AgentError(
+      400,
+      "SENSITIVE_QUERY_FORBIDDEN",
+      "Sensitive tokens or private data must not be embedded in URL fragments.",
+      requestId,
+    );
   }
 
   const tenant = registry.resolveOrigin(parsed.origin);
@@ -84,6 +119,21 @@ export function resolveFormUrl(
       requestId,
     );
   }
+
+  return { parsed, tenant };
+}
+
+/**
+ * Parses and validates an official form URL (/f/{slug}) against the verified domain registry.
+ * Rejects non-HTTPS, embedded credentials, sensitive query parameters,
+ * unknown tenants, and non-/f/{slug} paths.
+ */
+export function resolveFormUrl(
+  rawFormUrl: string,
+  registry: VerifiedDomainRegistry,
+  requestId = "req_resolve",
+): ResolvedFormTarget {
+  const { parsed, tenant } = parseAndValidateOrigin(rawFormUrl, registry, requestId);
 
   const match = parsed.pathname.match(/^\/f\/([^/]+)$/);
   if (!match?.[1] || !SLUG_PATTERN.test(match[1])) {
@@ -102,10 +152,131 @@ export function resolveFormUrl(
   return {
     tenant,
     origin: tenant.origin,
-    slug: slug!,
+    slug,
     canonicalFormUrl,
     manifestUrl,
   };
+}
+
+/**
+ * Parses and validates any ordinary A2A Form HTTPS URL across all supported resource paths:
+ * - /f/{slug} -> official_form (may upgrade to correction_request or existing_case when authenticated)
+ * - /simulate/{scenarioId} -> simulation
+ * - /catalog -> public_index
+ * - /catalog/{id} -> catalog_item (refined to public_index / guide / template_detail / downloadable_template / simulation)
+ * - /guides/{id} -> guide
+ * - /templates/{id} -> template_detail
+ * - /templates/{id}/download or /downloads/{id} -> downloadable_template
+ * - /cases/{caseId} -> existing_case (always requires authentication + ownership check)
+ */
+export function resolveResourceUrl(
+  rawUrl: string,
+  registry: VerifiedDomainRegistry,
+  requestId = "req_resolve",
+): ResolvedResourceTarget {
+  const { parsed, tenant } = parseAndValidateOrigin(rawUrl, registry, requestId);
+  const pathname = parsed.pathname.replace(/\/+$/, "") || "/";
+
+  const formMatch = pathname.match(/^\/f\/([^/]+)$/);
+  if (formMatch?.[1] && SLUG_PATTERN.test(formMatch[1])) {
+    const slug = formMatch[1];
+    return {
+      tenant,
+      origin: tenant.origin,
+      routeKind: "official_form",
+      slug,
+      canonicalUrl: `${tenant.origin}/f/${slug}`,
+      manifestUrl: `${tenant.origin}/api/v1/forms/${slug}/manifest`,
+    };
+  }
+
+  const simMatch = pathname.match(/^\/simulate\/([^/]+)$/);
+  if (simMatch?.[1] && RESOURCE_ID_PATTERN.test(simMatch[1])) {
+    const resourceId = simMatch[1];
+    return {
+      tenant,
+      origin: tenant.origin,
+      routeKind: "simulation",
+      resourceId,
+      canonicalUrl: `${tenant.origin}/simulate/${resourceId}`,
+    };
+  }
+
+  if (pathname === "/catalog" || pathname === "/") {
+    return {
+      tenant,
+      origin: tenant.origin,
+      routeKind: "public_index",
+      canonicalUrl: `${tenant.origin}/catalog`,
+    };
+  }
+
+  const catalogItemMatch = pathname.match(/^\/catalog\/([^/]+)$/);
+  if (catalogItemMatch?.[1] && RESOURCE_ID_PATTERN.test(catalogItemMatch[1])) {
+    const resourceId = catalogItemMatch[1];
+    return {
+      tenant,
+      origin: tenant.origin,
+      routeKind: "catalog_item",
+      resourceId,
+      canonicalUrl: `${tenant.origin}/catalog/${resourceId}`,
+    };
+  }
+
+  const guideMatch = pathname.match(/^\/guides\/([^/]+)$/);
+  if (guideMatch?.[1] && RESOURCE_ID_PATTERN.test(guideMatch[1])) {
+    const resourceId = guideMatch[1];
+    return {
+      tenant,
+      origin: tenant.origin,
+      routeKind: "guide",
+      resourceId,
+      canonicalUrl: `${tenant.origin}/guides/${resourceId}`,
+    };
+  }
+
+  const tplDownloadMatch = pathname.match(/^\/(?:templates\/([^/]+)\/download|downloads\/([^/]+))$/);
+  const dlId = tplDownloadMatch?.[1] ?? tplDownloadMatch?.[2];
+  if (dlId && RESOURCE_ID_PATTERN.test(dlId)) {
+    return {
+      tenant,
+      origin: tenant.origin,
+      routeKind: "downloadable_template",
+      resourceId: dlId,
+      canonicalUrl: `${tenant.origin}/templates/${dlId}/download`,
+    };
+  }
+
+  const tplMatch = pathname.match(/^\/templates\/([^/]+)$/);
+  if (tplMatch?.[1] && RESOURCE_ID_PATTERN.test(tplMatch[1])) {
+    const resourceId = tplMatch[1];
+    return {
+      tenant,
+      origin: tenant.origin,
+      routeKind: "template_detail",
+      resourceId,
+      canonicalUrl: `${tenant.origin}/templates/${resourceId}`,
+    };
+  }
+
+  const caseMatch = pathname.match(/^\/cases\/([^/]+)$/);
+  if (caseMatch?.[1] && RESOURCE_ID_PATTERN.test(caseMatch[1])) {
+    const caseId = caseMatch[1];
+    return {
+      tenant,
+      origin: tenant.origin,
+      routeKind: "existing_case",
+      caseId,
+      canonicalUrl: `${tenant.origin}/cases/${caseId}`,
+    };
+  }
+
+  throw new AgentError(
+    400,
+    "INVALID_RESOURCE_PATH",
+    "URL path is not a recognized A2A Form resource path (/f/{slug}, /simulate/{id}, /catalog, /catalog/{id}, /guides/{id}, /templates/{id}, /downloads/{id}, /cases/{id}).",
+    requestId,
+  );
 }
 
 export interface ManifestDiscoveryCheck {
@@ -215,10 +386,6 @@ export function isLoopbackFormHostname(hostname: string): boolean {
 export function formOriginPortCompatible(formOrigin: string, requestOrigin: string): boolean {
   const form = new URL(formOrigin);
   const req = new URL(requestOrigin);
-  // Only loopback form URLs are port-scoped: another port on 127.0.0.1/localhost is a
-  // different local service. In-process adapter tests reach the server on a loopback URL
-  // while using the tenant's https origin in formUrl, so a non-loopback form host is not
-  // compared by port.
   if (isLoopbackFormHostname(form.hostname)) {
     return effectivePort(form) === effectivePort(req) && form.protocol === req.protocol;
   }

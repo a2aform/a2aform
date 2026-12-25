@@ -1,31 +1,56 @@
 // A2A v1.0.1 JSON-RPC 2.0 server for A2A Form.
 // Enforces: no credentials in messages, immutable terminal tasks (AF-039),
 // TASK_STATE_INPUT_REQUIRED -> TASK_STATE_AUTH_REQUIRED -> TASK_STATE_COMPLETED (only after browser receipt),
-// and cancellation limited to agent task execution (never withdraws case or deletes receipts).
+// isolated practice simulations (formalSideEffectsCount === 0, 403 SIMULATION_ONLY on escalation),
+// prompt-injection sanitization, repeated-group single-item correction, and cancellation limited to agent task execution.
 import {
+  A2A_FORM_EXTENSION_NAMESPACE,
+  A2A_FORM_EXTENSION_VERSION,
   AgentError,
   negotiateLocale,
   type AgentCaseService,
+  type AgentCatalogService,
   type AgentPrincipalContext,
+  type AgentSimulationService,
   type Locale,
   type OAuthDelegationHook,
   type OAuthScope,
   type VerifiedDomainRegistry,
   type VerifiedTenantOrigin,
 } from "../../../../apps/worker/src/agents/contracts.ts";
-import { assertFormUrlOriginAllowed, resolveFormUrl } from "../../../../apps/worker/src/agents/domain-resolver.ts";
+import {
+  discoverResource,
+  explainFormField,
+  summarizeFormRequirements,
+  summarizeSupportedActions,
+} from "../../../../apps/worker/src/agents/discovery.ts";
+import {
+  assertFormUrlOriginAllowed,
+  resolveFormUrl,
+  resolveResourceUrl,
+} from "../../../../apps/worker/src/agents/domain-resolver.ts";
 import { AdapterIdempotencyStore } from "../../../../apps/worker/src/agents/idempotency.ts";
 import {
   agentRequestLocale,
   assertFormChannelEnabled,
-  channelDisabledMessage,
   authorizeAgentRequest,
   buildWwwAuthenticateHeader,
+  channelDisabledMessage,
   sanitizeCaseForAgent,
 } from "../../../../apps/worker/src/agents/oauth-hooks.ts";
 import {
+  assertSafeAgentArguments,
+  sanitizeCatalogItemsForAgent,
+  sanitizeCorrectionForAgent,
+  sanitizeDefinitionSpecForAgent,
+  sanitizeManifestForAgent,
+  UNTRUSTED_DATA_NOTICE,
+} from "../../../../apps/worker/src/agents/prompt-safety.ts";
+import { InMemoryAgentSimulationService } from "../../../../apps/worker/src/agents/simulation-service.ts";
+import {
   TERMINAL_TASK_STATES,
   type A2ADataPart,
+  type A2AFormAction,
   type A2AFormPayload,
   type A2AMessage,
   type A2ATask,
@@ -41,6 +66,8 @@ export interface A2AServerDeps {
   domains: VerifiedDomainRegistry;
   auth: OAuthDelegationHook;
   cases: AgentCaseService;
+  catalog?: AgentCatalogService;
+  simulations?: AgentSimulationService;
   idempotency?: AdapterIdempotencyStore;
   taskStore?: A2ATaskStore;
   now?: () => Date;
@@ -54,7 +81,7 @@ export interface StoredA2ATask {
   caseId?: string;
   formUrl?: string;
   receiptCountAtStart: number;
-  kind: "prepare" | "status";
+  kind: "prepare" | "status" | "simulation";
 }
 
 interface JsonRpcRequest {
@@ -83,10 +110,53 @@ const FORBIDDEN_A2A_ACTIONS = new Set([
   "approveAndSubmit",
   "approve_and_submit",
   "approve_confirmation",
+  "confirm_and_submit",
   "submit_case",
+  "submit_application",
+  "final_submit",
   "requestCorrection",
+  "request_correction",
   "acceptCase",
+  "accept_case",
   "withdrawCase",
+  "withdraw_case",
+]);
+
+const FORBIDDEN_CONTRIBUTION_ACTIONS = new Set([
+  "submit_contribution",
+  "create_contribution",
+  "publish_template",
+  "publish_contribution",
+  "auto_contribute",
+]);
+
+const FORBIDDEN_SIMULATION_ESCALATION_ACTIONS = new Set([
+  "escalate_simulation",
+  "convert_simulation_to_case",
+  "submit_simulation",
+  "submit_official_from_simulation",
+  "promote_simulation",
+]);
+
+const READ_ONLY_ACTIONS = new Set<A2AFormAction>([
+  "get_form",
+  "list_my_cases",
+  "get_case",
+  "search_forms",
+  "discover_form",
+  "get_form_schema",
+  "get_form_requirements",
+  "explain_field",
+  "get_supported_actions",
+  "get_application_status",
+  "get_receipt",
+  "get_correction_request",
+]);
+
+const SIMULATION_ACTIONS = new Set<A2AFormAction>([
+  "start_simulation",
+  "validate_simulation",
+  "finish_simulation",
 ]);
 
 function containsForbiddenCredentialKey(obj: unknown): string | null {
@@ -162,7 +232,8 @@ function extractFormPayload(message: A2AMessage, requestId: string): A2AFormPayl
     throw new AgentError(400, "UNSUPPORTED_PROFILE", "Expected profile 'a2a-form/0.1'.", requestId);
   }
 
-  if (FORBIDDEN_A2A_ACTIONS.has(String(payload.action))) {
+  const actionStr = String(payload.action);
+  if (FORBIDDEN_A2A_ACTIONS.has(actionStr)) {
     throw new AgentError(
       403,
       "AGENT_CONFIRMATION_FORBIDDEN",
@@ -170,19 +241,51 @@ function extractFormPayload(message: A2AMessage, requestId: string): A2AFormPayl
       requestId,
     );
   }
+  if (FORBIDDEN_CONTRIBUTION_ACTIONS.has(actionStr)) {
+    throw new AgentError(
+      403,
+      "AGENT_CONTRIBUTION_FORBIDDEN",
+      "A2A agents cannot automatically submit or publish public template contributions.",
+      requestId,
+    );
+  }
+  if (FORBIDDEN_SIMULATION_ESCALATION_ACTIONS.has(actionStr)) {
+    throw new AgentError(
+      403,
+      "SIMULATION_ONLY",
+      "Simulation sessions cannot be escalated or submitted to official intake.",
+      requestId,
+    );
+  }
+
+  const allowUrlArg = actionStr === "discover_form" || actionStr === "get_supported_actions";
+  assertSafeAgentArguments(dataPart.data, requestId, { allowUrlArg });
 
   return payload;
 }
 
-function requiredScopesForAction(action: A2AFormPayload["action"]): OAuthScope[] {
+function requiredScopesForAction(action: A2AFormAction): OAuthScope[] {
   switch (action) {
     case "get_form":
+    case "search_forms":
+    case "discover_form":
+    case "get_form_schema":
+    case "get_form_requirements":
+    case "explain_field":
+    case "get_supported_actions":
+    case "start_simulation":
+    case "validate_simulation":
+    case "finish_simulation":
       return ["form.read"];
     case "list_my_cases":
     case "get_case":
+    case "get_application_status":
+    case "get_receipt":
+    case "get_correction_request":
       return ["case.read"];
     case "create_case":
     case "patch_case":
+    case "update_correction":
       return ["case.write"];
     case "upload_attachment":
       return ["case.write", "attachment.write"];
@@ -190,6 +293,8 @@ function requiredScopesForAction(action: A2AFormPayload["action"]): OAuthScope[]
       return ["case.check"];
     case "request_confirmation":
       return ["confirmation.request"];
+    case "request_resubmission":
+      return ["case.check", "confirmation.request"];
     case "prepare_form":
       return ["form.read", "case.read", "case.write", "case.check"];
   }
@@ -198,7 +303,19 @@ function requiredScopesForAction(action: A2AFormPayload["action"]): OAuthScope[]
 export class A2AFormProtocolServer {
   private readonly deps: A2AServerDeps;
   private readonly idempotency: AdapterIdempotencyStore;
+  private readonly catalog: AgentCatalogService;
+  private readonly simulations: AgentSimulationService;
   private readonly tasks = new Map<string, StoredA2ATask>();
+  private readonly now: () => Date;
+
+  constructor(deps: A2AServerDeps) {
+    this.deps = deps;
+    this.idempotency = deps.idempotency ?? new AdapterIdempotencyStore();
+    const builtIn = new InMemoryAgentSimulationService();
+    this.catalog = deps.catalog ?? builtIn;
+    this.simulations = deps.simulations ?? builtIn;
+    this.now = deps.now ?? (() => new Date());
+  }
 
   private async loadTask(taskId: string): Promise<StoredA2ATask | undefined> {
     const cached = this.tasks.get(taskId);
@@ -218,13 +335,6 @@ export class A2AFormProtocolServer {
     if (this.deps.taskStore) {
       await this.deps.taskStore.set(taskId, record);
     }
-  }
-  private readonly now: () => Date;
-
-  constructor(deps: A2AServerDeps) {
-    this.deps = deps;
-    this.idempotency = deps.idempotency ?? new AdapterIdempotencyStore();
-    this.now = deps.now ?? (() => new Date());
   }
 
   private resolveTenantFromRequest(request: Request, requestId: string): VerifiedTenantOrigin {
@@ -367,9 +477,55 @@ export class A2AFormProtocolServer {
     const payload = extractFormPayload(message, requestId);
     const locale: Locale = payload.locale ?? negotiateLocale(request.headers.get("accept-language"), "zh-CN");
 
+    if (payload.caseId && payload.caseId.startsWith("sim_")) {
+      throw new AgentError(
+        403,
+        "SIMULATION_ONLY",
+        "Simulation sessions cannot be used with formal case or confirmation actions.",
+        requestId,
+      );
+    }
+
     let resolvedSlug: string | undefined;
     let resolvedFormUrl: string | undefined;
-    if (payload.formUrl) {
+    const isFormalFormUrlAction =
+      payload.action === "get_form" ||
+      payload.action === "list_my_cases" ||
+      payload.action === "create_case" ||
+      payload.action === "prepare_form";
+
+    if (payload.formUrl && isFormalFormUrlAction) {
+      // Reject simulation / catalog URLs when attempting formal create/prepare!
+      let parsedRes;
+      try {
+        parsedRes = resolveResourceUrl(payload.formUrl, this.deps.domains, requestId);
+      } catch {
+        parsedRes = null;
+      }
+      if (parsedRes && parsedRes.routeKind === "simulation") {
+        throw new AgentError(
+          403,
+          "SIMULATION_ONLY",
+          "Simulation URLs are practice-only and cannot create formal applications.",
+          requestId,
+        );
+      }
+      if (
+        parsedRes &&
+        (parsedRes.routeKind === "public_index" ||
+          parsedRes.routeKind === "catalog_item" ||
+          parsedRes.routeKind === "guide" ||
+          parsedRes.routeKind === "template_detail" ||
+          parsedRes.routeKind === "downloadable_template")
+      ) {
+        throw new AgentError(
+          403,
+          "LICENSE_RESTRICTED",
+          `Resource '${parsedRes.routeKind}' cannot be used for official intake.`,
+          requestId,
+        );
+      }
+
       const resolved = resolveFormUrl(payload.formUrl, this.deps.domains, requestId);
       if (resolved.tenant.tenantId !== tenant.tenantId) {
         throw new AgentError(403, "CROSS_TENANT_FORM_URL", "formUrl belongs to another tenant.", requestId);
@@ -380,9 +536,15 @@ export class A2AFormProtocolServer {
     }
 
     const requiredScopes = requiredScopesForAction(payload.action);
-    if (payload.action === "prepare_form" && payload.attachment) {
+    if ((payload.action === "prepare_form" || payload.action === "update_correction") && payload.attachment) {
       requiredScopes.push("attachment.write");
     }
+
+    const allowAnonymous =
+      payload.action === "search_forms" ||
+      payload.action === "discover_form" ||
+      payload.action === "get_supported_actions" ||
+      SIMULATION_ACTIONS.has(payload.action);
 
     const ctx = await authorizeAgentRequest(
       request,
@@ -392,6 +554,8 @@ export class A2AFormProtocolServer {
         channel: "a2a",
         requiredScopes,
         formSlug: resolvedSlug,
+        caseId: payload.caseId,
+        allowAnonymous,
       },
       requestId,
     );
@@ -400,7 +564,7 @@ export class A2AFormProtocolServer {
     let storedTask: StoredA2ATask | undefined;
     if (message.taskId) {
       storedTask = await this.loadTask(message.taskId);
-      if (!storedTask || storedTask.tenantId !== tenant.tenantId || storedTask.ownerPrincipalId !== ctx.principalId) {
+      if (!storedTask || storedTask.tenantId !== tenant.tenantId || storedTask.ownerPrincipalId !== (ctx.principalId ?? "anonymous")) {
         throw new AgentError(404, "TASK_NOT_FOUND", "Task not found or not accessible.", requestId);
       }
       // AF-039: Terminal tasks can NEVER be revived!
@@ -427,9 +591,14 @@ export class A2AFormProtocolServer {
     const taskId = storedTask?.task.id ?? `task_${crypto.randomUUID().slice(0, 12)}`;
     const nowIso = this.now().toISOString();
 
-    // Read-only status actions -> TASK_STATE_COMPLETED (with readOnly: true, submitted: false)
-    if (payload.action === "get_form" || payload.action === "list_my_cases" || payload.action === "get_case") {
-      const data = await this.executeStatusAction(ctx, payload, resolvedSlug, resolvedFormUrl, locale, requestId);
+    // Isolated simulation actions (strictly zero formal side effects!)
+    if (SIMULATION_ACTIONS.has(payload.action)) {
+      return this.executeSimulationAction(ctx, tenant, taskId, contextId, payload, locale, nowIso, requestId);
+    }
+
+    // Read-only status & discovery actions -> TASK_STATE_COMPLETED (with readOnly: true, submitted: false)
+    if (READ_ONLY_ACTIONS.has(payload.action)) {
+      const data = await this.executeStatusAction(request, tenant, ctx, payload, resolvedSlug, resolvedFormUrl, locale, requestId);
       const task: A2ATask = {
         id: taskId,
         contextId,
@@ -446,6 +615,10 @@ export class A2AFormProtocolServer {
                 kind: "data",
                 data: {
                   profile: "a2a-form/0.1",
+                  extension: {
+                    namespace: A2A_FORM_EXTENSION_NAMESPACE,
+                    version: A2A_FORM_EXTENSION_VERSION,
+                  },
                   readOnly: true,
                   submitted: false,
                   ...data,
@@ -462,7 +635,7 @@ export class A2AFormProtocolServer {
       await this.saveTask(taskId, {
         task,
         tenantId: tenant.tenantId,
-        ownerPrincipalId: ctx.principalId!,
+        ownerPrincipalId: ctx.principalId ?? "anonymous",
         clientId: ctx.clientId,
         caseId: payload.caseId,
         formUrl: resolvedFormUrl,
@@ -488,7 +661,110 @@ export class A2AFormProtocolServer {
     );
   }
 
+  private async executeSimulationAction(
+    ctx: AgentPrincipalContext,
+    tenant: VerifiedTenantOrigin,
+    taskId: string,
+    contextId: string,
+    payload: A2AFormPayload,
+    locale: Locale,
+    nowIso: string,
+    requestId: string,
+  ): Promise<A2ATask> {
+    let simData: Record<string, unknown>;
+    let state: A2ATask["status"]["state"];
+
+    if (payload.action === "start_simulation") {
+      if (!payload.scenarioId) throw new AgentError(400, "INVALID_INPUT", "scenarioId is required.", requestId);
+      const started = await this.simulations.startSimulation({
+        scenarioId: payload.scenarioId,
+        mode: payload.mode ?? "dual_agent",
+        locale,
+        loadTypicalErrors: payload.loadTypicalErrors === true,
+      });
+      simData = {
+        ...started,
+        boundaryKind: "simulation_practice",
+        submitted: false,
+        officialSubmissionCreated: false,
+      };
+      state = started.initialResult.passed ? "TASK_STATE_COMPLETED" : "TASK_STATE_INPUT_REQUIRED";
+    } else if (payload.action === "validate_simulation") {
+      if (!payload.sessionId) throw new AgentError(400, "INVALID_INPUT", "sessionId is required.", requestId);
+      const validated = await this.simulations.validateSimulation({
+        sessionId: payload.sessionId,
+        valuesPatch: payload.valuesPatch,
+        locale,
+      });
+      simData = {
+        ...validated,
+        boundaryKind: "simulation_practice",
+        submitted: false,
+        officialSubmissionCreated: false,
+      };
+      state = validated.result.passed ? "TASK_STATE_COMPLETED" : "TASK_STATE_INPUT_REQUIRED";
+    } else {
+      if (!payload.sessionId) throw new AgentError(400, "INVALID_INPUT", "sessionId is required.", requestId);
+      const finished = await this.simulations.finishSimulation({
+        sessionId: payload.sessionId,
+        clearAnswers: payload.clearAnswers === true,
+        locale,
+      });
+      simData = {
+        ...finished,
+        boundaryKind: "simulation_practice",
+        submitted: false,
+      };
+      state = "TASK_STATE_COMPLETED";
+    }
+
+    const task: A2ATask = {
+      id: taskId,
+      contextId,
+      status: {
+        state,
+        timestamp: nowIso,
+        message: {
+          messageId: `msg_${crypto.randomUUID().slice(0, 8)}`,
+          role: "agent",
+          contextId,
+          taskId,
+          parts: [
+            {
+              kind: "data",
+              data: {
+                profile: "a2a-form/0.1",
+                extension: {
+                  namespace: A2A_FORM_EXTENSION_NAMESPACE,
+                  version: A2A_FORM_EXTENSION_VERSION,
+                },
+                ...simData,
+              },
+            },
+          ],
+        },
+      },
+      metadata: {
+        skill: "form.prepare",
+        boundaryKind: "simulation_practice",
+        formalSideEffectsCount: 0,
+      },
+    };
+
+    await this.saveTask(taskId, {
+      task,
+      tenantId: tenant.tenantId,
+      ownerPrincipalId: ctx.principalId ?? "anonymous",
+      clientId: ctx.clientId,
+      receiptCountAtStart: 0,
+      kind: "simulation",
+    });
+    return structuredClone(task);
+  }
+
   private async executeStatusAction(
+    request: Request,
+    tenant: VerifiedTenantOrigin,
     ctx: AgentPrincipalContext,
     payload: A2AFormPayload,
     resolvedSlug: string | undefined,
@@ -496,20 +772,217 @@ export class A2AFormProtocolServer {
     locale: Locale,
     requestId: string,
   ): Promise<Record<string, unknown>> {
-    if (payload.action === "get_form") {
-      if (!resolvedSlug) throw new AgentError(400, "INVALID_INPUT", "formUrl is required.", requestId);
-      const res = await this.deps.cases.getManifest(ctx, resolvedSlug, locale);
-      assertFormChannelEnabled(res.manifest, "a2a", requestId, locale);
-      return { formUrl: resolvedFormUrl, locale: res.locale, manifest: res.manifest };
+    switch (payload.action) {
+      case "get_form": {
+        if (!resolvedSlug) throw new AgentError(400, "INVALID_INPUT", "formUrl is required.", requestId);
+        const res = await this.deps.cases.getManifest(ctx, resolvedSlug, locale);
+        assertFormChannelEnabled(res.manifest, "a2a", requestId, locale);
+        const clean = sanitizeManifestForAgent(res.manifest);
+        return {
+          formUrl: resolvedFormUrl,
+          locale: res.locale,
+          manifest: clean.manifest,
+          ...(clean.warnings.length > 0 ? { securityWarnings: clean.warnings, untrustedDataNotice: UNTRUSTED_DATA_NOTICE } : {}),
+        };
+      }
+      case "list_my_cases": {
+        if (!resolvedSlug) throw new AgentError(400, "INVALID_INPUT", "formUrl is required.", requestId);
+        const list = await this.deps.cases.listMyCases(ctx, resolvedSlug);
+        return { formUrl: resolvedFormUrl, items: list.items };
+      }
+      case "get_case": {
+        if (!payload.caseId) throw new AgentError(400, "INVALID_INPUT", "caseId is required.", requestId);
+        const res = await this.deps.cases.getCase(ctx, payload.caseId, locale);
+        return { locale: res.locale, case: sanitizeCaseForAgent(res.record, undefined, ctx.allowedFieldKeys) };
+      }
+      case "search_forms": {
+        const res = await this.catalog.searchCatalog(
+          {
+            q: payload.q,
+            country: payload.country,
+            category: payload.category,
+            kind: payload.kind as never,
+            year: payload.year,
+          },
+          locale,
+        );
+        const clean = sanitizeCatalogItemsForAgent(res.items);
+        return {
+          items: clean.items,
+          indexVersion: res.indexVersion,
+          untrustedDataNotice: UNTRUSTED_DATA_NOTICE,
+          securityWarnings: clean.warnings,
+        };
+      }
+      case "discover_form": {
+        const target = payload.url ?? payload.formUrl;
+        if (!target) throw new AgentError(400, "INVALID_INPUT", "url or formUrl is required.", requestId);
+        await assertFormUrlOriginAllowed(target, request, tenant, this.deps.domains, requestId);
+        const doc = await discoverResource({
+          url: target,
+          locale,
+          domains: this.deps.domains,
+          cases: this.deps.cases,
+          catalog: this.catalog,
+          simulations: this.simulations,
+          ctx,
+          requestId,
+        });
+        return doc as unknown as Record<string, unknown>;
+      }
+      case "get_supported_actions": {
+        const target = payload.url ?? payload.formUrl;
+        if (!target) throw new AgentError(400, "INVALID_INPUT", "url or formUrl is required.", requestId);
+        await assertFormUrlOriginAllowed(target, request, tenant, this.deps.domains, requestId);
+        const doc = await discoverResource({
+          url: target,
+          locale,
+          domains: this.deps.domains,
+          cases: this.deps.cases,
+          catalog: this.catalog,
+          simulations: this.simulations,
+          ctx,
+          requestId,
+        });
+        return summarizeSupportedActions(doc) as unknown as Record<string, unknown>;
+      }
+      case "get_form_schema": {
+        const target = payload.formUrl ?? payload.url;
+        if (target) {
+          const parsed = resolveResourceUrl(target, this.deps.domains, requestId);
+          await assertFormUrlOriginAllowed(target, request, tenant, this.deps.domains, requestId);
+          if (parsed.routeKind === "official_form" && parsed.slug) {
+            const m = await this.deps.cases.getManifest(ctx, parsed.slug, locale);
+            assertFormChannelEnabled(m.manifest, "a2a", requestId, locale);
+            const clean = sanitizeManifestForAgent(m.manifest);
+            return {
+              resourceType: "official_form",
+              schema: clean.manifest,
+              untrustedDataNotice: UNTRUSTED_DATA_NOTICE,
+              securityWarnings: clean.warnings,
+            };
+          }
+          if (parsed.resourceId) {
+            const defSpec = await this.catalog.getTemplateDefinition(parsed.resourceId);
+            if (!defSpec) throw new AgentError(404, "CATALOG_RESOURCE_NOT_FOUND", "Schema not found.", requestId);
+            const clean = sanitizeDefinitionSpecForAgent(defSpec);
+            return {
+              resourceType: parsed.routeKind,
+              schema: clean.definition,
+              untrustedDataNotice: UNTRUSTED_DATA_NOTICE,
+              securityWarnings: clean.warnings,
+            };
+          }
+        }
+        if (payload.resourceId) {
+          const defSpec = await this.catalog.getTemplateDefinition(payload.resourceId);
+          if (!defSpec) throw new AgentError(404, "CATALOG_RESOURCE_NOT_FOUND", "Schema not found.", requestId);
+          const clean = sanitizeDefinitionSpecForAgent(defSpec);
+          return {
+            resourceType: "simulation",
+            schema: clean.definition,
+            untrustedDataNotice: UNTRUSTED_DATA_NOTICE,
+            securityWarnings: clean.warnings,
+          };
+        }
+        throw new AgentError(400, "INVALID_INPUT", "formUrl or resourceId is required.", requestId);
+      }
+      case "get_form_requirements": {
+        const target = payload.formUrl ?? payload.url;
+        if (target) {
+          const parsed = resolveResourceUrl(target, this.deps.domains, requestId);
+          await assertFormUrlOriginAllowed(target, request, tenant, this.deps.domains, requestId);
+          if (parsed.routeKind === "official_form" && parsed.slug) {
+            const m = await this.deps.cases.getManifest(ctx, parsed.slug, locale);
+            return summarizeFormRequirements({
+              canonicalUrl: parsed.canonicalUrl,
+              resourceType: "official_form",
+              locale: m.locale,
+              manifest: m.manifest,
+            }) as unknown as Record<string, unknown>;
+          }
+          if (parsed.resourceId) {
+            const defSpec = await this.catalog.getTemplateDefinition(parsed.resourceId);
+            if (!defSpec) throw new AgentError(404, "CATALOG_RESOURCE_NOT_FOUND", "Resource not found.", requestId);
+            return summarizeFormRequirements({
+              canonicalUrl: parsed.canonicalUrl,
+              resourceType: "simulation",
+              locale,
+              definition: defSpec,
+            }) as unknown as Record<string, unknown>;
+          }
+        }
+        throw new AgentError(400, "INVALID_INPUT", "formUrl is required.", requestId);
+      }
+      case "explain_field": {
+        if (!payload.fieldPath) throw new AgentError(400, "INVALID_INPUT", "fieldPath is required.", requestId);
+        const target = payload.formUrl ?? payload.url;
+        if (target) {
+          const parsed = resolveResourceUrl(target, this.deps.domains, requestId);
+          await assertFormUrlOriginAllowed(target, request, tenant, this.deps.domains, requestId);
+          if (parsed.routeKind === "official_form" && parsed.slug) {
+            const m = await this.deps.cases.getManifest(ctx, parsed.slug, locale);
+            return explainFormField({
+              fieldPath: payload.fieldPath,
+              locale: m.locale,
+              manifest: m.manifest,
+              requestId,
+            }) as unknown as Record<string, unknown>;
+          }
+        }
+        if (payload.resourceId) {
+          const defSpec = await this.catalog.getTemplateDefinition(payload.resourceId);
+          if (!defSpec) throw new AgentError(404, "CATALOG_RESOURCE_NOT_FOUND", "Resource not found.", requestId);
+          return explainFormField({
+            fieldPath: payload.fieldPath,
+            locale,
+            definition: defSpec,
+            requestId,
+          }) as unknown as Record<string, unknown>;
+        }
+        throw new AgentError(400, "INVALID_INPUT", "formUrl or resourceId is required.", requestId);
+      }
+      case "get_application_status": {
+        if (!payload.caseId) throw new AgentError(400, "INVALID_INPUT", "caseId is required.", requestId);
+        const { record } = await this.deps.cases.getCase(ctx, payload.caseId, locale);
+        return {
+          caseId: record.caseId,
+          status: record.status,
+          version: record.version,
+          receiptCount: record.receipts.length,
+          hasActiveCorrection: record.status === "NEEDS_INFO" && Boolean(record.correction),
+          updatedAt: record.updatedAt,
+        };
+      }
+      case "get_receipt": {
+        if (!payload.caseId) throw new AgentError(400, "INVALID_INPUT", "caseId is required.", requestId);
+        const { record } = await this.deps.cases.getCase(ctx, payload.caseId, locale);
+        return {
+          caseId: record.caseId,
+          receiptCount: record.receipts.length,
+          receipts: record.receipts,
+        };
+      }
+      case "get_correction_request": {
+        if (!payload.caseId) throw new AgentError(400, "INVALID_INPUT", "caseId is required.", requestId);
+        const { record } = await this.deps.cases.getCase(ctx, payload.caseId, locale);
+        if (record.status !== "NEEDS_INFO" || !record.correction) {
+          throw new AgentError(404, "NO_ACTIVE_CORRECTION", "No active correction request on this case.", requestId);
+        }
+        const cleanCor = sanitizeCorrectionForAgent(record.correction);
+        return {
+          caseId: record.caseId,
+          version: record.version,
+          correctionId: cleanCor.correction.correctionId,
+          allowedFieldPaths: cleanCor.correction.keys,
+          reason: cleanCor.correction.reason,
+          untrustedDataNotice: UNTRUSTED_DATA_NOTICE,
+          securityWarnings: cleanCor.warnings,
+        };
+      }
+      default:
+        throw new AgentError(400, "INVALID_INPUT", `Unsupported status action: ${payload.action}`, requestId);
     }
-    if (payload.action === "list_my_cases") {
-      if (!resolvedSlug) throw new AgentError(400, "INVALID_INPUT", "formUrl is required.", requestId);
-      const list = await this.deps.cases.listMyCases(ctx, resolvedSlug);
-      return { formUrl: resolvedFormUrl, items: list.items };
-    }
-    if (!payload.caseId) throw new AgentError(400, "INVALID_INPUT", "caseId is required.", requestId);
-    const res = await this.deps.cases.getCase(ctx, payload.caseId, locale);
-    return { locale: res.locale, case: sanitizeCaseForAgent(res.record) };
   }
 
   private async executePrepareAction(
@@ -529,7 +1002,6 @@ export class A2AFormProtocolServer {
     let caseId = payload.caseId ?? existingTask?.caseId;
     let formUrl = resolvedFormUrl ?? existingTask?.formUrl;
     if (!resolvedFormUrl && formUrl) {
-      // A task stored before origin checks may carry a foreign formUrl; never echo it back.
       try {
         const stored = resolveFormUrl(formUrl, this.deps.domains, requestId);
         if (stored.tenant.tenantId !== tenant.tenantId) throw new Error("cross-tenant");
@@ -541,7 +1013,6 @@ export class A2AFormProtocolServer {
     let currentCase = caseId ? (await this.deps.cases.getCase(ctx, caseId, locale)).record : undefined;
     const receiptCountAtStart = existingTask?.receiptCountAtStart ?? (currentCase?.receipts.length ?? 0);
 
-    // Ensure form channel is enabled if formUrl/slug known
     if (resolvedSlug) {
       const m = await this.deps.cases.getManifest(ctx, resolvedSlug, locale);
       assertFormChannelEnabled(m.manifest, "a2a", requestId, locale);
@@ -582,8 +1053,36 @@ export class A2AFormProtocolServer {
         },
         key,
       );
+    } else if (payload.action === "update_correction") {
+      if (!caseId || !currentCase) throw new AgentError(400, "INVALID_INPUT", "caseId is required.", requestId);
+      if (currentCase.status !== "NEEDS_INFO") {
+        throw new AgentError(409, "INVALID_STATE", "update_correction requires NEEDS_INFO status.", requestId);
+      }
+      if (payload.fields && Object.keys(payload.fields).length > 0) {
+        const ver = payload.version ?? currentCase.version;
+        const { key } = this.idempotency.resolveKey(`a2a:cor_patch:${taskId}:${ver}`, payload.fields);
+        currentCase = await this.deps.cases.patchCase(ctx, caseId, ver, payload.fields, key);
+      }
+      if (payload.attachment) {
+        const bytes = Uint8Array.from(atob(payload.attachment.contentBase64), (c) => c.charCodeAt(0));
+        const { key } = this.idempotency.resolveKey(
+          `a2a:cor_att:${taskId}:${currentCase.version}:${payload.attachment.key}`,
+          { fileName: payload.attachment.fileName, key: payload.attachment.key },
+        );
+        currentCase = await this.deps.cases.uploadAttachment(
+          ctx,
+          caseId,
+          currentCase.version,
+          payload.attachment.key,
+          {
+            fileName: payload.attachment.fileName,
+            mediaType: payload.attachment.mediaType,
+            bytes,
+          },
+          key,
+        );
+      }
     } else if (payload.action === "prepare_form") {
-      // High-level prepare step: create if needed, apply fields/attachment if provided, then precheck!
       if (!currentCase) {
         if (!resolvedSlug) throw new AgentError(400, "INVALID_INPUT", "formUrl or caseId is required.", requestId);
         const m = await this.deps.cases.getManifest(ctx, resolvedSlug, locale);
@@ -621,18 +1120,32 @@ export class A2AFormProtocolServer {
       throw new AgentError(400, "INVALID_INPUT", "caseId is required.", requestId);
     }
 
-    // Handle explicit request_confirmation -> TASK_STATE_AUTH_REQUIRED
-    if (payload.action === "request_confirmation") {
-      if (!payload.precheckId) {
+    // Handle explicit request_confirmation or request_resubmission -> TASK_STATE_AUTH_REQUIRED
+    if (payload.action === "request_confirmation" || payload.action === "request_resubmission") {
+      const ver = payload.version ?? currentCase.version;
+      let precheckId = payload.precheckId;
+
+      if (payload.action === "request_resubmission") {
+        if (currentCase.status !== "NEEDS_INFO") {
+          throw new AgentError(409, "INVALID_STATE", "request_resubmission requires NEEDS_INFO status.", requestId);
+        }
+        const { key: pcKey } = this.idempotency.resolveKey(`a2a:resub_pc:${taskId}:${ver}`, { caseId, ver, locale });
+        const { precheck } = await this.deps.cases.precheckCase(ctx, caseId, ver, locale, pcKey);
+        if (!precheck.passed) {
+          throw new AgentError(409, "PRECHECK_REQUIRED", "Correction precheck failed before resubmission.", requestId);
+        }
+        precheckId = precheckId ?? precheck.precheckId;
+      }
+
+      if (!precheckId) {
         throw new AgentError(400, "INVALID_INPUT", "precheckId is required for request_confirmation.", requestId);
       }
-      const ver = payload.version ?? currentCase.version;
       const { key } = this.idempotency.resolveKey(`a2a:confirm:${taskId}:${ver}`, {
         caseId,
         ver,
-        precheckId: payload.precheckId,
+        precheckId,
       });
-      const confirmation = await this.deps.cases.requestConfirmation(ctx, caseId, ver, payload.precheckId, key);
+      const confirmation = await this.deps.cases.requestConfirmation(ctx, caseId, ver, precheckId, key);
 
       const task: A2ATask = {
         id: taskId,
@@ -656,6 +1169,7 @@ export class A2AFormProtocolServer {
                   confirmationUrl: confirmation.confirmationUrl,
                   expiresAt: confirmation.expiresAt,
                   applicantActionRequired: true,
+                  submitted: false,
                 },
               },
             ],
@@ -677,7 +1191,7 @@ export class A2AFormProtocolServer {
       return structuredClone(task);
     }
 
-    // Run precheck (explicit precheck_case or end of prepare_form / create / patch / upload)
+    // Run precheck (explicit precheck_case or end of prepare_form / create / patch / upload / update_correction)
     const verForPrecheck = payload.version && payload.action === "precheck_case" ? payload.version : currentCase.version;
     const { key: pcKey } = this.idempotency.resolveKey(`a2a:precheck:${taskId}:${verForPrecheck}`, {
       caseId,
@@ -706,7 +1220,11 @@ export class A2AFormProtocolServer {
                 version: currentCase.version,
                 caseStatus: currentCase.status,
                 precheck,
-                nextAction: precheck.passed ? "request_confirmation" : "provide_missing_or_fix_issues",
+                nextAction: precheck.passed
+                  ? currentCase.status === "NEEDS_INFO"
+                    ? "request_resubmission"
+                    : "request_confirmation"
+                  : "provide_missing_or_fix_issues",
               },
             },
           ],
@@ -782,6 +1300,7 @@ export class A2AFormProtocolServer {
             },
           },
         };
+        await this.saveTask(taskId, stored);
       }
     }
 
@@ -824,6 +1343,7 @@ export class A2AFormProtocolServer {
         timestamp: this.now().toISOString(),
       },
     };
+    await this.saveTask(taskId, stored);
     return structuredClone(stored.task);
   }
 }
