@@ -64,7 +64,7 @@ export function renderEditor(t: Translator, o: EditorOptions): string {
         "</div>",
     ).join("") +
     "</div>";
-  const types = ["text", "date", "number", "boolean", "select", "attachment"];
+  const types = ["text", "textarea", "date", "number", "boolean", "select", "attachment"];
   const fieldRows = d.fields
     .map((f: FieldDefinition, i) => {
       const p = "field." + i + ".";

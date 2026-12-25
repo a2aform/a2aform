@@ -7,3 +7,6 @@ export * from "./publish.ts";
 export * from "./qr.ts";
 export * from "./safe-pattern.ts";
 export * from "./samples.ts";
+export * from "./correction-reason.ts";
+export * from "./seeded-relocation-locales.ts";
+export * from "./relocation-identity.ts";

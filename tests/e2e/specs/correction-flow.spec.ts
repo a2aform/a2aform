@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { FILES, LOCALES, SLUG, messages, requireReachable, requireTarget, syntheticPdf, trace } from "../support/fixtures";
 import { storageStateFor } from "../support/auth";
+import { fillField } from "../support/fill";
 
 /**
  * Browser demonstration from the delivery brief, section 八: wrong-contract
@@ -22,7 +23,7 @@ test.describe("AF-026 AF-028 AF-029 补件闭环（浏览器）", () => {
     const fields = trace().steps.find((s) => s.step === 5)!.request.body.fields;
     await page.goto(`/f/${SLUG}`);
     await page.getByTestId("start-case").click();
-    for (const [k, v] of Object.entries(fields)) await page.getByTestId(`field-${k}`).fill(v as string);
+    for (const [k, v] of Object.entries(fields)) await fillField(page.getByTestId(`field-${k}`), v as string);
     await page.getByTestId("save-draft").click();
     await page.getByTestId("upload-leasePages").setInputFiles({ name: FILES.leasePages, mimeType: "application/pdf", buffer: syntheticPdf(FILES.leasePages) });
     await page.getByTestId("upload-signedProof").setInputFiles({ name: FILES.wrongProof, mimeType: "application/pdf", buffer: syntheticPdf(FILES.wrongProof) });
@@ -39,6 +40,9 @@ test.describe("AF-026 AF-028 AF-029 补件闭环（浏览器）", () => {
     await page.getByTestId("request-confirmation").click();
     await page.getByTestId("confirm-submit").click();
     await expect(page.getByTestId("receipt-list").locator("li")).toHaveCount(1);
+    // The receipt list is also shown on /confirm/<id>; wait for the redirect to /f/<slug>?caseId=...
+    // before reading the case id from the URL.
+    await page.waitForURL(/caseId=/);
     const caseUrl = page.url();
     const firstReceipt = await page.getByTestId("receipt-list").locator("li").first().getAttribute("data-receipt-id");
 
@@ -48,7 +52,7 @@ test.describe("AF-026 AF-028 AF-029 补件闭环（浏览器）", () => {
     const caseId = new URL(caseUrl).searchParams.get("caseId") ?? caseUrl.split("/cases/")[1]?.split(/[/?#]/)[0] ?? "";
     await rpage.getByTestId(`staff-case-${caseId}`).click();
     await rpage.getByTestId("staff-correction-key-signedProof").check();
-    await rpage.getByTestId("staff-correction-reason").fill("签署末页模糊。请仅替换为清晰的签署证明，其他材料已保留。");
+    await fillField(rpage.getByTestId("staff-correction-reason"), "签署末页模糊。请仅替换为清晰的签署证明，其他材料已保留。");
     // Wait for the correction request to complete before the applicant resumes the case.
     const corrected = rpage.waitForResponse((r) => /\/api\/v1\/cases\/[^/]+\/corrections$/.test(new URL(r.url()).pathname) && r.request().method() === "POST");
     await rpage.getByTestId("staff-request-correction").click();

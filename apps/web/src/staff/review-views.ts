@@ -1,4 +1,5 @@
 // A2A Form · G05 · 审核工作台页面：待办筛选列表与单据详情（本轮快照、差异、原件、补件、收齐、转派、专员处置、历史）。
+import { localizeCorrectionReason } from "../../../../packages/forms/src/correction-reason.ts";
 import type { Locale } from "../../../../packages/forms/src/model.ts";
 import type { InboxFilter, InboxItem } from "../../../worker/src/staff/review.ts";
 import type { ReviewService } from "../../../worker/src/staff/review.ts";
@@ -51,13 +52,46 @@ export interface DetailOptions {
   idem: () => string;
 }
 
+/**
+ * Repeated groups leftover: the older server-rendered staff pages showed group answers as
+ * "[object Object]". Render each item with its child values instead.
+ */
+export function formatReviewValue(t: Translator, value: unknown): string {
+  if (Array.isArray(value)) {
+    if (value.length === 0) return t("common.none") || "—";
+    return value
+      .map((item, i) => {
+        const title = t("group.itemTitle", { index: i + 1 });
+        if (item && typeof item === "object" && !Array.isArray(item)) {
+          const parts = Object.entries(item as Record<string, unknown>).map(([ck, cv]) => ck + ": " + scalarText(t, cv));
+          return title + " — " + parts.join("; ");
+        }
+        return title + " — " + scalarText(t, item);
+      })
+      .join("\n");
+  }
+  if (value && typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>).map(([ck, cv]) => ck + ": " + scalarText(t, cv)).join("; ");
+  }
+  return value === undefined || value === null ? "" : String(value);
+}
+
+function scalarText(t: Translator, v: unknown): string {
+  if (v === undefined || v === null || v === "") return "—";
+  if (typeof v === "boolean") return t(v ? "common.yes" : "common.no");
+  if (typeof v === "object") return formatReviewValue(t, v);
+  return String(v);
+}
+
 export function renderCaseDetail(t: Translator, d: Detail, o: DetailOptions): string {
   const L = o.locale;
   const hidden = (_action: string) =>
     '<input type="hidden" name="csrf" value="' + esc(o.csrf) + '"><input type="hidden" name="version" value="' + d.version + '"><input type="hidden" name="lang" value="' + L + '"><input type="hidden" name="idem" value="' + esc(o.idem()) + '"><input type="hidden" name="receiptId" value="' + esc(d.snapshot.receiptId) + '">';
   const base = "/staff/cases/" + encodeURIComponent(d.caseId);
   const s = d.snapshot;
-  const fields = s.fields.map((f) => "<tr><th scope=\"row\">" + esc(f.label) + "</th><td>" + esc(f.value) + "</td></tr>").join("");
+  // Values are escaped; pre-wrap keeps the line breaks of multi-line (textarea) values.
+  const pre = ' style="white-space:pre-wrap;overflow-wrap:anywhere"';
+  const fields = s.fields.map((f) => "<tr><th scope=\"row\">" + esc(f.label) + "</th><td" + pre + ">" + esc(formatReviewValue(t, f.value)) + "</td></tr>").join("");
   const files = s.attachments
     .map(
       (a) =>
@@ -71,15 +105,15 @@ export function renderCaseDetail(t: Translator, d: Detail, o: DetailOptions): st
     : "";
   const changes = d.changes.length
     ? "<table><thead><tr><th scope=\"col\">" + esc(t("staff.changes")) + "</th><th scope=\"col\">←</th><th scope=\"col\">→</th></tr></thead><tbody>" +
-      d.changes.map((c) => "<tr><th scope=\"row\">" + esc(c.key) + "</th><td>" + esc(c.before ?? "—") + "</td><td>" + esc(c.after ?? "—") + "</td></tr>").join("") +
+      d.changes.map((c) => "<tr><th scope=\"row\">" + esc(c.key) + "</th><td" + pre + ">" + esc(c.before === undefined || c.before === null ? "—" : formatReviewValue(t, c.before)) + "</td><td" + pre + ">" + esc(c.after === undefined || c.after === null ? "—" : formatReviewValue(t, c.after)) + "</td></tr>").join("") +
       "</tbody></table>"
     : '<p class="muted">' + esc(t("staff.noChanges")) + "</p>";
   const history = d.receipts
     .map((r) => '<li><a href="' + base + "/submissions/" + esc(r.receiptId) + "?lang=" + L + '"' + (r.receiptId === s.receiptId ? ' aria-current="page"' : "") + ">#" + r.round + " · <span class=\"mono\">" + esc(r.receiptId) + "</span> · " + esc(r.submittedAt) + "</a></li>")
     .join("");
-  const events = d.history.map((h) => "<li>" + esc(h.at) + " · " + esc(h.action) + (h.reason ? " · " + esc(h.reason) : "") + (h.toReviewerId ? " → " + esc(h.toReviewerId) : "") + "</li>").join("");
+  const events = d.history.map((h) => "<li>" + esc(h.at) + " · " + esc(h.action) + (h.reason ? " · " + esc(localizeCorrectionReason(h.reason, L)) : "") + (h.toReviewerId ? " → " + esc(h.toReviewerId) : "") + "</li>").join("");
   const corrections = d.corrections
-    .map((c) => "<li>" + esc(c.createdAt) + " · " + esc(c.keys.join(", ")) + " · " + esc(c.reason) + " · " + esc(c.state) + (c.resolutionNote ? " · " + esc(c.resolutionNote) : "") + "</li>")
+    .map((c) => "<li>" + esc(c.createdAt) + " · " + esc(c.keys.join(", ")) + " · " + esc(localizeCorrectionReason(c.reason, L)) + " · " + esc(c.state) + (c.resolutionNote ? " · " + esc(c.resolutionNote) : "") + "</li>")
     .join("");
   const escalated = d.corrections.find((c) => c.state === "ESCALATED");
 

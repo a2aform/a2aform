@@ -1,7 +1,14 @@
+import { staffFormInfo } from "../../../../packages/adapters/d1/src/staff-form-info.ts";
 // A2A Form · G05 · 审核工作台：待办筛选、正式快照、受限原件、补件、收齐、转派与专员处置。
 // 经办人只能访问本机构、分配给自己、已正式提交的申请；只看正式快照，不看未提交的修改。
 import { pickText, type Locale } from "../../../../packages/forms/src/model.ts";
 import { fail } from "./errors.ts";
+import {
+  applicantNameFieldKey,
+  chooseApplicantName,
+  type ApplicantNameLookup,
+  type ApplicantNameSource,
+} from "./applicant-name.ts";
 import type {
   CaseStatus,
   Clock,
@@ -19,6 +26,8 @@ export type ReviewStatus = "SUBMITTED" | "NEEDS_INFO" | "ACCEPTED";
 
 export interface ReviewDeps {
   store: StaffStore;
+  /** Optional source of local account usernames / stored display names for inbox applicant labels. */
+  applicantNames?: ApplicantNameLookup;
   files: SubmissionFileReader;
   clock: Clock;
   ids: IdGenerator;
@@ -47,6 +56,11 @@ export interface InboxItem {
   escalated: boolean;
   needsManualReview: boolean;
   assignedToMe: boolean;
+  /** Applicant principal id, returned only to reviewers authorized for the case. */
+  applicantId: string;
+  /** Human-readable applicant for staff: stored display name, name field answer, local username, or the id. */
+  applicantName?: string;
+  applicantNameSource?: ApplicantNameSource;
 }
 
 const FIELD_KEY = /^[a-z][a-zA-Z0-9_]{0,63}$/;
@@ -114,9 +128,14 @@ export class ReviewService {
         const last = c.submissions[c.submissions.length - 1]!;
         const rs = reviewStatus(c) as ReviewStatus;
         const escalated = isEscalated(c);
+        const form = forms.get(c.slug);
+        const locked = form?.versions.find((v) => v.formVersion === c.formVersion) ?? form?.versions[form.versions.length - 1];
         const item: InboxItem & { sortAt: string } = {
           caseId: c.caseId,
           slug: c.slug,
+          // Only cases this reviewer may review reach this list (canReview above).
+          applicantId: c.applicantId,
+          ...(locked ? { form: staffFormInfo(locked.definition, c.slug) } : {}),
           receiptId: last.receiptId,
           round: c.submissions.length,
           submittedAt: last.submittedAt,
@@ -145,8 +164,63 @@ export class ReviewService {
       start = idx + 1;
     }
     const page = rows.slice(start, start + limit).map(({ sortAt: _sortAt, ...r }) => r);
+    await this.labelApplicants(p.tenantId, page, all, forms);
     const nextCursor = start + limit < rows.length ? page[page.length - 1]!.caseId : null;
     return { items: page, nextCursor };
+  }
+
+  /**
+   * Adds applicantName to inbox items. Called only with items that passed canReview for this
+   * reviewer, so names never reach other reviewers, applicants or agents. Every lookup is scoped
+   * to the reviewer's tenant.
+   */
+  private async labelApplicants(
+    tenantId: string,
+    page: InboxItem[],
+    cases: StaffCaseRecord[],
+    forms: Map<string, FormRecord>,
+  ): Promise<void> {
+    if (page.length === 0) return;
+    const byId = new Map(cases.filter((c) => c.tenantId === tenantId).map((c) => [c.caseId, c]));
+    const ids = [...new Set(page.map((i) => i.applicantId))];
+    const lookup = this.deps.applicantNames;
+    let usernames = new Map<string, string>();
+    let displays = new Map<string, string>();
+    if (lookup) {
+      try {
+        usernames = await lookup.localUsernames(tenantId, ids);
+        if (lookup.displayNames) displays = await lookup.displayNames(tenantId, ids);
+      } catch {
+        // A failed name lookup must not break the inbox; fall back to the remaining sources.
+      }
+    }
+    const keyCache = new Map<string, string | null>();
+    for (const item of page) {
+      const c = byId.get(item.caseId);
+      let formAnswerName: string | null = null;
+      if (c) {
+        const form = forms.get(c.slug);
+        const locked = form?.versions.find((v) => v.formVersion === c.formVersion) ?? form?.versions[form.versions.length - 1];
+        if (locked) {
+          const ck = c.slug + "@" + locked.formVersion;
+          if (!keyCache.has(ck)) keyCache.set(ck, applicantNameFieldKey(locked.definition));
+          const key = keyCache.get(ck) ?? null;
+          const last = c.submissions[c.submissions.length - 1];
+          if (key && last) {
+            const v = last.fields[key];
+            formAnswerName = typeof v === "string" ? v : null;
+          }
+        }
+      }
+      const chosen = chooseApplicantName({
+        principalId: item.applicantId,
+        displayName: displays.get(item.applicantId) ?? null,
+        formAnswerName,
+        localUsername: usernames.get(item.applicantId) ?? null,
+      });
+      item.applicantName = chosen.name;
+      item.applicantNameSource = chosen.source;
+    }
   }
 
   private snapshotView(c: StaffCaseRecord, form: FormRecord, s: SubmissionSnapshot, locale: Locale) {

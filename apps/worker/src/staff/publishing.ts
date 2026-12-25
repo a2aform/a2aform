@@ -14,6 +14,7 @@ import {
   type PublishEnvironment,
 } from "../../../../packages/forms/src/index.ts";
 import { fail } from "./errors.ts";
+import { seededRelocationTitle } from "../../../../packages/adapters/d1/src/staff-form-info.ts";
 import type { Clock, FormRecord, StaffPrincipal, StaffStore } from "./ports.ts";
 
 export interface PublishingDeps {
@@ -53,7 +54,7 @@ export class PublishingService {
         acceptingNew: f.acceptingNew,
         channels: f.channels,
         visibility: f.draft.visibility,
-        title: f.draft.title,
+        title: adminListTitle(f.draft as unknown as { title: string | Partial<Record<"zh-CN" | "en" | "ja" | "es", string>> }, f.slug) as typeof f.draft.title,
       }));
   }
 
@@ -196,4 +197,24 @@ export class PublishingService {
     }
     return { status: 200 as const, version: latest, acceptingNew: f.acceptingNew, channels: f.channels };
   }
+}
+
+/**
+ * 旧版（种子）定义把标题保存为默认语言的字符串，各语言版本放在 locales 中。
+ * 管理列表按界面语言显示标题，因此在有 locales 时返回四语标题对象。
+ */
+export function adminListTitle(draft: { title: string | Partial<Record<"zh-CN" | "en" | "ja" | "es", string>> }, slug?: string): string | Partial<Record<"zh-CN" | "en" | "ja" | "es", string>> {
+  const d = (draft ?? {}) as { title?: string | Partial<Record<"zh-CN" | "en" | "ja" | "es", string>>; locales?: Record<string, { title?: unknown }> };
+  if (typeof d.title === "string" && (!d.locales || typeof d.locales !== "object" || Object.keys(d.locales).length === 0)) {
+    // Seeded relocation variants (relocation-webonly) have no locales map; map the built-in title for display only.
+    const seeded = slug ? seededRelocationTitle(d, slug) : null;
+    if (seeded) return seeded;
+  }
+  if (typeof d.title !== "string" || !d.locales || typeof d.locales !== "object") return draft?.title ?? "";
+  const out: Record<string, string> = {};
+  for (const l of ["zh-CN", "en", "ja", "es"]) {
+    const t = d.locales[l]?.title;
+    if (typeof t === "string" && t) out[l] = t;
+  }
+  return Object.keys(out).length ? out : draft?.title ?? "";
 }

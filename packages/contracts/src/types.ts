@@ -23,7 +23,9 @@ export const FIELD_TYPES = [
   "number",
   "boolean",
   "select",
+  "textarea",
   "attachment",
+  "group",
 ] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
@@ -59,6 +61,9 @@ export interface BaseField {
   visibleWhen?: VisibleWhen;
   pasteAllowed?: boolean;
   options?: FieldOption[];
+  minItems?: number;
+  maxItems?: number;
+  fields?: Field[];
 }
 
 export interface AttachmentField extends BaseField {

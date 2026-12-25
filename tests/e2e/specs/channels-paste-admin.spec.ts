@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { Api, confirmationIdFrom } from "../support/api";
 import { csrfHeadersFor, storageStateFor } from "../support/auth";
 import { requireTarget, syntheticPdf } from "../support/fixtures";
+import { fillField } from "../support/fill";
 
 const VALID_FIELDS = {
   renterName: "林夏",
@@ -82,14 +83,14 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
       await page.getByRole("button", { name: /粘贴答案|Paste/i }).first().click();
       const pasteInput = page.locator("#paste-json-input");
       await pasteInput.waitFor({ state: "visible", timeout: 10000 });
-      await pasteInput.fill(JSON.stringify({ formSlug: "relocation", formVersion: fv, fields: { leaseStart: "2026-06-15", leaseEnd: "2027-05-31" } }));
+      await fillField(pasteInput, JSON.stringify({ formSlug: "relocation", formVersion: fv, fields: { leaseStart: "2026-06-15", leaseEnd: "2027-05-31" } }));
       await page.getByRole("button", { name: /预览更改|Preview/i }).first().click();
       await page.getByRole("button", { name: /保存所选内容|Save selected changes/i }).first().click();
       await pasteInput.waitFor({ state: "hidden", timeout: 10000 });
       await expect(page.getByTestId("field-leaseStart")).toHaveValue("2026-06-15");
 
       // User corrects leaseStart after preview & saves draft
-      await page.getByTestId("field-leaseStart").fill("2026-06-01");
+      await fillField(page.getByTestId("field-leaseStart"), "2026-06-01");
       const saveResp = page.waitForResponse((r) => r.url().includes("/api/v1/cases/") && r.request().method() === "PATCH");
       await page.getByTestId("save-draft").click();
       await saveResp;
@@ -149,7 +150,7 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
 
       // Paste payload with unknown field and invalid date -> must NOT overwrite valid leaseStart
       await page.getByRole("button", { name: /粘贴答案|Paste/i }).first().click();
-      await page.locator("#paste-json-input").fill(JSON.stringify({
+      await fillField(page.locator("#paste-json-input"), JSON.stringify({
         formSlug: "relocation",
         formVersion: fv,
         fields: {
@@ -172,7 +173,7 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
 
       // Existing valid leaseStart is preserved; save keeps same caseId and drops unknownField
       await expect(page.getByTestId("field-leaseStart")).toHaveValue("2026-06-01");
-      await page.getByTestId("field-leaseEnd").fill("2027-05-31");
+      await fillField(page.getByTestId("field-leaseEnd"), "2027-05-31");
       await page.getByTestId("save-draft").click();
       await page.waitForTimeout(400);
 
@@ -187,7 +188,7 @@ test.describe("Cross-origin guard, universal paste-back, cross-channel recovery,
       expect(rejectedTexts.some((x) => x.includes("leaseStart") && x.includes("not-a-valid-date")), "invalid date listed as rejected: " + JSON.stringify(rejectedTexts)).toBe(true);
 
       // AF-008: the user manually corrects the located date field and saves; the same caseId is reused
-      await page.getByTestId("field-leaseStart").fill("2026-07-01");
+      await fillField(page.getByTestId("field-leaseStart"), "2026-07-01");
       await page.getByTestId("save-draft").click();
       await expect.poll(async () => (await appApi.getCase(created.caseId)).body.fields.leaseStart, { timeout: 10000 }).toBe("2026-07-01");
       const corrected = await appApi.getCase(created.caseId);

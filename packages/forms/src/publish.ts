@@ -1,5 +1,5 @@
 // A2A Form · G05 · 发布自检、不可变版本、暂停与通道开关、规范链接。
-import { LOCALES, type Channels, type FormDraft, type Locale, type PublishedVersion } from "./model.ts";
+import { LOCALES, type Channels, type FieldDefinition, type FormDraft, type Locale, type PublishedVersion } from "./model.ts";
 import { buildManifest } from "./manifest.ts";
 import { translationIssues } from "./translations.ts";
 import { validateDefinition, type DefinitionIssue } from "./validate.ts";
@@ -77,19 +77,43 @@ export interface PreviewScenario {
   name: "normal" | "missing" | "exception";
   locale: Locale;
   manifest: ReturnType<typeof buildManifest>;
-  sample: { fields: Record<string, string>; attachments: Record<string, string>; issues: { key: string; code: string; severity: "blocking" | "warning" }[] };
+  sample: { fields: Record<string, string | PreviewGroupItem[]>; attachments: Record<string, string>; issues: { key: string; code: string; severity: "blocking" | "warning" }[] };
+}
+
+/** Repeated groups leftover: sample item of a group shown in the admin editor preview. */
+export type PreviewGroupItem = Record<string, string>;
+
+const GROUP_SAMPLE_TEXT: Record<Locale, string> = { "zh-CN": "示例", en: "Sample", ja: "サンプル", es: "Ejemplo" };
+
+function previewGroupItems(field: FieldDefinition, locale: Locale): PreviewGroupItem[] {
+  const count = Math.max(1, Math.min(field.minItems ?? (field.required ? 1 : 0), 2));
+  const item = (): PreviewGroupItem => {
+    const out: PreviewGroupItem = {};
+    for (const c of field.fields ?? []) {
+      if (c.type === "select") out[c.key] = c.options?.[0]?.value ?? "";
+      else if (c.type === "boolean") out[c.key] = "true";
+      else if (c.type === "number") out[c.key] = "100";
+      else if (c.type === "date") out[c.key] = "2026-06-01";
+      else out[c.key] = GROUP_SAMPLE_TEXT[locale];
+    }
+    return out;
+  };
+  return Array.from({ length: count }, item);
 }
 
 /** 预览：纯函数，只读取草案，不创建申请、不写队列、不发通知。 */
 export function previewDraft(draft: FormDraft, draftRevision: number, nextVersion: number): { draftRevision: number; sideEffects: false; scenarios: PreviewScenario[] } {
   const scenarios: PreviewScenario[] = [];
   const locales = draft.languages.filter((l): l is Locale => (LOCALES as readonly string[]).includes(l));
-  const textKeys = draft.fields.filter((f) => f.type !== "attachment").map((f) => f.key);
+  const textKeys = draft.fields.filter((f) => f.type !== "attachment" && f.type !== "group").map((f) => f.key);
+  const groupFields = draft.fields.filter((f) => f.type === "group");
   const fileKeys = draft.fields.filter((f) => f.type === "attachment").map((f) => f.key);
   const samples: Record<string, string> = { renterName: "林夏", address: "青屿市松月路18号302室", leaseStart: "2026-06-01", leaseEnd: "2027-05-31", leaseNo: "ZL-2846" };
   for (const locale of locales) {
     const manifest = buildManifest(draft, nextVersion, locale);
-    const fields = Object.fromEntries(textKeys.map((k) => [k, samples[k] ?? "示例"]));
+    const fields: Record<string, string | PreviewGroupItem[]> = Object.fromEntries(textKeys.map((k) => [k, samples[k] ?? "示例"]));
+    // Repeated groups leftover: groups used to show the placeholder "示例"; show sample items instead.
+    for (const g of groupFields) fields[g.key] = previewGroupItems(g, locale);
     const attachments = Object.fromEntries(fileKeys.map((k) => [k, k === "signedProof" ? "proof-ZL-2846.pdf" : k === "leasePages" ? "lease-ZL-2846.pdf" : `${k}-sample.pdf`]));
     scenarios.push({ name: "normal", locale, manifest, sample: { fields, attachments, issues: [] } });
     const missingKey = fileKeys.includes("signedProof") ? "signedProof" : fileKeys[0];

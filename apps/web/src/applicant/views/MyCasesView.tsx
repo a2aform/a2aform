@@ -3,6 +3,7 @@ import { useI18n } from "../../i18n";
 import { AlertBanner, Button, Card, StatusBadge } from "../../ui";
 import { grantPermissions } from "../grant-permissions";
 import type { AgentGrant, CaseSummary, Manifest } from "../types";
+import { isRelocationForm } from "../form-kind";
 
 export interface MyCasesViewProps {
   manifest: Manifest;
@@ -56,7 +57,7 @@ export function MyCasesView({
               >
                 <div className="a2a-stack" style={{ gap: "4px" }}>
                   <div className="a2a-row">
-                    <StatusBadge status={c.status} />
+                    <StatusBadge status={c.status} label={c.status === "ACCEPTED" && !isRelocationForm(manifest) ? t("status.ACCEPTED.generic") : undefined} />
                     <span className="a2a-mono" style={{ fontWeight: 600 }}>
                       {t("case.identifier", { caseId: c.caseId })}
                     </span>
