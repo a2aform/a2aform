@@ -14,7 +14,7 @@ import {
   type TranslationParams,
 } from "./types";
 
-const I18nContext = createContext<I18nContextValue | null>(null);
+export const I18nContext = createContext<I18nContextValue | null>(null);
 
 export interface I18nProviderProps {
   initialLocale?: string;
@@ -76,6 +76,10 @@ export function I18nProvider({
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
+export function useOptionalI18n(): I18nContextValue | null {
+  return useContext(I18nContext);
 }
 
 export function useI18n(): I18nContextValue {

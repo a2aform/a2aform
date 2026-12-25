@@ -12,6 +12,8 @@ Importing `../ui` loads `tokens.css` and `components.css` implementing `docs/pro
 - `Button` — `primary | secondary | danger | ghost`, `size="md" | "sm"`, `loading` double-click lock.
 - `Card` — Surface container with title, subtitle, and header actions.
 - `StatusBadge` — Icon + localized text for `UiCaseStatus` (`DRAFT`, `AWAITING_CONFIRMATION`, `SUBMITTED`, `NEEDS_INFO`, `ACCEPTED`, `WITHDRAWN`).
+- `ContributionStatusBadge` — Dedicated dashed-border icon + localized text badge for `ContributionStatus` (kept strictly separate from `StatusBadge`).
+- `Badge` — General semantic icon + text badge (`neutral | info | attention | success | danger`, never color-only).
 - `AlertBanner` — `info | success | attention | danger` with optional `focusRef` and action buttons.
 - `Modal` — Accessible dialog with Escape handling, initial focus target, and automatic scroll + focus restoration.
 - `IssueSummary` — Precheck blocking + warning list with jump-to-field and quick action callbacks.
