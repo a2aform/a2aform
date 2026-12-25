@@ -924,3 +924,91 @@ describe("AF-052: In-app permissions & sensitive log redaction", () => {
     assert.deepEqual(health, { status: "ok", checks: { db: "ok", queue: "ok" } });
   });
 });
+
+describe("AF-053 / AF-032 follow-up: idempotent re-request, unbind, and Host port handling", () => {
+  async function activate(env: ReturnType<typeof setupEnv>, tenantId: string, hostname: string) {
+    const pending = await env.domainService.requestDomainBinding(tenantId, hostname);
+    env.dnsVerifier.setTxtRecords(env.domainService.verificationTxtRecordName(hostname), [pending.verificationToken!]);
+    env.dnsVerifier.setHttpsReady(hostname, true);
+    const res = await env.domainService.verifyDomainBinding(tenantId, hostname);
+    assert.equal(res.record.state, "ACTIVE");
+    return pending.verificationToken!;
+  }
+
+  it("re-requesting an ACTIVE hostname owned by the same organization leaves it ACTIVE", async () => {
+    const env = setupEnv();
+    const token = await activate(env, "t_alpha", "forms.example.org");
+    for (const spelling of ["forms.example.org", "FORMS.EXAMPLE.ORG"]) {
+      const again = await env.domainService.requestDomainBinding("t_alpha", spelling);
+      assert.equal(again.state, "ACTIVE", spelling);
+      assert.equal(again.verificationToken, token, "verification token must not rotate");
+      const resolved = await env.domainService.resolveTenantByHost("forms.example.org", "https:");
+      assert.equal(resolved.tenant.tenantId, "t_alpha");
+    }
+    await assert.rejects(
+      () => env.domainService.requestDomainBinding("t_beta", "FORMS.EXAMPLE.ORG"),
+      (err: unknown) => err instanceof IdentityError && err.code === "HOST_ALREADY_BOUND" && err.status === 409,
+    );
+    assert.equal((await env.store.getHost("forms.example.org"))?.state, "ACTIVE");
+  });
+
+  it("unbind disables the host, and rejoin issues a new token that rejects the old one", async () => {
+    const env = setupEnv();
+    const oldToken = await activate(env, "t_alpha", "forms.example.org");
+
+    await assert.rejects(
+      () => env.domainService.unbindDomainBinding("t_beta", "forms.example.org"),
+      (err: unknown) => err instanceof IdentityError && err.status === 404,
+    );
+    const unbound = await env.domainService.unbindDomainBinding("t_alpha", "forms.example.org");
+    assert.equal(unbound.changed, true);
+    assert.equal(unbound.previousState, "ACTIVE");
+    assert.equal(unbound.record.state, "DISABLED");
+    assert.equal(unbound.record.httpsEnabled, false);
+    await assert.rejects(
+      () => env.domainService.resolveTenantByHost("forms.example.org", "https:"),
+      (err: unknown) => err instanceof IdentityError && err.code === "HOST_NOT_VERIFIED",
+    );
+    const again = await env.domainService.unbindDomainBinding("t_alpha", "FORMS.EXAMPLE.ORG");
+    assert.equal(again.changed, false);
+    assert.equal(again.record.state, "DISABLED");
+
+    // Verifying again without a new request cannot reactivate with the old TXT record.
+    env.dnsVerifier.setTxtRecords(env.domainService.verificationTxtRecordName("forms.example.org"), [oldToken]);
+    await assert.rejects(
+      () => env.domainService.verifyDomainBinding("t_alpha", "forms.example.org"),
+      (err: unknown) => err instanceof IdentityError && err.code === "VERIFICATION_TOKEN_MISSING",
+    );
+
+    const rejoin = await env.domainService.requestDomainBinding("t_alpha", "forms.example.org");
+    assert.equal(rejoin.state, "PENDING");
+    assert.notEqual(rejoin.verificationToken, oldToken);
+    const oldTry = await env.domainService.verifyDomainBinding("t_alpha", "forms.example.org");
+    assert.equal(oldTry.verified, false);
+    assert.equal(oldTry.reason, "TXT_RECORD_MISMATCH");
+    env.dnsVerifier.setTxtRecords(env.domainService.verificationTxtRecordName("forms.example.org"), [rejoin.verificationToken!]);
+    const newTry = await env.domainService.verifyDomainBinding("t_alpha", "forms.example.org");
+    assert.equal(newTry.verified, true);
+    assert.equal((await env.domainService.resolveTenantByHost("forms.example.org", "https:")).tenant.tenantId, "t_alpha");
+  });
+
+  it("AF-032: recognizes intranet host names and IPs with a non-default port", async () => {
+    const { normalizeHostname } = await import("../src/index.ts");
+    assert.equal(normalizeHostname("forms.intranet.test:8796"), "forms.intranet.test");
+    assert.equal(normalizeHostname("10.77.0.1:8796"), "10.77.0.1");
+    assert.equal(normalizeHostname("Forms.Intranet.Test:443"), "forms.intranet.test");
+    assert.equal(normalizeHostname("forms.intranet.test:80"), "forms.intranet.test");
+    assert.equal(normalizeHostname("forms.intranet.test"), "forms.intranet.test");
+    assert.equal(normalizeHostname("forms.intranet.test:abc"), null);
+    assert.equal(normalizeHostname("forms.intranet.test:0"), null);
+    assert.equal(normalizeHostname("forms.intranet.test:70000"), null);
+    assert.equal(normalizeHostname("[::1]:8796"), null);
+    assert.equal(normalizeHostname("forms.intranet.test:8796/path"), null);
+
+    const env = setupEnv();
+    await env.store.putHost({ hostname: "forms.intranet.test", tenantId: "t_alpha", state: "ACTIVE", verifiedAt: 1, httpsEnabled: true });
+    await env.store.putHost({ hostname: "10.77.0.1", tenantId: "t_alpha", state: "ACTIVE", verifiedAt: 1, httpsEnabled: true });
+    assert.equal((await env.domainService.resolveTenantByHost("forms.intranet.test:8796", "https:")).tenant.tenantId, "t_alpha");
+    assert.equal((await env.domainService.resolveTenantByHost("10.77.0.1:8796", "https:")).tenant.tenantId, "t_alpha");
+  });
+});
