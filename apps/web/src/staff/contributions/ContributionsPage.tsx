@@ -241,10 +241,10 @@ export function ContributionsPage({ contributionId, onNavigate }: ContributionsP
             <label className="a2a-label" htmlFor="g05-contrib-jurisdiction">
               {locale === "en" ? "Region / Category / Lang" : locale === "ja" ? "地域 / 分類 / 言語" : locale === "es" ? "Región / Categoría / Idioma" : "国家地区 / 分类 / 语言"}
             </label>
-            <div className="g05-topbar-group">
-              <input id="g05-contrib-jurisdiction" aria-label="Jurisdiction" className="a2a-input" style={{ width: 90 }} value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)} />
-              <input aria-label="Category" className="a2a-input" style={{ width: 90 }} value={category} onChange={(e) => setCategory(e.target.value)} />
-              <input aria-label="Language" className="a2a-input" style={{ width: 90 }} value={language} onChange={(e) => setLanguage(e.target.value)} />
+            <div className="g05-subgrid-3">
+              <input id="g05-contrib-jurisdiction" aria-label="Jurisdiction" className="a2a-input" value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)} />
+              <input aria-label="Category" className="a2a-input" value={category} onChange={(e) => setCategory(e.target.value)} />
+              <input aria-label="Language" className="a2a-input" value={language} onChange={(e) => setLanguage(e.target.value)} />
             </div>
           </div>
         </div>
@@ -259,9 +259,9 @@ export function ContributionsPage({ contributionId, onNavigate }: ContributionsP
             <label className="a2a-label" htmlFor="g05-contrib-attr">
               {locale === "en" ? "Attribution & License" : locale === "ja" ? "署名とライセンス" : locale === "es" ? "Autoría y licencia" : "作者署名与开源许可"}
             </label>
-            <div className="g05-topbar-group">
+            <div className="g05-subgrid-attr">
               <input id="g05-contrib-attr" className="a2a-input" value={attribution} onChange={(e) => setAttribution(e.target.value)} />
-              <input aria-label="SPDX License" className="a2a-input" style={{ width: 120 }} value={spdxId} onChange={(e) => setSpdxId(e.target.value)} />
+              <input aria-label="SPDX License" className="a2a-input" value={spdxId} onChange={(e) => setSpdxId(e.target.value)} />
             </div>
           </div>
           <div className="a2a-field">

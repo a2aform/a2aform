@@ -3,6 +3,7 @@ import type { VersionDiffReport } from "@a2aform/contracts";
 import { GenericFormRenderer } from "../applicant";
 import { resolveLocalizedText, useI18n } from "../i18n";
 import { AlertBanner, Badge, Button, Card, DiffTable } from "../ui";
+import { IconPlus } from "../ui/Icons";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
 import { ContributionModal } from "./ContributionModal";
@@ -148,9 +149,15 @@ function OfflineDownloadsPageInner({
       />
 
       <Card>
-        <div className="a2a-stack" style={{ gap: "4px" }}>
-          <h1>{t("catalog.downloads.title")}</h1>
-          <p className="a2a-small">{t("catalog.downloads.subtitle")}</p>
+        <div className="a2a-row-between">
+          <div className="a2a-stack" style={{ gap: "4px" }}>
+            <h1>{t("catalog.downloads.title")}</h1>
+            <p className="a2a-small">{t("catalog.downloads.subtitle")}</p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => setContribOpen(true)}>
+            <IconPlus size={14} />
+            <span>{t("catalog.nav.contribute")}</span>
+          </Button>
         </div>
         <p className="a2a-small a2a-tabular" data-testid="downloads-sync-status">
           {t("catalog.downloads.lastSync", {

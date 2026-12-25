@@ -182,7 +182,12 @@ function UserWorkspacePageInner({
           </div>
         }
       >
-        <div className="a2a-tabs" role="tablist" aria-label={t("catalog.workspace.title")}>
+        <div
+          className="a2a-tabs"
+          style={{ paddingBottom: 0, borderBottom: "none" }}
+          role="tablist"
+          aria-label={t("catalog.workspace.title")}
+        >
           {ALL_SECTIONS.map((tab) => (
             <button
               key={tab}
