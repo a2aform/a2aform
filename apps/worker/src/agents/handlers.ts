@@ -1,14 +1,18 @@
 // Worker HTTP handlers exported by G06 for G00 router integration (docs/engineering/integration.md).
-// Exports: handleMcp, handleA2A, agentCard, handleFormManifest, protectedResourceMetadata.
+// Exports: handleMcp, handleA2A, agentCard, handleFormManifest, protectedResourceMetadata, handleResourceDiscovery.
 import {
   AgentError,
   negotiateLocale,
   type AgentCaseService,
+  type AgentCatalogService,
+  type AgentSimulationService,
   type OAuthDelegationHook,
   type VerifiedDomainRegistry,
   type VerifiedTenantOrigin,
 } from "./contracts.ts";
+import { discoverResource } from "./discovery.ts";
 import { buildProtectedResourceMetadata, buildWwwAuthenticateHeader } from "./oauth-hooks.ts";
+import { InMemoryAgentSimulationService } from "./simulation-service.ts";
 import { A2AFormMcpServer } from "../../../../packages/adapters/mcp/src/server.ts";
 import { buildAgentCard } from "../../../../packages/adapters/a2a/src/agent-card.ts";
 import { A2AFormProtocolServer } from "../../../../packages/adapters/a2a/src/server.ts";
@@ -17,6 +21,9 @@ export interface AgentWorkerDeps {
   domains: VerifiedDomainRegistry;
   auth: OAuthDelegationHook;
   cases: AgentCaseService;
+  catalog?: AgentCatalogService;
+  simulations?: AgentSimulationService;
+  toolProfile?: "core-v0.1" | "extended";
   mcpServer?: A2AFormMcpServer;
   a2aServer?: A2AFormProtocolServer;
 }
@@ -150,7 +157,65 @@ export async function handleFormManifest(
   }
 }
 
+/**
+ * GET /api/v1/agent/discover?url=... — Zero-side-effect multi-resource HTTPS link discovery handler (G06).
+ * Safe for link previews and AI agents; never mutates business state and never leaks private data anonymously.
+ */
+export async function handleResourceDiscovery(
+  request: Request,
+  deps: AgentWorkerDeps,
+): Promise<Response> {
+  const requestId = request.headers.get("x-request-id") ?? `req_discover_${Date.now()}`;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ code: "METHOD_NOT_ALLOWED", message: "Use GET or HEAD.", requestId }, 405, {
+      Allow: "GET, HEAD",
+    });
+  }
+  try {
+    const tenant = resolveTenant(request, deps.domains, requestId);
+    const reqUrl = new URL(request.url);
+    const targetUrl = reqUrl.searchParams.get("url");
+    if (!targetUrl) {
+      throw new AgentError(400, "INVALID_INPUT", "Query parameter 'url' is required.", requestId);
+    }
+    const locale = negotiateLocale(reqUrl.searchParams.get("locale") ?? request.headers.get("accept-language"), "zh-CN");
+    const ctx = await deps.auth.resolveAgentPrincipal(request, tenant, {
+      channel: "mcp",
+      requiredScopes: ["form.read"],
+      allowAnonymous: true,
+    });
+    const fallbackSim = new InMemoryAgentSimulationService();
+    const doc = await discoverResource({
+      url: targetUrl,
+      locale,
+      domains: deps.domains,
+      cases: deps.cases,
+      catalog: deps.catalog ?? fallbackSim,
+      simulations: deps.simulations ?? fallbackSim,
+      ctx,
+      requestId,
+    });
+    const isAuthDependent = Boolean(ctx.principalId) || doc.authRequired;
+    return jsonResponse(request.method === "HEAD" ? null : doc, 200, {
+      "Content-Language": locale,
+      "Cache-Control": isAuthDependent ? "no-store" : "public, max-age=60",
+    });
+  } catch (err) {
+    const ae = err instanceof AgentError ? err : new AgentError(500, "INTERNAL_ERROR", "Discovery failed.", requestId);
+    const extra: Record<string, string> = { "Cache-Control": "no-store" };
+    if (ae.status === 401) {
+      const tenant = deps.domains.resolveOrigin(request.headers.get("x-a2aform-origin") ?? new URL(request.url).origin);
+      if (tenant) extra["WWW-Authenticate"] = buildWwwAuthenticateHeader(tenant, ["form.read"]);
+    }
+    return jsonResponse(ae.toBody(), ae.status, extra);
+  }
+}
+
 export * from "./contracts.ts";
 export * from "./domain-resolver.ts";
 export * from "./oauth-hooks.ts";
 export * from "./idempotency.ts";
+export * from "./prompt-safety.ts";
+export * from "./simulation-service.ts";
+export * from "./dual-agent.ts";
+export * from "./discovery.ts";

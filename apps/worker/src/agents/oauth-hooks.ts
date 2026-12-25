@@ -5,6 +5,7 @@ import {
   type AgentPrincipalContext,
   type AuthRequirement,
   type CaseRecord,
+  type GroupItemValue,
   type Manifest,
   type OAuthDelegationHook,
   type OAuthScope,
@@ -90,7 +91,43 @@ export async function authorizeAgentRequest(
     );
   }
 
-  return authHook.resolveAgentPrincipal(request, tenant, requirement);
+  const ctx = await authHook.resolveAgentPrincipal(request, tenant, requirement);
+
+  // Defense-in-depth delegation checks (audience, expiry, case binding)
+  if (ctx.principalId) {
+    if (ctx.expiresAt && Date.parse(ctx.expiresAt) <= Date.now()) {
+      throw new AgentError(
+        401,
+        "TOKEN_EXPIRED",
+        "Delegated access token has expired. Please re-authorize.",
+        requestId,
+      );
+    }
+    if (ctx.audience && ctx.audience !== tenant.origin) {
+      throw new AgentError(
+        403,
+        "AUDIENCE_MISMATCH",
+        "Delegated access token audience does not match this verified origin.",
+        requestId,
+      );
+    }
+    if (
+      requirement.caseId &&
+      ctx.allowedCaseIds &&
+      ctx.allowedCaseIds.length > 0 &&
+      !ctx.allowedCaseIds.includes("*") &&
+      !ctx.allowedCaseIds.includes(requirement.caseId)
+    ) {
+      throw new AgentError(
+        403,
+        "CASE_NOT_AUTHORIZED",
+        "This connector grant is bound to a different case.",
+        requestId,
+      );
+    }
+  }
+
+  return ctx;
 }
 
 /**
@@ -120,27 +157,76 @@ export function assertFormChannelEnabled(
   }
 }
 
-/**
- * Defense-in-depth projection: strips any webOnly field values and attachments
- * before returning case data to an agent channel (AF-012).
- */
-export function sanitizeCaseForAgent(record: CaseRecord, manifest?: Manifest): CaseRecord {
-  const effectiveManifest = record.manifest ?? manifest;
-  if (!effectiveManifest) return record;
+const GROUP_ATTACHMENT_KEY_RE = /^([a-zA-Z][a-zA-Z0-9_]{0,63})\[\d+\]\.([a-zA-Z][a-zA-Z0-9_]{0,63})$/;
 
-  const webOnlyKeys = new Set(
-    effectiveManifest.fields.filter((f) => f.webOnly).map((f) => f.key),
-  );
-  if (webOnlyKeys.size === 0) return record;
+/**
+ * Defense-in-depth projection: strips any webOnly field values (top-level and inside repeated groups),
+ * webOnly attachments (top-level and group item attachments), and fields outside allowedFieldKeys
+ * before returning case data to an agent channel (AF-012, minimal data return).
+ */
+export function sanitizeCaseForAgent(
+  record: CaseRecord,
+  manifest?: Manifest,
+  allowedFieldKeys?: readonly string[],
+): CaseRecord {
+  const effectiveManifest = record.manifest ?? manifest;
+
+  const webOnlyKeys = new Set<string>();
+  const webOnlyGroupChildren = new Map<string, Set<string>>();
+
+  if (effectiveManifest) {
+    for (const f of effectiveManifest.fields) {
+      if (f.webOnly) {
+        webOnlyKeys.add(f.key);
+      }
+      if (f.type === "group" && Array.isArray(f.fields)) {
+        const childWebOnly = new Set(f.fields.filter((c) => c.webOnly).map((c) => c.key));
+        if (childWebOnly.size > 0) {
+          webOnlyGroupChildren.set(f.key, childWebOnly);
+        }
+      }
+    }
+  }
+
+  const allowedSet = allowedFieldKeys && allowedFieldKeys.length > 0 ? new Set(allowedFieldKeys) : null;
 
   const filteredFields: CaseRecord["fields"] = {};
   for (const [k, v] of Object.entries(record.fields)) {
-    if (!webOnlyKeys.has(k)) {
+    if (webOnlyKeys.has(k)) continue;
+    if (allowedSet && !allowedSet.has(k)) continue;
+
+    const childWebOnly = webOnlyGroupChildren.get(k);
+    if (childWebOnly && Array.isArray(v)) {
+      filteredFields[k] = v.map((item) => {
+        if (!item || typeof item !== "object") return item;
+        const cleanItem: GroupItemValue = {};
+        for (const [ck, cv] of Object.entries(item)) {
+          if (!childWebOnly.has(ck)) {
+            cleanItem[ck] = cv;
+          }
+        }
+        return cleanItem;
+      });
+    } else {
       filteredFields[k] = v;
     }
   }
 
-  const filteredAttachments = record.attachments.filter((a) => !webOnlyKeys.has(a.key));
+  const filteredAttachments = record.attachments.filter((a) => {
+    if (webOnlyKeys.has(a.key)) return false;
+    if (allowedSet && !allowedSet.has(a.key)) {
+      const m = GROUP_ATTACHMENT_KEY_RE.exec(a.key);
+      if (!m || !allowedSet.has(m[1]!)) return false;
+    }
+    const m = GROUP_ATTACHMENT_KEY_RE.exec(a.key);
+    if (m) {
+      const groupKey = m[1]!;
+      const childKey = m[2]!;
+      if (webOnlyKeys.has(groupKey)) return false;
+      if (webOnlyGroupChildren.get(groupKey)?.has(childKey)) return false;
+    }
+    return true;
+  });
 
   return {
     ...record,
