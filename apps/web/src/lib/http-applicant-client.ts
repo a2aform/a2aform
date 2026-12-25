@@ -15,6 +15,35 @@ import {
   type UploadFileInput,
 } from "../applicant/types";
 
+/** Shape returned by GET /api/v1/me/grants. */
+interface GrantSummary {
+  grantId: string;
+  clientId?: string;
+  formId?: string;
+  formSlug?: string;
+  scopes?: string[];
+  /** null/absent = all non-webOnly fields of the form. */
+  allowedFields?: string[] | null;
+  expiresAt: string;
+  revokedAt?: string | null;
+}
+
+function toAgentGrant(g: GrantSummary, manifest: Manifest | null): AgentGrant {
+  const fields = manifest && Array.isArray(manifest.fields) ? manifest.fields : [];
+  const allow = Array.isArray(g.allowedFields) ? new Set(g.allowedFields) : null;
+  const shared = fields.filter((f) => !f.webOnly && (allow === null || allow.has(f.key)));
+  return {
+    grantId: g.grantId,
+    agentName: g.clientId ?? g.grantId,
+    organization: manifest?.recipient ?? "",
+    allowedFields: shared.filter((f) => f.type !== "attachment").map((f) => f.key),
+    allowedAttachments: shared.filter((f) => f.type === "attachment").map((f) => f.key),
+    excludedWebOnly: fields.filter((f) => f.webOnly).map((f) => f.key),
+    expiresAt: g.expiresAt,
+    revoked: Boolean(g.revokedAt),
+  };
+}
+
 export interface HttpApplicantClientOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
@@ -350,12 +379,36 @@ export function createHttpApplicantClient(
     },
 
     async listGrants(): Promise<AgentGrant[]> {
+      let items: GrantSummary[];
       try {
-        const { data } = await requestJson<{ items?: AgentGrant[] }>("GET", "/api/v1/me/grants");
-        return data.items ?? [];
-      } catch {
-        return [];
+        const { data } = await requestJson<{ items?: GrantSummary[] }>("GET", "/api/v1/me/grants");
+        if (!Array.isArray(data.items)) {
+          throw new Error("Unexpected /api/v1/me/grants response: missing items array.");
+        }
+        items = data.items;
+      } catch (err) {
+        // Signed-out visitors get 401 here; the grants card is simply empty for them.
+        if (err instanceof ApplicantApiError && (err.status === 401 || err.status === 403)) return [];
+        throw err;
       }
+      // The API returns grant summaries (clientId, scopes, allowedFields, revokedAt); the UI
+      // model needs display fields and the concrete field/attachment keys the agent may use.
+      const manifests = new Map<string, Promise<Manifest | null>>();
+      const manifestFor = (formSlug: string): Promise<Manifest | null> => {
+        let pending = manifests.get(formSlug);
+        if (!pending) {
+          pending = requestJson<Manifest>("GET", `/api/v1/forms/${encodeURIComponent(formSlug)}/manifest`)
+            .then((r) => r.data)
+            .catch((err: unknown) => {
+              // A grant can outlive its form (unpublished/disabled): keep showing the grant.
+              if (err instanceof ApplicantApiError && (err.status === 403 || err.status === 404)) return null;
+              throw err;
+            });
+          manifests.set(formSlug, pending);
+        }
+        return pending;
+      };
+      return Promise.all(items.map(async (g) => toAgentGrant(g, g.formSlug ? await manifestFor(g.formSlug) : null)));
     },
 
     async revokeGrant(grantId: string): Promise<AgentGrant[]> {
