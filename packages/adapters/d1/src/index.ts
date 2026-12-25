@@ -32,3 +32,48 @@ export { D1IdentityStore } from "./d1-identity-store.ts";
 export { D1StaffStore } from "./d1-staff-store.ts";
 export { D1A2ATaskStore } from "./d1-a2a-task-store.ts";
 export { d1SqlExecutor, D1DeliveryJournal, D1UploadMetadataStore } from "./d1-jobs-store.ts";
+export {
+  normalizeText,
+  normalizeCodeToken,
+  normalizeCountry,
+  normalizeCategory,
+  normalizeLang,
+  isSafePublicUrl,
+  extractOriginHost,
+  extractSearchTerms,
+  buildSearchQueryPlan,
+  encodeCatalogCursor,
+  decodeCatalogCursor,
+  computeCatalogEtag,
+  matchIfNoneMatch,
+  type SearchTermKind,
+  type ExtractedSearchTerm,
+  type SearchIndexInput,
+  type SearchQueryPlan,
+  type CatalogCursorPayload,
+} from "./catalog-normalization.ts";
+export {
+  D1CatalogImporter,
+  deriveVerifiedAllowedActions,
+  type D1CatalogImporterOptions,
+  type ImportJsonlOptions,
+  type ImportBatchSummary,
+  type ImportErrorRecord,
+  type QuarantinedCandidate,
+  type PromoteCandidateOptions,
+  type PromotedResourceSummary,
+} from "./catalog-importer.ts";
+export {
+  D1CatalogRepository,
+  type D1CatalogRepositoryOptions,
+  type ExtendedCatalogSearchQuery,
+  type CatalogQueryMetrics,
+  type ExtendedCatalogSearchResponse,
+  type ContributionEventOutboxRecord,
+  type CatalogActor,
+} from "./catalog-repository.ts";
+export {
+  buildGoldenRawRecords,
+  generateSyntheticCatalogJsonl,
+  type RawCatalogJsonlRecord,
+} from "./synthetic-catalog-generator.ts";
