@@ -512,6 +512,7 @@ function ApplicantAppInner({
               setRoute({ name: "editor", caseId: activeCase.caseId });
             }
           }}
+          onViewStatus={() => setRoute({ name: "status", caseId: activeCase.caseId })}
         />
       ) : null}
 

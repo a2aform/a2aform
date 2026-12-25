@@ -5,6 +5,7 @@ import {
   staffCorrectionStateLabel,
   staffDateTime,
   staffFieldLabel,
+  staffFieldInfo,
   staffFieldValue,
   staffFormTitle,
   staffStatusLabel,
@@ -322,14 +323,14 @@ export function StaffConsoleApp({
 
   return (
     <div style={{ maxWidth: 960, margin: "0 auto", padding: "24px 16px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 16 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 22 }}>{t("staffConsole.title")}</h1>
           <p style={{ margin: "4px 0 0", fontSize: 13, color: "#666" }}>
             {t("nav.signedInAs", { name: principalId || t("staffConsole.anonymous") })}
           </p>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
           <button type="button" onClick={() => go("/staff")}>{t("staffConsole.reviewQueue")}</button>
           <button type="button" onClick={() => go("/admin/forms")}>{t("staffConsole.adminForms")}</button>
           <button type="button" onClick={() => go("/f/relocation")}>{t("staffConsole.applicantForm")}</button>
@@ -354,7 +355,7 @@ export function StaffConsoleApp({
           {cases.length === 0 ? (
             <p data-testid="staff-queue-empty">{t("staffConsole.emptyQueue")}</p>
           ) : (
-            <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <div style={{ overflowX: "auto", maxWidth: "100%", WebkitOverflowScrolling: "touch" }}>
             <table style={{ width: "100%", minWidth: 640, borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid #e5e7eb" }}>
@@ -420,7 +421,7 @@ export function StaffConsoleApp({
                 {Object.entries(detail.fields ?? {}).map(([k, v]) => (
                   <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "4px 0", borderBottom: "1px solid #f3f4f6" }}>
                     <dt style={{ fontWeight: 600 }} data-field-key={k}>{staffFieldLabel(detail.form, k, locale)}</dt>
-                    <dd style={{ margin: 0 }}>{staffFieldValue(detail.form, k, v, locale, t)}</dd>
+                    <dd style={staffFieldInfo(detail.form, k)?.type === "textarea" ? { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : { margin: 0 }} data-field-type={staffFieldInfo(detail.form, k)?.type}>{staffFieldValue(detail.form, k, v, locale, t)}</dd>
                   </div>
                 ))}
                 {Object.keys(detail.fields ?? {}).length === 0 ? <p style={{ margin: 0 }}>{t("staffConsole.noFields")}</p> : null}

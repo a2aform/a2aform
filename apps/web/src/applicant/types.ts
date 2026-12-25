@@ -1,7 +1,7 @@
 import type { SupportedLocale } from "../i18n";
 import type { UiCaseStatus } from "../ui";
 
-export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "attachment";
+export type FieldType = "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment";
 
 export interface FieldOption {
   value: string;
@@ -98,6 +98,10 @@ export interface Confirmation {
   confirmationUrl: string;
   expiresAt: string;
   isCorrection?: boolean;
+  /** Server state of the confirmation link (OPEN while it can still be confirmed). */
+  state?: "OPEN" | "CONSUMED" | "EXPIRED" | "INVALIDATED";
+  /** Submission round this confirmation belongs to: 1 = initial, 2+ = correction. */
+  round?: number;
   changedAttachments?: Array<{
     key: string;
     oldFileName?: string;

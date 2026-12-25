@@ -331,6 +331,20 @@ export function CorrectionView({
                     }
                     style={{ width: "22px", height: "22px" }}
                   />
+                ) : field.type === "textarea" ? (
+                  <textarea
+                    id={`cor-${field.key}`}
+                    className="a2a-textarea"
+                    rows={5}
+                    value={
+                      editableValues[field.key] === null || editableValues[field.key] === undefined
+                        ? ""
+                        : String(editableValues[field.key])
+                    }
+                    onChange={(e) =>
+                      setEditableValues((prev) => ({ ...prev, [field.key]: e.target.value }))
+                    }
+                  />
                 ) : (
                   <input
                     id={`cor-${field.key}`}
@@ -412,7 +426,7 @@ export function CorrectionView({
                   <dt className="a2a-dt">
                     {field.label} ({t("common.readOnly")})
                   </dt>
-                  <dd className="a2a-dd">
+                  <dd className={field.type === "textarea" ? "a2a-dd a2a-prewrap" : "a2a-dd"}>
                     {displayFieldValue(field, caseData.fields[field.key], t)}
                   </dd>
                 </React.Fragment>

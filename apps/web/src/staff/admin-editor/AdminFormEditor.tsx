@@ -58,7 +58,7 @@ interface Scenario {
   sample: { fields: Record<string, string>; attachments: Record<string, string>; issues: { key: string; code: string }[] };
 }
 
-const FIELD_TYPES: FieldType[] = ["text", "date", "number", "boolean", "select", "attachment"];
+const FIELD_TYPES: FieldType[] = ["text", "textarea", "date", "number", "boolean", "select", "attachment"];
 const GENERIC_OPS: RuleDefinition["op"][] = ["required", "format", "length", "numericRange", "pattern", "compare", "requiredWhen", "attachmentMatchesField"];
 const LEGACY_OPS: RuleDefinition["op"][] = ["dateOrder", "allowedEvidence", "matchingDocumentNumber", "allPartiesSigned"];
 const KNOWN_ISSUES = new Set([
@@ -595,6 +595,8 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
           const p = "admin-rule-" + i;
           const set = (fn: (x: RuleDefinition) => void) => update((d) => { fn(d.rules[i]!); });
           const legacyRule = LEGACY_OPS.includes(r.op);
+          const opLabel = t("admin.op." + r.op) || r.op;
+          const codeLabel = t("admin.code." + r.code) || r.code;
           const num = (k: "minLength" | "maxLength" | "min" | "max", label: string) => (
             <div className="a2a-field">
               <label className="a2a-label" htmlFor={p + "-" + k}>{label}</label>
@@ -603,15 +605,18 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
           );
           return (
             <fieldset key={i} className="admin-field-card" data-testid={p}>
-              <legend className="a2a-sr-only">{t("admin.rule.n", { n: i + 1 })} · {legacyRule ? t("admin.rule.legacy") + " " : ""}{t("admin.op." + r.op) || r.op}</legend>
+              <legend className="a2a-sr-only">{t("admin.rule.n", { n: i + 1 })} · {legacyRule ? t("admin.rule.legacy") + " " : ""}{opLabel}</legend>
               <details className="admin-card-details" open={isOpen(ruleOpen, i)} onToggle={(e) => { const o = e.currentTarget.open; if (o !== isOpen(ruleOpen, i)) setOpenAt(setRuleOpen, draft.rules.length, i, o); }}>
               <summary className="admin-card-summary" data-testid={p + "-summary"}>
-                <span className="admin-card-title">{t("admin.rule.n", { n: i + 1 })} · {legacyRule ? t("admin.rule.legacy") + " " : ""}{t("admin.op." + r.op) || r.op}</span>
+                <span className="admin-card-title">{t("admin.rule.n", { n: i + 1 })} · {legacyRule ? t("admin.rule.legacy") + " " : ""}{opLabel}</span>
                 <span className="admin-card-meta">{(r.keys ?? []).join(", ")}</span>
               </summary>
               <div className="admin-card-body">
               {legacyRule ? (
-                <p className="a2a-small"><code>{r.op}</code> · <code>{r.keys.join(", ")}</code> · <code>{r.code}</code>{r.accepts ? " · " + r.accepts.join(", ") : ""}</p>
+                <>
+                <p className="a2a-small" data-testid={p + "-legacy"}>{opLabel} · {r.keys.join(", ")} · {codeLabel}{r.accepts ? " · " + t("admin.rule.accepts") + ": " + r.accepts.map((a) => t("admin.evidence." + a) || a).join(", ") : ""}</p>
+                <p className="a2a-small">{t("admin.rule.legacyNote")}</p>
+                </>
               ) : (
                 <>
                   <div className="admin-grid-3">
@@ -776,7 +781,7 @@ export function AdminFormEditor({ slug, onNavigate }: { slug: string; onNavigate
           <h3>{t("admin.preview.rules")}</h3>
           <ul data-testid="admin-preview-rules">
             {(scenarios.find((s) => s.locale === previewLocale)?.manifest.rules ?? []).map((r, i) => (
-              <li key={i}><code>{r.op}</code> {r.keys.join(", ")} · {r.code}</li>
+              <li key={i}>{t("admin.op." + r.op) || r.op}: {r.keys.join(", ")} · {t("admin.code." + r.code) || r.code}</li>
             ))}
           </ul>
         </section>
