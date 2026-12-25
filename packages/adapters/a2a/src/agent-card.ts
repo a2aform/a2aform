@@ -1,6 +1,13 @@
 // Builds /.well-known/agent-card.json for A2A v1.0.1.
-// Exposes ONLY generic skills form.prepare and form.status — never enumerates private forms.
-import type { VerifiedTenantOrigin } from "../../../../apps/worker/src/agents/contracts.ts";
+// Exposes ONLY generic skills form.prepare and form.status — never enumerates private forms or form slugs.
+// Declares custom A2A Form capabilities strictly inside standard A2A v1.0.1 capabilities.extensions.
+import {
+  A2A_FORM_EXTENSION_NAMESPACE,
+  A2A_FORM_EXTENSION_URI,
+  A2A_FORM_EXTENSION_VERSION,
+  DISCOVERY_RESOURCE_TYPES,
+  type VerifiedTenantOrigin,
+} from "../../../../apps/worker/src/agents/contracts.ts";
 import type { AgentCard } from "./types.ts";
 
 export function buildAgentCard(tenant: VerifiedTenantOrigin): AgentCard {
@@ -10,11 +17,29 @@ export function buildAgentCard(tenant: VerifiedTenantOrigin): AgentCard {
     description:
       "Prepare and track authorized form applications via A2A Form v0.1. Final submission always requires applicant confirmation in the browser.",
     url: `${tenant.origin}/a2a`,
-    version: "0.1.0",
+    version: "0.2.0",
     capabilities: {
       streaming: false,
       pushNotifications: false,
       stateTransitionHistory: true,
+      extensions: [
+        {
+          uri: A2A_FORM_EXTENSION_URI,
+          description:
+            "A2A Form custom protocol extension (namespace: a2a-form, version: 1.0): multi-resource discovery, isolated practice simulations, repeated-group single-item correction, and strict browser-only confirmation.",
+          required: false,
+          params: {
+            namespace: A2A_FORM_EXTENSION_NAMESPACE,
+            version: A2A_FORM_EXTENSION_VERSION,
+            profile: "a2a-form/0.1",
+            resourceTypes: [...DISCOVERY_RESOURCE_TYPES],
+            simulationIsolated: true,
+            browserConfirmationRequired: true,
+            autoSubmitForbidden: true,
+            autoContributionForbidden: true,
+          },
+        },
+      ],
     },
     securitySchemes: {
       oauth2: {
@@ -47,8 +72,8 @@ export function buildAgentCard(tenant: VerifiedTenantOrigin): AgentCard {
         id: "form.prepare",
         name: "Prepare Form Application",
         description:
-          "Assist an authorized applicant with discovering form requirements, filling non-webOnly fields, uploading user-selected attachments, running precheck, and requesting browser confirmation.",
-        tags: ["a2a-form", "prepare", "correction"],
+          "Assist an authorized applicant with discovering form requirements, isolated practice simulation, filling non-webOnly fields, uploading user-selected attachments, running precheck, single-item corrections, and requesting browser confirmation.",
+        tags: ["a2a-form", "prepare", "correction", "simulation"],
         inputModes: ["application/json"],
         outputModes: ["application/json"],
       },
@@ -56,8 +81,8 @@ export function buildAgentCard(tenant: VerifiedTenantOrigin): AgentCard {
         id: "form.status",
         name: "Check Application Status",
         description:
-          "Read authorized case status, active correction requests, and submitted receipt references without modifying state.",
-        tags: ["a2a-form", "status", "read-only"],
+          "Discover link capabilities, read authorized case status, active correction requests, and submitted receipt references without modifying state.",
+        tags: ["a2a-form", "status", "read-only", "discovery"],
         inputModes: ["application/json"],
         outputModes: ["application/json"],
       },

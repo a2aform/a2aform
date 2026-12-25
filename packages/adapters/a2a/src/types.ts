@@ -1,4 +1,4 @@
-// A2A v1.0.1 protocol types for A2A Form (contracts/agent-integration.md).
+// A2A v1.0.1 protocol types for A2A Form (contracts/agent-integration.md & G06 extensions).
 import type { FieldValue, Locale } from "../../../../apps/worker/src/agents/contracts.ts";
 
 export type A2ATaskState =
@@ -25,6 +25,17 @@ export interface AgentSkill {
   outputModes: string[];
 }
 
+/**
+ * Standard A2A v1.0.1 extension descriptor — explicitly namespaces custom A2A Form metadata
+ * so custom fields are never disguised as built-in standard A2A fields.
+ */
+export interface AgentExtension {
+  uri: string;
+  description: string;
+  required: boolean;
+  params?: Record<string, unknown>;
+}
+
 export interface AgentCard {
   protocolVersion: "1.0.1";
   name: string;
@@ -35,6 +46,7 @@ export interface AgentCard {
     streaming: boolean;
     pushNotifications: boolean;
     stateTransitionHistory: boolean;
+    extensions?: AgentExtension[];
   };
   securitySchemes: {
     oauth2: {
@@ -63,17 +75,47 @@ export type A2AFormAction =
   | "upload_attachment"
   | "precheck_case"
   | "request_confirmation"
-  | "prepare_form";
+  | "prepare_form"
+  // Extended G06 actions (explicitly namespaced under profile a2a-form/0.1 + a2a-form v1.0 extension)
+  | "search_forms"
+  | "discover_form"
+  | "get_form_schema"
+  | "get_form_requirements"
+  | "explain_field"
+  | "get_supported_actions"
+  | "start_simulation"
+  | "validate_simulation"
+  | "finish_simulation"
+  | "get_application_status"
+  | "get_receipt"
+  | "get_correction_request"
+  | "update_correction"
+  | "request_resubmission";
 
 export interface A2AFormPayload {
   profile: "a2a-form/0.1";
   action: A2AFormAction;
   formUrl?: string;
+  url?: string;
+  resourceId?: string;
+  fieldPath?: string;
   caseId?: string;
+  receiptId?: string;
   formVersion?: number;
   version?: number;
   precheckId?: string;
   locale?: Locale;
+  q?: string;
+  country?: string;
+  category?: string;
+  kind?: string;
+  year?: number;
+  scenarioId?: string;
+  sessionId?: string;
+  mode?: "self_practice" | "dual_agent";
+  loadTypicalErrors?: boolean;
+  clearAnswers?: boolean;
+  valuesPatch?: Record<string, unknown>;
   fields?: Record<string, FieldValue>;
   attachment?: {
     key: string;
