@@ -92,6 +92,11 @@
   max-width: var(--form-max);
 }
 
+/* Allow wide G04 catalog/workspace/simulation views to use workspace-max inside AppRouter */
+.a2a-main.a2a-main-narrow:has(.a2a-wide-page) {
+  max-width: var(--workspace-max);
+}
+
 .a2a-workspace-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -635,4 +640,87 @@
 }
 .a2a-group-summary-dl {
   margin: 0;
+}
+
+/* Contribution badge distinct dashed border so CaseStatus vs ContributionStatus are never confused */
+.a2a-badge-contrib {
+  border-style: dashed;
+}
+
+/* Accessible Tabs & Chips (shared across G04 & G05) */
+.a2a-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--line-subtle);
+  padding-bottom: var(--space-2);
+}
+
+.a2a-tab {
+  min-height: var(--hit-min);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  border: 1px solid var(--line-subtle);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--text-small-size);
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.a2a-tab[aria-selected="true"],
+.a2a-tab[aria-pressed="true"] {
+  background: var(--action);
+  color: var(--action-ink);
+  border-color: var(--action);
+}
+
+.a2a-chip {
+  min-height: var(--hit-min);
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--text-small-size);
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.a2a-chip:hover {
+  background: var(--canvas);
+  border-color: var(--action);
+}
+
+.a2a-chip[aria-pressed="true"] {
+  background: var(--info-bg);
+  color: var(--info);
+  border-color: var(--info);
+  font-weight: 600;
+}
+
+.a2a-progress-track {
+  width: 100%;
+  height: 8px;
+  background: var(--line-subtle);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.a2a-progress-fill {
+  height: 100%;
+  background: var(--action);
+  transition: width 0.15s ease;
 }

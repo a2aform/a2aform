@@ -1,4 +1,5 @@
 import type React from "react";
+import type { ContributionStatus } from "@a2aform/contracts";
 import type { SupportedLocale } from "../i18n";
 
 export type UiCaseStatus =
@@ -10,6 +11,20 @@ export type UiCaseStatus =
   | "WITHDRAWN";
 
 export type UiTone = "info" | "success" | "attention" | "danger";
+export type UiBadgeTone = "neutral" | UiTone;
+
+export interface BadgeProps {
+  tone?: UiBadgeTone;
+  icon?: string;
+  children: React.ReactNode;
+  className?: string;
+  testId?: string;
+}
+
+export interface ContributionStatusBadgeProps {
+  status: ContributionStatus;
+  testId?: string | null;
+}
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 
