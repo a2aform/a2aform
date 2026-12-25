@@ -136,3 +136,76 @@
 .admin-card-body {
   margin-top: 8px;
 }
+
+/* AF-053 domains: one card per hostname so actions stay visible in the narrow admin column and on mobile. */
+.admin-domain-list {
+  list-style: none;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.admin-domain-item {
+  display: grid;
+  gap: 0.5rem;
+}
+.admin-domain-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.admin-domain-host {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.admin-domain-state {
+  margin-left: auto;
+  font-weight: 600;
+}
+.admin-domain-meta,
+.admin-domain-txt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0;
+}
+.admin-domain-meta > div,
+.admin-domain-txt > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+.admin-domain-meta dt,
+.admin-domain-txt dt {
+  opacity: 0.75;
+  font-size: 0.875em;
+}
+.admin-domain-meta dd,
+.admin-domain-txt dd {
+  margin: 0;
+}
+.admin-domain-txt code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.admin-domain-actions,
+.admin-domain-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.admin-domain-actions:empty {
+  display: none;
+}
+
+/* Repeated groups (slice 2): child field cards inside a group field. */
+.admin-group-child {
+  margin: 0.75rem 0;
+  border-left: 3px solid var(--a2a-border, #d1d5db);
+}
+.admin-group-children-title {
+  font-size: 0.95rem;
+  margin: 0.75rem 0 0.25rem;
+}

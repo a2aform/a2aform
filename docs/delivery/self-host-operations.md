@@ -2,6 +2,15 @@
 
 本手册面向在自己的 Cloudflare 账号上运行 A2A Form 的机构。安装、资源创建和首次发布见 [Cloudflare 自建手册](cloudflare.md)。本手册只讲日常运维、升级和回滚。所有命令中的名称都是示例，执行前换成实际资源名。
 
+## 离线内网部署与本地账号
+
+没有互联网、不能使用云端登录的内网环境，可以使用第十六轮加入的离线发行包和本地账号，详见 [离线内网部署说明](offline-intranet-install.md)。要点：
+
+- 只在 `APP_ENV=selfhosted` 时可用。`LOCAL_ACCOUNTS=true` 启用本地用户名/密码登录，`DEPLOYMENT_MODE=offline` 允许通过内网主机名或 IP 以普通 HTTP 访问。托管环境（`APP_ENV=staging` 或 `production`）即使设置了这些开关，也不会启用。
+- 需要迁移 `0006_local_accounts.sql`，它只新增 `local_accounts` 和 `local_login_throttle` 表及索引。
+- 本地账号由管理员用发行包中的 `local-accounts.mjs` 创建、重置密码、停用、启用和解锁；没有自助修改或找回密码。
+- 普通 HTTP 不加密，只适用于受信任的内网。
+
 ## 日常检查
 
 | 项目 | 方法 | 异常时 |

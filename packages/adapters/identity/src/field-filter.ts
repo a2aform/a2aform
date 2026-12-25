@@ -7,7 +7,7 @@ import {
 export interface ManifestFieldDef {
   key: string;
   label: string;
-  type: "text" | "date" | "number" | "boolean" | "select" | "attachment";
+  type: "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment" | "group";
   required: boolean;
   webOnly: boolean;
   help?: string;
@@ -18,6 +18,7 @@ export interface ManifestFieldDef {
   };
   maxBytes?: number;
   acceptedMediaTypes?: string[];
+  fields?: readonly ManifestFieldDef[];
 }
 
 export interface FormManifestShape {
@@ -176,12 +177,30 @@ export function filterCaseForChannel<T extends CaseProjectionShape>(
     filteredFields[k] = v;
   }
 
+  const groupMap = new Map(manifest.fields.filter((f) => f.type === "group").map((f) => [f.key, f]));
+  const isWebOnlyKey = (k: string): boolean => {
+    if (webOnlyKeys.has(k)) return true;
+    const m = /^([^[]+)\[(\d+)\]\.(.+)$/.exec(k);
+    if (!m) return false;
+    const g = groupMap.get(m[1]!);
+    if (!g) return false;
+    if (g.webOnly) return true;
+    const c = (g.fields ?? []).find((x) => x.key === m[3]!);
+    return Boolean(c?.webOnly);
+  };
+  const isAllowedKey = (k: string): boolean => {
+    if (!allowedSet) return true;
+    if (allowedSet.has(k)) return true;
+    const m = /^([^[]+)\[(\d+)\]\.(.+)$/.exec(k);
+    return Boolean(m && allowedSet.has(m[1]!));
+  };
+
   let filteredAttachments: Record<string, unknown> | undefined = undefined;
   if (caseData.attachments) {
     filteredAttachments = {};
     for (const [k, v] of Object.entries(caseData.attachments)) {
-      if (webOnlyKeys.has(k)) continue;
-      if (allowedSet && !allowedSet.has(k)) continue;
+      if (isWebOnlyKey(k)) continue;
+      if (!isAllowedKey(k)) continue;
       filteredAttachments[k] = v;
     }
   }
@@ -189,7 +208,7 @@ export function filterCaseForChannel<T extends CaseProjectionShape>(
   let filteredPrecheck = caseData.precheck;
   if (caseData.precheck) {
     const safeIssues: PrecheckIssueShape[] = caseData.precheck.issues.map((issue) => {
-      if (webOnlyKeys.has(issue.key)) {
+      if (isWebOnlyKey(issue.key)) {
         return {
           key: issue.key,
           code: "WEB_ONLY_FIELD_REQUIRED",
@@ -245,7 +264,7 @@ export function buildCopyToAiFields(
   const safe: Record<string, unknown> = {};
   for (const field of manifest.fields) {
     if (field.webOnly) continue;
-    if (field.type === "attachment") continue;
+    if (field.type === "attachment" || field.type === "group") continue;
     if (field.pasteAllowed !== true) continue;
     if (Object.prototype.hasOwnProperty.call(values, field.key)) {
       safe[field.key] = values[field.key];

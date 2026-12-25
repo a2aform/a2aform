@@ -9,3 +9,4 @@ export * from "./permissions.ts";
 export * from "./audit.ts";
 export * from "./resolver.ts";
 export * from "./memory-store.ts";
+export * from "./domain-verification.ts";

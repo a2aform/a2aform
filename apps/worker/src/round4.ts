@@ -1,3 +1,4 @@
+import { offlineHttpAllowed } from "./offline-mode.ts";
 // Round 4 additions: AF-036 extraction corrections, AF-037 custom-domain admin routes,
 // and local-only test controls used to exercise AF-031/AF-041/AF-046 on the live local worker.
 import type { WorkerEnv } from "@a2aform/contracts";
@@ -10,6 +11,8 @@ import {
   PrincipalResolver,
   SessionManager,
   type DnsTxtVerifier,
+  domainVerificationFromEnv,
+  type CloudflareSaasCustomHostnameClient,
 } from "../../../packages/adapters/identity/src/index.ts";
 import { R2ObjectStore, type R2BucketLike } from "../../../packages/adapters/files/r2.ts";
 import { sha256Hex } from "../../../packages/adapters/files/inspect.ts";
@@ -47,6 +50,12 @@ export function isLocalEnv(env: WorkerEnv): boolean {
 
 export function localNow(): number {
   return Math.floor(Date.now() / 1000) + localControls.clockOffsetSec;
+}
+
+/** AF-053: configured real verifier outside local development, or undefined (fail closed default). */
+export function configuredDomainVerifier(env: WorkerEnv): { dnsVerifier?: DnsTxtVerifier } {
+  const verifier = domainVerificationFromEnv(env).verifier;
+  return verifier ? { dnsVerifier: verifier } : {};
 }
 
 /** Fake DNS used only by the local dev worker (AF-037 simulated DNS and certificate state). */
@@ -90,7 +99,11 @@ function buildResolver(env: WorkerEnv, url: URL) {
   const domainService = new CustomDomainService({
     store,
     allowInsecureLocalhost: local,
-    ...(env.APP_ENV === "local" ? { dnsVerifier: new LocalFakeDnsVerifier(), allowInsecureHttpForVerifiedHosts: true } : {}),
+    ...(env.APP_ENV === "local"
+      ? { dnsVerifier: new LocalFakeDnsVerifier(), allowInsecureHttpForVerifiedHosts: true }
+      : configuredDomainVerifier(env)),
+    // Offline intranet (APP_ENV=selfhosted + DEPLOYMENT_MODE=offline): plain HTTP on verified hosts.
+    ...(offlineHttpAllowed(env) ? { allowInsecureHttpForVerifiedHosts: true, allowPlainHttpForActiveHosts: true } : {}),
   });
   const sessionManager = new SessionManager({ store });
   const oauthService = new OAuthGrantService({ store, enabled: env.ENABLE_MCP !== "false" || env.ENABLE_A2A !== "false" });
@@ -434,6 +447,12 @@ function hostView(h: { hostname: string; tenantId: string; state: string; verifi
   };
 }
 
+/** AF-053: optional Cloudflare for SaaS client; never used in local development. */
+function saasClient(env: WorkerEnv): CloudflareSaasCustomHostnameClient | undefined {
+  if (env.APP_ENV === "local") return undefined;
+  return domainVerificationFromEnv(env).saas;
+}
+
 async function handleDomains(req: Request, env: WorkerEnv, url: URL, hostname: string | null, action: string | null): Promise<Response> {
   const db = env.DB as unknown as D1 | undefined;
   if (!db) return err(503, "SERVICE_UNAVAILABLE", "D1 database binding (DB) is not configured.");
@@ -461,12 +480,33 @@ async function handleDomains(req: Request, env: WorkerEnv, url: URL, hostname: s
         const body = await readJson(req);
         if (typeof body.hostname !== "string") return err(400, "INVALID_REQUEST", "hostname is required.");
         const rec = await domainService.requestDomainBinding(actor.tenantId, body.hostname);
+        // AF-053: with Cloudflare for SaaS configured, make sure the custom hostname exists so
+        // its certificate can be issued. Failure is reported; the PENDING binding stays retryable.
+        const saas = saasClient(env);
+        if (saas && rec.state !== "DISABLED") {
+          try {
+            await saas.ensure(rec.hostname);
+          } catch {
+            return err(503, "SERVICE_UNAVAILABLE", "The custom hostname could not be registered with the hosting provider. Retry later.");
+          }
+        }
         // AF-053: a same-organization re-request of an ACTIVE binding is idempotent and returns 200.
         return json(hostView(rec), rec.state === "ACTIVE" ? 200 : 201);
       }
       return err(405, "METHOD_NOT_ALLOWED", "Use GET or POST.");
     }
     if (action === "verify" && m === "POST") {
+      const saas = saasClient(env);
+      if (saas) {
+        const rec = await store.getHost(hostname.toLowerCase());
+        if (rec && rec.tenantId === actor.tenantId && rec.state === "PENDING") {
+          try {
+            await saas.ensure(rec.hostname);
+          } catch {
+            return err(503, "SERVICE_UNAVAILABLE", "The custom hostname could not be checked with the hosting provider. Retry later.");
+          }
+        }
+      }
       const res = await domainService.verifyDomainBinding(actor.tenantId, hostname);
       return json({ verified: res.verified, reason: res.reason ?? null, ...hostView(res.record) }, res.verified ? 200 : 409);
     }
@@ -494,6 +534,15 @@ async function handleDomains(req: Request, env: WorkerEnv, url: URL, hostname: s
             Math.floor(Date.now() / 1000),
           )
           .run();
+      }
+      const saas = saasClient(env);
+      if (saas && res.record.state === "DISABLED") {
+        try {
+          await saas.remove(res.record.hostname);
+        } catch {
+          // The binding is already DISABLED and no longer serves; report the cleanup failure so it can be retried.
+          return err(503, "SERVICE_UNAVAILABLE", "The domain was unbound, but the hosting provider custom hostname could not be removed. Retry the unbind.");
+        }
       }
       return json(hostView(res.record));
     }

@@ -1,3 +1,4 @@
+import type { StaffFormInfo } from "./staff-form-info.ts";
 /**
  * Shared repository port types for G03 (D1 persistence and applicant/review API).
  * Designed to stay lightweight and adaptable when G00/G01/G02 merge shared packages.
@@ -15,7 +16,9 @@ export type CaseStatus =
 
 export type ManualReviewReason = "alternativeUnavailable" | null;
 
-export type FieldValue = string | number | boolean | null;
+export type ScalarFieldValue = string | number | boolean | null;
+export type GroupItemValue = Record<string, ScalarFieldValue>;
+export type FieldValue = ScalarFieldValue | GroupItemValue[];
 
 export type FieldsMap = Record<string, FieldValue>;
 
@@ -36,7 +39,7 @@ export interface TenantContext {
 export interface FormFieldDef {
   key: string;
   label: string;
-  type: "text" | "date" | "number" | "boolean" | "select" | "attachment";
+  type: "text" | "date" | "number" | "boolean" | "select" | "textarea" | "attachment" | "group";
   required: boolean;
   webOnly: boolean;
   help?: string;
@@ -45,6 +48,9 @@ export interface FormFieldDef {
   maxBytes?: number;
   visibleWhen?: { key: string; equals: string | number | boolean };
   options?: Array<{ value: string; label: string }>;
+  minItems?: number;
+  maxItems?: number;
+  fields?: FormFieldDef[];
 }
 
 export interface FormRuleDef {
@@ -174,8 +180,26 @@ export interface ReviewerSubmissionSummary {
 
 export interface ReviewerSubmissionDetail extends ReviewerSubmissionSummary {
   snapshot: Record<string, unknown>;
+  /** Form slug and localized label catalog of the locked form version (reviewer console i18n). */
+  slug?: string;
+  form?: StaffFormInfo;
   attachments: AttachmentView[];
+  /** The currently open (or escalated) correction; unchanged for backward compatibility. */
   correction?: CorrectionView & { state: string; specialistId?: string | null };
+  /** Round 24: every correction of the case, open and closed, oldest first. */
+  corrections: ReviewerCorrectionHistoryItem[];
+}
+
+export interface ReviewerCorrectionHistoryItem extends CorrectionView {
+  sourceVersion: number;
+  state: string;
+  reviewerId: string;
+  specialistId?: string | null;
+  createdAt: string;
+  escalatedAt?: string;
+  closedAt?: string;
+  closureKind?: string;
+  resolutionNote?: string;
 }
 
 export interface OutboxRecord {
