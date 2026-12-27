@@ -4,7 +4,7 @@ import { Api } from "../support/api";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { supplierOnboardingSample } from "../../../packages/forms/src/samples.ts";
 import type { FormDraft } from "../../../packages/forms/src/model.ts";
-import { fillField } from "../support/fill";
+import { chooseOption, fillField } from "../support/fill";
 
 // Round 17: the staff/reviewer console (inbox, case detail, correction request, accept, receipts,
 // attachments, statuses, errors) is available in zh-CN, en, ja and es, shows localized field labels
@@ -107,7 +107,7 @@ test.describe("Staff console in four languages (round 17)", () => {
     await page.waitForURL(/caseId=/);
     const caseId = new URL(page.url()).searchParams.get("caseId") ?? "";
     await fillField(page.getByTestId("field-borrowerName"), "林夏");
-    await page.getByTestId("field-equipmentType").selectOption("camera");
+    await chooseOption(page.getByTestId("field-equipmentType"), "camera");
     await page.getByTestId("field-agreeTerms").check();
     const upload = page.getByTestId("upload-loanProof");
     if (await upload.count()) {
@@ -182,7 +182,7 @@ test.describe("Staff console in four languages (round 17)", () => {
     // Applicant corrects and resubmits.
     await page.goto(`/f/${slug}?lang=es`);
     await page.getByTestId(`resume-case-${caseId}`).click();
-    await page.locator("#cor-equipmentType").selectOption("projector");
+    await chooseOption(page.locator("#cor-equipmentType"), "projector");
     await page.getByTestId("precheck").click();
     await page.getByTestId("request-confirmation").click();
     await page.waitForURL(/\/confirm\//);

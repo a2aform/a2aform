@@ -119,7 +119,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       const url = new URL(window.location.href);
       if (url.searchParams.has("lang")) {
         url.searchParams.set("lang", next);
-        window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
       }
     } catch {
       // Ignore storage access errors.

@@ -3,19 +3,18 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { ApplicantApp, type ApplicantRoute } from "./applicant/ApplicantApp.tsx";
 import { formatMessage, type SupportedLocale } from "./i18n";
 import { createHttpApplicantClient } from "./lib/http-applicant-client.ts";
-import { LOCALE_LABELS, useI18n } from "./lib/i18n.tsx";
+import { useI18n } from "./lib/i18n.tsx";
 import { matchRoute, type WebRouteMounts } from "./lib/routes.ts";
 import { StaffConsoleApp } from "./staff/StaffConsoleApp.tsx";
 import { AdminDomains } from "./staff/admin-editor/AdminDomains.tsx";
 import { AdminFormEditor } from "./staff/admin-editor/AdminFormEditor.tsx";
 import { AdminFormsList } from "./staff/admin-editor/AdminFormsList.tsx";
-import { Button } from "./ui";
+import { Button, LanguageSwitcher } from "./ui";
 import {
   IconBrandMark,
   IconCompass,
   IconDownload,
   IconFolder,
-  IconGlobe,
   IconPlay,
   IconSliders,
   IconUser,
@@ -510,22 +509,7 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
           </nav>
 
           <div className="a2a-header-controls">
-            <label className="a2a-lang-switcher" title={t("nav.language")}>
-              <IconGlobe size={15} />
-              <span className="a2a-sr-only">{t("nav.language")}</span>
-              <select
-                className="a2a-lang-select"
-                aria-label={t("nav.language")}
-                value={locale}
-                onChange={(e) => setLocale(e.target.value as Locale)}
-              >
-                {(Object.keys(LOCALE_LABELS) as Locale[]).map((code) => (
-                  <option key={code} value={code}>
-                    {LOCALE_LABELS[code]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LanguageSwitcher locale={locale} onChange={setLocale} />
 
             {sessionPrincipal ? (
               <div className="a2a-row" style={{ gap: "6px", flexWrap: "nowrap" }}>

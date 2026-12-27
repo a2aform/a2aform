@@ -161,10 +161,6 @@
   display: none;
 }
 
-.a2a-header-controls .a2a-lang-select {
-  border-color: var(--line-subtle);
-}
-
 .a2a-header-controls > a.a2a-btn {
   background: var(--action);
   color: var(--action-ink);
@@ -229,11 +225,6 @@
     order: 3;
     width: 100%;
   }
-  .a2a-header-controls .a2a-lang-select {
-    padding: 0 5px;
-    min-height: 40px;
-  }
-  .a2a-header-controls .a2a-lang-switcher > svg,
   .a2a-header-controls > a.a2a-btn svg {
     display: none;
   }
@@ -646,34 +637,6 @@
   font-weight: 600;
 }
 
-/* Language Switcher — strictly 36px toolbar height matching nav links & buttons */
-.a2a-lang-switcher {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  min-width: 0;
-  max-width: 100%;
-  color: var(--muted);
-}
-
-.a2a-lang-select {
-  height: 36px;
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
-  font-family: inherit;
-  font-size: var(--text-small-size);
-  font-weight: 600;
-  line-height: 1;
-  min-width: 0;
-  max-width: 100%;
-  text-overflow: ellipsis;
-}
-
 /* Issue Summary List */
 .a2a-issue-list {
   list-style: none;
@@ -1024,4 +987,110 @@
   height: 100%;
   background: var(--action);
   transition: width 0.15s ease;
+}
+
+/* The entire label is a target. Keep native radio behavior for Tab and arrow keys. */
+.a2a-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--radius);
+}
+.a2a-choice, .a2a-choice-clear {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  font: inherit;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  color: var(--ink-secondary);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color .14s, border-color .14s, color .14s;
+}
+.a2a-choice > input[type="radio"] {
+  flex: none;
+  cursor: inherit;
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--action);
+}
+.a2a-choice:has(:checked) {
+  color: #3730b9;
+  border-color: var(--action);
+  background: var(--action-soft);
+  box-shadow: inset 0 0 0 .5px var(--action);
+}
+.a2a-choice:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  z-index: 1;
+}
+.a2a-choice > input:focus-visible { outline: none; }
+.a2a-choice:has(:disabled) { cursor: not-allowed; opacity: .65; }
+.a2a-choices[aria-invalid="true"] { outline: 2px solid var(--danger); outline-offset: 3px; }
+.a2a-choice-clear {
+  border-color: transparent;
+  color: var(--action);
+  background: transparent;
+  padding-inline: 6px;
+  font-size: .875rem;
+}
+.a2a-choice-clear:hover { text-decoration: underline; }
+.a2a-choices:is(.a2a-choices-filter, .a2a-choices-language) input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.a2a-choices-language {
+  display: inline-flex;
+  padding: 2px;
+  gap: 1px;
+  flex-wrap: nowrap;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-subtle);
+  border-radius: 6px;
+}
+.a2a-choices-language .a2a-choice {
+  justify-content: center;
+  border: none;
+  background: transparent;
+  font-size: .8125rem;
+  font-weight: 600;
+  padding: 0;
+  width: 36px;
+  min-height: 30px;
+}
+.a2a-choices-language .a2a-choice:has(:checked) {
+  background: white;
+  color: #3933c5;
+  box-shadow: 0 1px 4px rgb(25 46 100 / 16%);
+}
+@media (hover: hover) {
+  .a2a-choice:has(:enabled:not(:checked)):hover { background: var(--surface-subtle); border-color: #a6acf8; color: var(--action); }
+}
+@media (max-width: 560px) {
+  .a2a-choices-language .a2a-choice { width: 33px; min-height: 35px; }
+  .a2a-header-inner { column-gap: 4px; }
+}
+@media (max-width: 379px) {
+  .a2a-choices-language .a2a-choice { width: 30px; }
+  .a2a-header-controls > a.a2a-btn { padding-inline: 6px; }
+}
+@media (forced-colors: active) {
+  .a2a-choice:has(:checked) { outline: 2px solid Highlight; outline-offset: -3px; }
+  .a2a-choice:has(:focus-visible) { outline: 2px dashed CanvasText; outline-offset: 1px; }
 }

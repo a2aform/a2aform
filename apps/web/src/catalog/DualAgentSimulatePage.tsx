@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import type { SimulationResult, SimulationScenarioId, SimulationSession } from "@a2aform/contracts";
 import { AiAssistPanel, GenericFormRenderer } from "../applicant";
 import { resolveLocalizedText, useI18n } from "../i18n";
-import { AlertBanner, Badge, Button } from "../ui";
-import { IconExternal, IconSparkles, IconTrash } from "../ui/Icons";
+import { AlertBanner, Badge, Button, Modal } from "../ui";
+import { IconCheck, IconExternal, IconGrid, IconSparkles, IconTrash } from "../ui/Icons";
 import { AiHandoffModal } from "./AiHandoffModal";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
@@ -16,6 +16,12 @@ import {
   evaluateSimulationTurn,
   getSimulationScenario,
 } from "./scenarios";
+
+const scenarioGroups = [...new Set(ALL_SIMULATION_SCENARIOS.map((item) => item.jurisdiction))]
+  .map((country) => ({
+    country,
+    items: ALL_SIMULATION_SCENARIOS.filter((item) => item.jurisdiction === country),
+  }));
 
 export interface DualAgentSimulatePageProps {
   slug: string;
@@ -52,6 +58,7 @@ function DualAgentSimulatePageInner({
   const [snapshot, setSnapshot] = useState(() => client.getSnapshot());
   const [contribOpen, setContribOpen] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [switchTrigger, setSwitchTrigger] = useState<HTMLButtonElement | null>(null);
 
   const scenario = useMemo(() => getSimulationScenario(slug), [slug]);
   const [activeMode, setActiveMode] = useState<"dual" | "self" | "ai">("dual");
@@ -172,7 +179,6 @@ function DualAgentSimulatePageInner({
         onNavigate={onNavigate}
       />
 
-      {/* Compact Studio Header (Replaces 13-pill wall + 3 stacked banners so form starts above the fold!) */}
       <section className="a2a-sim-studio-header">
         <div className="a2a-row-between">
           <div className="a2a-row" style={{ gap: "10px", minWidth: 0 }}>
@@ -182,18 +188,16 @@ function DualAgentSimulatePageInner({
           </div>
 
           <div className="a2a-row" style={{ gap: "8px" }}>
-            <select
-              className="a2a-lang-select"
-              aria-label={t("catalog.sim.scenarioSwitcher")}
-              value={scenario.scenarioId}
-              onChange={(e) => navigatePath(`/simulate/${e.target.value}`, onNavigate)}
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-haspopup="dialog"
+              data-testid="sim-switcher"
+              onClick={(event) => setSwitchTrigger(event.currentTarget)}
             >
-              {ALL_SIMULATION_SCENARIOS.map((sc) => (
-                <option key={sc.scenarioId} value={sc.scenarioId}>
-                  {resolveLocalizedText(sc.title, locale).text}
-                </option>
-              ))}
-            </select>
+              <IconGrid size={15} />
+              {t("catalog.sim.scenarioSwitcher")}
+            </Button>
 
             <Button variant="secondary" size="sm" onClick={() => setAiModalOpen(true)}>
               <IconSparkles size={14} />
@@ -236,27 +240,6 @@ function DualAgentSimulatePageInner({
           </div>
         </div>
 
-        {/* Hidden accessibility/test scenario quick buttons preserved inside collapsible drawer */}
-        <details style={{ fontSize: "0.8125rem" }}>
-          <summary style={{ cursor: "pointer", color: "var(--muted)", userSelect: "none" }}>
-            {t("catalog.sim.scenarioSwitcher")} (13)
-          </summary>
-          <div className="a2a-row" style={{ gap: "6px", paddingTop: "8px" }}>
-            {ALL_SIMULATION_SCENARIOS.map((sc) => (
-              <button
-                key={sc.scenarioId}
-                type="button"
-                className="a2a-chip"
-                aria-pressed={sc.scenarioId === scenario.scenarioId}
-                data-testid={`sim-switch-${sc.scenarioId}`}
-                onClick={() => navigatePath(`/simulate/${sc.scenarioId}`, onNavigate)}
-              >
-                {resolveLocalizedText(sc.title, locale).text}
-              </button>
-            ))}
-          </div>
-        </details>
-
         {/* Single-line safety & non-official notice + Mode Switcher */}
         <div className="a2a-sim-safety-strip" role="status">
           <span>
@@ -265,7 +248,7 @@ function DualAgentSimulatePageInner({
               ? ` · ${resolveLocalizedText(scenario.officialDisclaimer, locale).text}`
               : ""}
           </span>
-          <span className="a2a-mono" style={{ fontSize: "0.75rem", color: "var(--muted)" }} data-testid="sim-turn-meta">
+          <span className="a2a-small a2a-tabular" data-testid="sim-turn-meta">
             {t("catalog.sim.turnCounter", {
               turn: session.turnCount,
               status: t(`catalog.sim.status.${session.status}`),
@@ -497,6 +480,43 @@ function DualAgentSimulatePageInner({
           </aside>
         ) : null}
       </div>
+
+      <Modal
+        open={switchTrigger !== null}
+        title={t("catalog.sim.scenarioSwitcher")}
+        onClose={() => setSwitchTrigger(null)}
+        returnFocusTo={switchTrigger}
+      >
+        {scenarioGroups.map(({ country, items }) => (
+          <section className="a2a-stack" key={country} style={{ gap: "8px" }}>
+            <h3 className="a2a-small">{t(`catalog.country.${country}`)}</h3>
+            <div className="a2a-grid-2" style={{ gap: "8px" }}>
+              {items.map((item) => {
+                const current = item.scenarioId === scenario.scenarioId;
+                return (
+                  <Button
+                    key={item.scenarioId}
+                    variant={current ? "primary" : "secondary"}
+                    aria-current={current ? "page" : undefined}
+                    data-testid={`sim-switch-${item.scenarioId}`}
+                    style={{
+                      justifyContent: "space-between", textAlign: "start", whiteSpace: "normal",
+                      minHeight: "44px", padding: "8px 12px",
+                    }}
+                    onClick={() => {
+                      setSwitchTrigger(null);
+                      if (!current) navigatePath(`/simulate/${item.scenarioId}`, onNavigate);
+                    }}
+                  >
+                    {resolveLocalizedText(item.title, locale).text}
+                    {current && <IconCheck size={16} />}
+                  </Button>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </Modal>
 
       <ContributionModal
         open={contribOpen}

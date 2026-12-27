@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { switchLanguage } from "../support/fill";
 import { requireReachable, requireTarget } from "../support/fixtures";
 
 // Round 20: without ?lang=, the HTML the server sends for SPA pages already carries the
@@ -67,10 +68,8 @@ test.describe("Initial <html lang> without ?lang=", () => {
     const ctx = await browser.newContext({ baseURL: origin, locale: "zh-CN" });
     const page = await ctx.newPage();
     await page.goto("/");
-    const select = page.locator("select.a2a-lang-select").first();
-    await expect(select).toBeVisible();
     for (const l of ["en", "ja", "es", "zh-CN"] as const) {
-      await select.selectOption(l);
+      await switchLanguage(page, l);
       await expect.poll(async () => (await ctx.cookies()).find((c) => c.name === "a2aform_locale")?.value).toBe(l);
       for (const path of PAGES) {
         const res = await ctx.request.get(`${origin}${path}`, { headers: { accept: "text/html" } });

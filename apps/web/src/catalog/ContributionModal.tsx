@@ -6,7 +6,8 @@ import type {
   CreateContributionRequest,
 } from "@a2aform/contracts";
 import { useI18n } from "../i18n";
-import { AlertBanner, Button, ContributionStatusBadge, Modal } from "../ui";
+import { AlertBanner, Button, ChoiceGroup, ContributionStatusBadge, Modal } from "../ui";
+import { CATEGORIES, COUNTRIES } from "./catalogLocation";
 import type { CatalogClient } from "./client";
 
 export interface ContributionModalProps {
@@ -46,7 +47,7 @@ export function ContributionModal({
   onClose,
   onSubmitted,
 }: ContributionModalProps): React.ReactElement | null {
-  const { locale, t } = useI18n();
+  const { locale, t, supportedLocales, nativeNames } = useI18n();
   const [kind, setKind] = useState<ContributionKind>(initialKind);
   const [title, setTitle] = useState(initialTitle);
   const [purpose, setPurpose] = useState("");
@@ -193,22 +194,17 @@ export function ContributionModal({
           </p>
 
           <div className="a2a-field">
-            <label className="a2a-label" htmlFor="contrib-kind">
-              {t("catalog.contribute.kindLabel")}
-            </label>
-            <select
+            <span className="a2a-label">{t("catalog.contribute.kindLabel")}</span>
+            <ChoiceGroup
               id="contrib-kind"
               data-testid="contrib-kind"
-              className="a2a-select"
+              label={t("catalog.contribute.kindLabel")}
               value={kind}
-              onChange={(e) => setKind(e.target.value as ContributionKind)}
-            >
-              {CONTRIBUTION_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {t(`catalog.contribute.kind.${opt}`)}
-                </option>
-              ))}
-            </select>
+              options={CONTRIBUTION_OPTIONS.map((value) => ({
+                value, label: t(`catalog.contribute.kind.${value}`),
+              }))}
+              onChange={(value) => setKind(value as ContributionKind)}
+            />
           </div>
 
           <div className="a2a-field">
@@ -239,80 +235,50 @@ export function ContributionModal({
             />
           </div>
 
-          <div className="a2a-grid-2">
-            <div className="a2a-field">
-              <label className="a2a-label" htmlFor="contrib-country">
-                {t("catalog.filter.country")}
-              </label>
-              <select
-                id="contrib-country"
-                className="a2a-select"
-                value={jurisdiction}
-                onChange={(e) => setJurisdiction(e.target.value)}
-              >
-                <option value="GLOBAL">{t("catalog.country.GLOBAL")}</option>
-                <option value="US">{t("catalog.country.US")}</option>
-                <option value="CN">{t("catalog.country.CN")}</option>
-                <option value="JP">{t("catalog.country.JP")}</option>
-                <option value="ES">{t("catalog.country.ES")}</option>
-              </select>
-            </div>
-
-            <div className="a2a-field">
-              <label className="a2a-label" htmlFor="contrib-category">
-                {t("catalog.filter.category")}
-              </label>
-              <select
-                id="contrib-category"
-                className="a2a-select"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-              >
-                <option value="hr">{t("catalog.category.hr")}</option>
-                <option value="visa">{t("catalog.category.visa")}</option>
-                <option value="tax">{t("catalog.category.tax")}</option>
-                <option value="court">{t("catalog.category.court")}</option>
-                <option value="disclosure">{t("catalog.category.disclosure")}</option>
-                <option value="procurement">{t("catalog.category.procurement")}</option>
-                <option value="finance">{t("catalog.category.finance")}</option>
-                <option value="education">{t("catalog.category.education")}</option>
-                <option value="community">{t("catalog.category.community")}</option>
-                <option value="medical">{t("catalog.category.medical")}</option>
-                <option value="immigration">{t("catalog.category.immigration")}</option>
-              </select>
-            </div>
+          <div className="a2a-field">
+            <span className="a2a-label">{t("catalog.filter.country")}</span>
+            <ChoiceGroup
+              id="contrib-country"
+              label={t("catalog.filter.country")}
+              value={jurisdiction}
+              options={COUNTRIES.map((value) => ({ value, label: t(`catalog.country.${value}`) }))}
+              onChange={setJurisdiction}
+            />
           </div>
 
-          <div className="a2a-grid-2">
-            <div className="a2a-field">
-              <label className="a2a-label" htmlFor="contrib-lang">
-                {t("catalog.filter.lang")}
-              </label>
-              <select
-                id="contrib-lang"
-                className="a2a-select"
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-              >
-                <option value="zh-CN">简体中文</option>
-                <option value="en">English</option>
-                <option value="ja">日本語</option>
-                <option value="es">Español</option>
-              </select>
-            </div>
+          <div className="a2a-field">
+            <span className="a2a-label">{t("catalog.filter.category")}</span>
+            <ChoiceGroup
+              id="contrib-category"
+              label={t("catalog.filter.category")}
+              value={category}
+              options={CATEGORIES.map((value) => ({ value, label: t(`catalog.category.${value}`) }))}
+              onChange={setCategory}
+            />
+          </div>
 
-            <div className="a2a-field">
-              <label className="a2a-label" htmlFor="contrib-attribution">
-                {t("catalog.contribute.attributionField")}
-              </label>
-              <input
-                id="contrib-attribution"
-                type="text"
-                className="a2a-input"
-                value={attribution}
-                onChange={(e) => setAttribution(e.target.value)}
-              />
-            </div>
+          <div className="a2a-field">
+            <span className="a2a-label">{t("catalog.filter.lang")}</span>
+            <ChoiceGroup
+              id="contrib-lang"
+              label={t("catalog.filter.lang")}
+              value={language}
+              options={supportedLocales.map((value) => ({ value, label: nativeNames[value] }))}
+              onChange={setLanguage}
+            />
+          </div>
+
+          <div className="a2a-field">
+            <label className="a2a-label" htmlFor="contrib-attribution">
+              {t("catalog.contribute.attributionField")}
+            </label>
+            <input
+              id="contrib-attribution"
+              type="text"
+              className="a2a-input"
+              value={attribution}
+              onChange={(e) => setAttribution(e.target.value)}
+            />
           </div>
 
           <div className="a2a-field">

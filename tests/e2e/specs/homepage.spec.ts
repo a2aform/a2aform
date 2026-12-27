@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { chooseOption, switchLanguage } from "../support/fill";
 import { LOCALES, requireReachable, requireTarget } from "../support/fixtures";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -19,8 +20,7 @@ async function openHome(page: Page, origin: string, locale: string) {
   await page.goto(origin + "/");
   await expect(page.locator("main h1")).toBeVisible({ timeout: 15000 });
   // The homepage language comes from the saved choice, then the browser language; pick it with the switcher.
-  await page.locator("header select").selectOption(locale);
-  await expect(page.locator("html")).toHaveAttribute("lang", locale);
+  await switchLanguage(page, locale);
 }
 
 test.describe("Homepage navigation and styling", () => {
@@ -67,7 +67,7 @@ test.describe("Homepage navigation and styling", () => {
         return {
           header: cs("header"),
           navLink: cs("nav a"),
-          select: cs("select"),
+          switcher: cs('header [data-testid="language-switcher"]'),
           card: cs("main section"),
           button: cs("main button"),
           skip: !!document.querySelector('a[href="#main-content"]'),
@@ -78,7 +78,7 @@ test.describe("Homepage navigation and styling", () => {
       expect(styles.header!.bg, "header has its own surface background").not.toBe("rgba(0, 0, 0, 0)");
       expect(styles.header!.borderBottom, "header has a bottom border").not.toMatch(/^0px/);
       expect(styles.navLink!.decoration, "nav links are not browser-default underlined links").toBe("none");
-      expect(styles.select!.radius, "language select is styled").not.toBe("0px");
+      expect(styles.switcher!.radius, "language switcher is styled").not.toBe("0px");
       expect(styles.card, "homepage content is in a card").not.toBeNull();
       expect(styles.card!.bg, "card has a surface background").not.toBe("rgba(0, 0, 0, 0)");
       expect(styles.card!.borderTop, "card has a border").not.toMatch(/^0px/);
@@ -88,6 +88,25 @@ test.describe("Homepage navigation and styling", () => {
       expect(styles.skip, "skip link to main content is present").toBe(true);
     });
   }
+
+  test("TH-001 / EX-02 direct filters survive a language change", async ({ page }, testInfo) => {
+    const origin = requireTarget(testInfo);
+    await requireReachable(testInfo, page.request, origin);
+    await openHome(page, origin, "zh-CN");
+    await page.getByTestId("home-country-US").click();
+    await expect(page).toHaveURL(/\/catalog\?.*\bcountry=US\b/);
+    const country = page.getByTestId("filter-country");
+    const category = page.getByTestId("filter-category");
+    const language = page.getByTestId("filter-lang");
+    await expect(country.getByRole("radio", { checked: true })).toHaveValue("US");
+    await chooseOption(category, "visa");
+    await chooseOption(language, "en");
+    await switchLanguage(page, "ja");
+    await expect(country.getByRole("radio", { checked: true })).toHaveValue("US");
+    await expect(category.getByRole("radio", { checked: true })).toHaveValue("visa");
+    await expect(language.getByRole("radio", { checked: true })).toHaveValue("en");
+    await expect(page.getByTestId("topic-group-ds-160")).toBeVisible();
+  });
 
   test("homepage primary action opens the relocation form", async ({ page }, testInfo) => {
     const origin = requireTarget(testInfo);

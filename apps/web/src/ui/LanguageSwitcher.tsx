@@ -1,36 +1,26 @@
-import React from "react";
-import { useI18n, type SupportedLocale } from "../i18n";
+import { formatMessage, LOCALE_NATIVE_NAMES, SUPPORTED_LOCALES, useOptionalI18n, type SupportedLocale } from "../i18n";
+import { ChoiceGroup } from "./ChoiceGroup";
 import type { LanguageSwitcherProps } from "./types";
 
-export function LanguageSwitcher({
-  locale: controlledLocale,
-  onChange,
-}: LanguageSwitcherProps): React.ReactElement {
-  const { locale, setLocale, supportedLocales, nativeNames, t } = useI18n();
-  const active = controlledLocale ?? locale;
+const shortNames = { "zh-CN": "中", en: "EN", ja: "日", es: "ES" };
+const languages = SUPPORTED_LOCALES.map((code) => ({
+  value: code, label: shortNames[code], fullLabel: LOCALE_NATIVE_NAMES[code], lang: code,
+}));
 
-  const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const next = e.target.value as SupportedLocale;
-    setLocale(next);
-    onChange?.(next);
-  };
-
+export function LanguageSwitcher({ locale, onChange }: LanguageSwitcherProps) {
+  const context = useOptionalI18n();
+  const current = locale ?? context?.locale ?? "zh-CN";
   return (
-    <label className="a2a-lang-switcher">
-      <span className="a2a-small">{t("nav.language")}</span>
-      <select
-        className="a2a-lang-select"
-        aria-label={t("nav.language")}
-        value={active}
-        onChange={handleChange}
-        data-testid="language-switcher"
-      >
-        {supportedLocales.map((code) => (
-          <option key={code} value={code}>
-            {nativeNames[code]}
-          </option>
-        ))}
-      </select>
-    </label>
+    <ChoiceGroup
+      data-testid="language-switcher"
+      variant="language"
+      label={formatMessage(current, "nav.language")}
+      options={languages}
+      value={current}
+      onChange={(next) => {
+        context?.setLocale(next);
+        onChange?.(next as SupportedLocale);
+      }}
+    />
   );
 }

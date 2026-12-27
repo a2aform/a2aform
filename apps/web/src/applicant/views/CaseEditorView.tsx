@@ -1,12 +1,14 @@
 import React, { useMemo, useRef, useState } from "react";
 import { resolveManualReviewFieldKey } from "../../../../../packages/forms/src/runtime.ts";
 import { useI18n } from "../../i18n";
+import { FieldLabel, focusField } from "../FieldControl";
 import { grantPermissions } from "../grant-permissions";
 import {
   AlertBanner,
   AttachmentPreviewModal,
   Button,
   Card,
+  ChoiceGroup,
   DiffTable,
   IssueSummary,
   Modal,
@@ -356,11 +358,7 @@ export function CaseEditorView({
   const handleJumpToField = (key: string) => {
     const m = /^([^[]+)\[(\d+)\]\.(.+)$/.exec(key);
     const targetId = m ? `field-${m[1]}-${m[2]}-${m[3]}` : `field-${key}`;
-    const el = document.getElementById(targetId);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      el.focus();
-    }
+    focusField(targetId);
   };
 
   const handleQuickAction = (issue: UiIssue) => {
@@ -655,7 +653,7 @@ export function CaseEditorView({
 
                                 return (
                                   <div key={child.key} className="a2a-field">
-                                    <label className="a2a-label" htmlFor={inputId}>
+                                    <FieldLabel htmlFor={child.type === "select" && child.options ? undefined : inputId}>
                                       <span>{child.label}</span>
                                       <span className="a2a-small">
                                         ({child.required ? t("common.required") : t("common.optional")})
@@ -663,7 +661,7 @@ export function CaseEditorView({
                                       {child.webOnly ? (
                                         <span className="a2a-badge a2a-badge-info">{t("field.webOnly")}</span>
                                       ) : null}
-                                    </label>
+                                    </FieldLabel>
                                     {child.help ? (
                                       <p id={childHelpId} className="a2a-help">
                                         {child.help}
@@ -779,22 +777,18 @@ export function CaseEditorView({
                                         </div>
                                       );
                                     })() : child.type === "select" && child.options ? (
-                                      <select
+                                      <ChoiceGroup
                                         id={inputId}
                                         data-testid={inputId}
-                                        className="a2a-select"
-                                        value={childVal === null || childVal === undefined ? "" : String(childVal)}
+                                        label={resolveIssueLabel(childIssueKey)}
+                                        options={child.options}
+                                        clearLabel={t("action.clearSelection")}
+                                        value={String(childVal ?? "")}
+                                        aria-required={child.required}
                                         aria-invalid={childBlocking || undefined}
                                         aria-describedby={childDescribedBy || undefined}
-                                        onChange={(e) => handleGroupChildChange(field.key, itemIdx, child.key, e.target.value)}
-                                      >
-                                        <option value="">{t("common.none")}</option>
-                                        {child.options.map((opt) => (
-                                          <option key={opt.value} value={opt.value}>
-                                            {opt.label}
-                                          </option>
-                                        ))}
-                                      </select>
+                                        onChange={(value) => handleGroupChildChange(field.key, itemIdx, child.key, value)}
+                                      />
                                     ) : child.type === "boolean" ? (
                                       <input
                                         id={inputId}
@@ -866,7 +860,7 @@ export function CaseEditorView({
 
                 return (
                   <div key={field.key} className="a2a-field">
-                    <label className="a2a-label" htmlFor={`field-${field.key}`}>
+                    <FieldLabel htmlFor={field.type === "select" && field.options ? undefined : `field-${field.key}`}>
                       <span>{field.label}</span>
                       <span className="a2a-small">
                         ({field.required ? t("common.required") : t("common.optional")})
@@ -874,7 +868,7 @@ export function CaseEditorView({
                       {field.webOnly ? (
                         <span className="a2a-badge a2a-badge-info">{t("field.webOnly")}</span>
                       ) : null}
-                    </label>
+                    </FieldLabel>
 
                     {field.help ? (
                       <p id={helpId} className="a2a-help">
@@ -883,25 +877,18 @@ export function CaseEditorView({
                     ) : null}
 
                     {field.type === "select" && field.options ? (
-                      <select
+                      <ChoiceGroup
                         id={`field-${field.key}`}
                         data-testid={`field-${field.key}`}
-                        className="a2a-select"
-                        value={val === null || val === undefined ? "" : String(val)}
+                        label={field.label}
+                        options={field.options}
+                        clearLabel={t("action.clearSelection")}
+                        value={String(val ?? "")}
+                        aria-required={field.required}
                         aria-invalid={hasBlocking || undefined}
                         aria-describedby={describedBy || undefined}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") e.preventDefault();
-                        }}
-                        onChange={(e) => handleFieldChange(field.key, e.target.value)}
-                      >
-                        <option value="">{t("common.none")}</option>
-                        {field.options.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(value) => handleFieldChange(field.key, value)}
+                      />
                     ) : field.type === "boolean" ? (
                       <input
                         id={`field-${field.key}`}

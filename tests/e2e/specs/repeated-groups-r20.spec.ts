@@ -4,7 +4,7 @@
 import { expect, test } from "@playwright/test";
 import { storageStateFor } from "../support/auth";
 import { requireReachable, requireTarget } from "../support/fixtures";
-import { fillField } from "../support/fill";
+import { chooseOption, fillField } from "../support/fill";
 
 const LL = (zh: string, en: string, ja: string, es: string) => ({ "zh-CN": zh, en, ja, es });
 
@@ -123,13 +123,13 @@ test("repeated groups: add/remove within min/max, reload persistence, item-index
 
   // Leave item 1 name blank to trigger item-indexed validation (Family members #2 · Name)
   await fillField(page.getByTestId("field-members-0-name"), "Alex Lin");
-  await page.getByTestId("field-members-0-relation").selectOption("spouse");
+  await chooseOption(page.getByTestId("field-members-0-relation"), "spouse");
   await fillField(page.getByTestId("field-members-0-birthDate"), "1991-03-15");
   await fillField(page.getByTestId("field-members-0-age"), "35");
   await page.getByTestId("field-members-0-dependent").check();
   await fillField(page.getByTestId("field-members-0-notes"), "Line one\nLine two");
 
-  await page.getByTestId("field-members-1-relation").selectOption("child");
+  await chooseOption(page.getByTestId("field-members-1-relation"), "child");
   await fillField(page.getByTestId("field-members-1-birthDate"), "2019-08-20");
   await fillField(page.getByTestId("field-members-1-age"), "7");
 
@@ -145,6 +145,8 @@ test("repeated groups: add/remove within min/max, reload persistence, item-index
   await expect(page.getByTestId("field-members-0-name")).toHaveValue("Alex Lin");
   await expect(page.getByTestId("field-members-0-notes")).toHaveValue("Line one\nLine two");
   await expect(page.getByTestId("field-members-1-name")).toHaveValue("Mia Lin");
+  await expect(page.getByTestId("field-members-0-relation").getByRole("radio", { checked: true })).toHaveValue("spouse");
+  await expect(page.getByTestId("field-members-1-relation").getByRole("radio", { checked: true })).toHaveValue("child");
   await expect(page.getByTestId("group-members-add")).toBeDisabled();
 
   // Remove item 1 -> back to 1 item, add re-enabled, remove disabled; then re-add item 1
@@ -155,7 +157,7 @@ test("repeated groups: add/remove within min/max, reload persistence, item-index
 
   await page.getByTestId("group-members-add").click();
   await fillField(page.getByTestId("field-members-1-name"), "Mia Lin");
-  await page.getByTestId("field-members-1-relation").selectOption("child");
+  await chooseOption(page.getByTestId("field-members-1-relation"), "child");
   await fillField(page.getByTestId("field-members-1-birthDate"), "2019-08-20");
   await fillField(page.getByTestId("field-members-1-age"), "7");
 

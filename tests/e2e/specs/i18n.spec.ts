@@ -62,21 +62,34 @@ test.describe("AF-005 四语错误提示与变量", () => {
 });
 
 test.describe("AF-035 长文本与移动端辅助操作", () => {
-  test("AF-035 narrow viewport keeps long labels and language switch reachable by keyboard", async ({ page }, testInfo) => {
+  test("AF-035 narrow viewport keeps long labels and language switch reachable by keyboard", async ({ page, browserName }, testInfo) => {
     const origin = requireTarget(testInfo);
     await requireReachable(testInfo, page.request, origin);
     await page.setViewportSize({ width: 320, height: 720 });
-    await page.goto(`${origin}/f/${SLUG}`);
+    await page.goto(`${origin}/f/${SLUG}?lang=zh-CN`);
     // The SPA renders "Loading…" first; check layout and keyboard focus only after the form page itself is rendered.
     await expect(page.locator("main").first()).toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole("combobox").first()).toBeVisible({ timeout: 15000 });
+    const languages = page.getByTestId("language-switcher");
+    await expect(languages).toBeVisible({ timeout: 15000 });
     const html = page.locator("html");
-    for (const locale of ["es", "ja"] as const) {
-      await html.evaluate((el, l) => el.setAttribute("lang", l), locale);
+    // macOS WebKit uses Option+Tab to include links, buttons and radio groups.
+    const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+    const selected = languages.locator("input:checked");
+    for (let i = 0; i < 8 && !(await selected.evaluate((el) => el === document.activeElement)); i++) {
+      await page.keyboard.press(tab);
     }
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow, "no horizontal scrolling at 320px").toBeLessThanOrEqual(0);
-    await page.keyboard.press("Tab");
+    await expect(selected).toBeFocused();
+    for (const locale of ["en", "ja", "es"] as const) {
+      const choice = languages.locator(`input[type="radio"][value="${locale}"]`);
+      await page.keyboard.press("ArrowRight");
+      await expect(choice).toBeFocused();
+      await expect(choice).toBeChecked();
+      await expect(html).toHaveAttribute("lang", locale);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `${locale} has no horizontal scrolling at 320px`).toBeLessThanOrEqual(0);
+    }
+    await page.keyboard.press(tab);
+    await expect(languages.locator(":focus")).toHaveCount(0);
     const focused = await page.evaluate(() => document.activeElement?.tagName ?? "");
     expect(focused).not.toBe("BODY");
   });
