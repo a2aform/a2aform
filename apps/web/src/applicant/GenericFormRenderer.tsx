@@ -9,7 +9,8 @@ import {
   resolveLocalizedText,
   useI18n,
 } from "../i18n";
-import { AlertBanner, Badge, Button, Card } from "../ui";
+import { AlertBanner, Badge, Button, Card, ChoiceGroup } from "../ui";
+import { FieldLabel, focusField } from "./FieldControl";
 import {
   computeCalculatedValue,
   computeVisibleFieldKeys,
@@ -209,14 +210,17 @@ export function GenericFormRenderer({
     if (targetSectionIdx >= 0 && !showAllSteps && targetSectionIdx !== safeStepIdx) {
       setStepIdx(targetSectionIdx);
     }
-    const cleanId = `gfr-${definition.slug}-${fieldPath.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-    setTimeout(() => {
-      const el = document.getElementById(cleanId);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-        el.focus();
-      }
-    }, 0);
+    const suffix = fieldPath.replace(/\[(\d+)\]\./g, "-$1-");
+    setTimeout(() => focusField(`gfr-${definition.slug}-${suffix}`), 0);
+  };
+
+  const choiceOptions = (field: FormFieldSpec) => {
+    if (field.type !== "select" && field.type !== "radio") return undefined;
+    return field.options?.map((opt) => ({
+      value: opt.value,
+      label: resolveLocalizedText(opt.label, locale, definition.defaultLocale).text,
+      disabled: opt.disabled,
+    }));
   };
 
   const renderFieldInput = (field: FormFieldSpec) => {
@@ -393,31 +397,54 @@ export function GenericFormRenderer({
                       definition.defaultLocale,
                     ).text;
                     const childVal = item[child.key];
+                    const options = choiceOptions(child);
+                    const childHelp = child.help && resolveLocalizedText(child.help, locale, definition.defaultLocale).text;
+                    const childHelpId = `${childId}-help`;
+                    const childDescription = [childHelp && childHelpId, childIssues.length > 0 && childErrId]
+                      .filter(Boolean)
+                      .join(" ");
                     return (
                       <div key={child.key} className="a2a-field">
-                        <label className="a2a-label" htmlFor={childId}>
+                        <FieldLabel htmlFor={options ? undefined : childId}>
                           <span>{childLabel}</span>
                           <span className="a2a-small">
                             ({child.required ? t("common.required") : t("common.optional")})
                           </span>
-                        </label>
-                        <input
-                          id={childId}
-                          type={
-                            child.type === "date"
-                              ? "date"
-                              : child.type === "number" || child.type === "money" || child.type === "integer"
-                                ? "number"
-                                : "text"
-                          }
-                          className={child.type === "date" ? "a2a-input a2a-mono" : "a2a-input"}
-                          value={childVal === null || childVal === undefined ? "" : String(childVal)}
-                          aria-invalid={childBlocking || undefined}
-                          aria-describedby={childIssues.length > 0 ? childErrId : undefined}
-                          onChange={(e) =>
-                            handleGroupChildChange(field.key, idx, child.key, e.target.value)
-                          }
-                        />
+                        </FieldLabel>
+                        {childHelp ? <p id={childHelpId} className="a2a-help">{childHelp}</p> : null}
+                        {options ? (
+                          <ChoiceGroup
+                            id={childId}
+                            data-testid={`gfr-field-${field.key}-${idx}-${child.key}`}
+                            label={resolveFieldLabel(childPath)}
+                            options={options}
+                            clearLabel={t("action.clearSelection")}
+                            value={String(childVal ?? "")}
+                            disabled={field.readOnly || child.readOnly}
+                            aria-required={child.required}
+                            aria-invalid={childBlocking || undefined}
+                            aria-describedby={childDescription || undefined}
+                            onChange={(value) => handleGroupChildChange(field.key, idx, child.key, value)}
+                          />
+                        ) : (
+                          <input
+                            id={childId}
+                            type={
+                              child.type === "date"
+                                ? "date"
+                                : child.type === "number" || child.type === "money" || child.type === "integer"
+                                  ? "number"
+                                  : "text"
+                            }
+                            className={child.type === "date" ? "a2a-input a2a-mono" : "a2a-input"}
+                            value={childVal === null || childVal === undefined ? "" : String(childVal)}
+                            aria-invalid={childBlocking || undefined}
+                            aria-describedby={childDescription || undefined}
+                            onChange={(e) =>
+                              handleGroupChildChange(field.key, idx, child.key, e.target.value)
+                            }
+                          />
+                        )}
                         {childIssues.length > 0 ? (
                           <div id={childErrId} className="a2a-field-error" role="alert">
                             {childIssues.map((ci, cIdx) => (
@@ -444,59 +471,6 @@ export function GenericFormRenderer({
               {t("group.addItem")}
             </Button>
           </div>
-        </fieldset>
-      );
-    }
-
-    if (field.type === "radio" && field.options) {
-      return (
-        <fieldset key={field.key} className="a2a-field a2a-group-fieldset">
-          <legend className="a2a-label">
-            <span>{labelText}</span>
-            <span className="a2a-small">
-              ({field.required ? t("common.required") : t("common.optional")})
-            </span>
-          </legend>
-          {helpText ? (
-            <p id={helpId} className="a2a-help">
-              {helpText}
-            </p>
-          ) : null}
-          <div className="a2a-row">
-            {field.options.map((opt) => {
-              const optLabel = resolveLocalizedText(opt.label, locale, definition.defaultLocale).text;
-              const optId = `${fieldId}-${opt.value}`;
-              return (
-                <label
-                  key={opt.value}
-                  htmlFor={optId}
-                  className="a2a-chip"
-                  style={{ cursor: "pointer" }}
-                >
-                  <input
-                    id={optId}
-                    type="radio"
-                    name={fieldId}
-                    value={opt.value}
-                    checked={val === opt.value}
-                    aria-invalid={hasBlocking || undefined}
-                    aria-describedby={describedBy || undefined}
-                    onChange={() => updateField(field.key, opt.value)}
-                  />
-                  <span>{optLabel}</span>
-                </label>
-              );
-            })}
-          </div>
-          {fieldIssues.length > 0 ? (
-            <div id={errId} className="a2a-field-error" role="alert">
-              {fieldIssues.map((iss, idx) => (
-                <span key={idx}>
-                  {iss.reason} {iss.suggestedAction}
-                </span>
-              ))}
-            </div>
-          ) : null}
         </fieldset>
       );
     }
@@ -535,6 +509,7 @@ export function GenericFormRenderer({
       );
     }
 
+    const options = choiceOptions(field);
     const inputType =
       field.type === "date"
         ? "date"
@@ -554,39 +529,32 @@ export function GenericFormRenderer({
 
     return (
       <div key={field.key} className="a2a-field">
-        <label className="a2a-label" htmlFor={fieldId}>
+        <FieldLabel htmlFor={options ? undefined : fieldId}>
           <span>{labelText}</span>
           <span className="a2a-small">
             ({field.required ? t("common.required") : t("common.optional")})
           </span>
           {field.webOnly ? <Badge tone="info">{t("field.webOnly")}</Badge> : null}
-        </label>
+        </FieldLabel>
         {helpText ? (
           <p id={helpId} className="a2a-help">
             {helpText}
           </p>
         ) : null}
-        {field.type === "select" && field.options ? (
-          <select
+        {options ? (
+          <ChoiceGroup
             id={fieldId}
             data-testid={`gfr-field-${field.key}`}
-            className="a2a-select"
-            value={val === null || val === undefined ? "" : String(val)}
+            label={labelText}
+            options={options}
+            clearLabel={t("action.clearSelection")}
+            value={String(val ?? "")}
             disabled={field.readOnly}
+            aria-required={field.required}
             aria-invalid={hasBlocking || undefined}
             aria-describedby={describedBy || undefined}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") e.preventDefault();
-            }}
-            onChange={(e) => updateField(field.key, e.target.value)}
-          >
-            <option value="">{t("common.none")}</option>
-            {field.options.map((opt) => (
-              <option key={opt.value} value={opt.value} disabled={opt.disabled}>
-                {resolveLocalizedText(opt.label, locale, definition.defaultLocale).text}
-              </option>
-            ))}
-          </select>
+            onChange={(value) => updateField(field.key, value)}
+          />
         ) : field.type === "textarea" ? (
           <textarea
             id={fieldId}

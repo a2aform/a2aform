@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { resolveLocalizedText, useI18n } from "../i18n";
 import { AlertBanner, Button } from "../ui";
 import {
-  IconArrowRight, IconBookmark, IconCompass, IconFolder, IconDownload, IconPlay, IconPlus, IconSliders, IconSparkles,
+  IconArrowRight, IconBookmark, IconCompass, IconFolder, IconGlobe, IconGrid, IconDownload, IconPlay, IconPlus, IconSliders, IconSparkles,
 } from "../ui/Icons";
 import { AiHandoffModal } from "./AiHandoffModal";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
@@ -135,22 +135,44 @@ function CatalogHomePageInner({
             )}
           </div>
           <div className="a2a-browse-tools">
-            {(["country", "category"] as const).map((key) => (
-              <select
-                key={key} aria-label={t(`catalog.filter.${key}`)} value=""
-                onChange={(event) => go(`/catalog?${key}=${event.target.value}`)}
-              >
-                <option value="" disabled>{t(`catalog.filter.${key}`)}</option>
-                {(key === "country" ? COUNTRIES : CATEGORIES).map((value) => (
-                  <option key={value} value={value} data-testid={`home-${key}-${value}`}>{t(`catalog.${key}.${value}`)}</option>
-                ))}
-              </select>
-            ))}
             <Button variant="ghost" onClick={() => go(section === "recent" ? "/workspace/recent" : section === "practice" ? "/catalog?simulatable=true" : "/catalog")}>
               {t("catalog.home.viewAllCatalog")} <IconArrowRight />
             </Button>
           </div>
         </div>
+
+        {section !== "recent" && (
+          <div className="a2a-home-topics" aria-label={t("catalog.home.browseJurisdictions")} role="group">
+            {(["country", "category"] as const).map((key) => (
+              <div key={key} className="a2a-option-row">
+                <span className="a2a-option-label">
+                  {key === "country" ? <IconGlobe /> : <IconGrid />}
+                  {t(`catalog.filter.${key}`)}
+                </span>
+                <div className="a2a-topic-links" data-topic={key}>
+                  {(key === "country" ? COUNTRIES : CATEGORIES).map((value) => {
+                    const path = `/catalog?${key}=${value}${section === "practice" ? "&simulatable=true" : ""}`;
+                    return (
+                      <a
+                        key={value}
+                        href={path}
+                        title={t(`catalog.${key}.${value}`)}
+                        data-testid={`home-${key}-${value}`}
+                        onClick={(event) => {
+                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                          event.preventDefault();
+                          go(path);
+                        }}
+                      >
+                        {t(`catalog.short.${key}.${value}`)}
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {notice && <AlertBanner tone={notice.error ? "danger" : "success"} role={notice.error ? "alert" : "status"} title={notice.text} />}
         {section === "featured" && (featured.length ? (

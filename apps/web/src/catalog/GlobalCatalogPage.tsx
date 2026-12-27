@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   getLanguageDisplayName,
+  LOCALE_NATIVE_NAMES,
+  SUPPORTED_LOCALES,
   resolveLocalizedText,
   useI18n,
 } from "../i18n";
 import { matchRoute } from "../lib/routes";
-import { AlertBanner, Button, Card } from "../ui";
+import { AlertBanner, Button, Card, ChoiceGroup } from "../ui";
 import { IconBookmark, IconClose, IconFilter, IconGrid, IconMenu, IconPlus } from "../ui/Icons";
 import { CatalogSearch } from "./CatalogSearch";
 import { ShareLink } from "./ShareLink";
@@ -46,19 +48,8 @@ function GlobalCatalogPageInner({
     ...initialFilter,
   }));
   const [viewMode, setViewMode] = useState(() => readLocation().view);
-  // Follow the viewport until the user explicitly opens or closes the panel.
   const [panel, setPanel] = useState(() => readLocation().panel);
-  const [wide, setWide] = useState(() =>
-    typeof window === "undefined" || (window.matchMedia?.("(min-width: 1024px)").matches ?? true),
-  );
-  const filtersOpen = panel ?? wide;
-  useEffect(() => {
-    const media = window.matchMedia?.("(min-width: 1024px)");
-    if (!media) return;
-    const update = () => setWide(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
+  const filtersOpen = panel === true;
   const resultHeading = useRef<HTMLParagraphElement>(null);
   const [snapshot, setSnapshot] = useState(() => client.getSnapshot());
   const [dataSource, setDataSource] = useState<CatalogDataSourceMode>(
@@ -172,24 +163,47 @@ function GlobalCatalogPageInner({
     focusResults();
   };
 
-  const selects = [
-    { key: "country", values: COUNTRIES, label: (v: string) => t(`catalog.country.${v}`, undefined, v) },
-    { key: "category", values: CATEGORIES, label: (v: string) => t(`catalog.category.${v}`, undefined, v) },
-    { key: "lang", values: ["zh-CN", "en", "ja", "es"], label: (v: string) => getLanguageDisplayName(v, locale) },
+  const primary = [
+    { key: "country", values: COUNTRIES, label: (v: string) => t(`catalog.short.country.${v}`, undefined, v) },
+    { key: "category", values: CATEGORIES, label: (v: string) => t(`catalog.short.category.${v}`, undefined, v) },
+    { key: "lang", values: SUPPORTED_LOCALES, label: (v: string) => LOCALE_NATIVE_NAMES[v as keyof typeof LOCALE_NATIVE_NAMES] ?? v },
+  ] as const;
+  const advanced = [
     { key: "year", values: ["2026", "2025", "2023"], label: (v: string) =>
       v === "2023" ? `${v} (${t("catalog.status.historical")})` : v },
     { key: "kind", values: KINDS, label: (v: string) => t(`catalog.kind.${v}`) },
     { key: "reviewStatus", values: ["verified", "historical"], label: (v: string) => t(`catalog.status.${v}`) },
   ] as const;
   const toggles = ["downloadable", "simulatable", "includeHistorical"] as const;
-  const activeFilters = [
-    ...selects.filter(({ key }) => filter[key]).map(({ key, label }) => ({
+  const extraFilters = [
+    ...advanced.filter(({ key }) => filter[key]).map(({ key, label }) => ({
       key, text: label(filter[key]), remove: () => updateFilter({ [key]: "" }),
     })),
     ...toggles.filter((key) => filter[key]).map((key) => ({
       key, text: t(`catalog.filter.${key}`), remove: () => updateFilter({ [key]: false }),
     })),
   ];
+
+  function choiceRow({ key, values, label }: typeof primary[number] | typeof advanced[number]) {
+    const id = "filter-" + (key === "reviewStatus" ? "review" : key);
+    const title = t(`catalog.filter.${key}`);
+    const options = ["", ...values].map((value) => ({
+      value,
+      label: value ? label(value) : t("catalog.filter.all"),
+      lang: value && key === "lang" ? value : undefined,
+      fullLabel: value && (key === "country" || key === "category") ? t(`catalog.${key}.${value}`) : undefined,
+    }));
+    return (
+      <div className="a2a-option-row" key={key}>
+        <span className="a2a-option-label">{title}</span>
+        <ChoiceGroup
+          variant="filter" id={id} data-testid={id} data-topic={key}
+          value={filter[key]} options={options} label={title}
+          onChange={(value) => updateFilter({ [key]: value })}
+        />
+      </div>
+    );
+  }
 
   const handleDownload = (item: CatalogEntryDetail) => {
     setErrorMsg(null);
@@ -314,37 +328,6 @@ function GlobalCatalogPageInner({
             focusResults();
           }}
         />
-        <div className="a2a-row-between">
-          <div className="a2a-row">
-            <Button
-              variant="secondary" aria-expanded={filtersOpen} aria-controls="catalog-filters"
-              onClick={() => setPanel(!filtersOpen)}
-            >
-              <IconFilter /> {t("catalog.filter.toggle")}
-              {activeFilters.length > 0 && ` (${activeFilters.length})`}
-            </Button>
-            {activeFilters.map(({ key, text, remove }) => (
-              <Button
-                key={key} variant="ghost" size="sm" className="a2a-filter-remove"
-                aria-label={t("catalog.action.removeFilter", { label: text })} onClick={remove}
-              >
-                {text} <IconClose size={14} />
-              </Button>
-            ))}
-          </div>
-          <div className="a2a-view-switch">
-            {(["grid", "list"] as const).map((view) => (
-              <Button
-                key={view} variant="ghost" className="a2a-icon-button"
-                aria-pressed={viewMode === view} title={t(`catalog.view.${view}`)}
-                aria-label={t(`catalog.view.${view}`)} data-testid={`view-${view}-btn`}
-                onClick={() => setViewMode(view)}
-              >
-                {view === "grid" ? <IconGrid size={18} /> : <IconMenu size={18} />}
-              </Button>
-            ))}
-          </div>
-        </div>
         {snapshot.searchHistory.length > 0 && (
           <details className="a2a-history" data-testid="search-history-bar">
             <summary>{t("catalog.search.history")}</summary>
@@ -364,53 +347,61 @@ function GlobalCatalogPageInner({
       {statusMsg ? <AlertBanner tone="success" role="status" title={statusMsg} /> : null}
       {errorMsg ? <AlertBanner tone="danger" role="alert" title={errorMsg} /> : null}
 
-      <div className={`a2a-catalog-layout${filtersOpen ? " has-filters" : ""}`}>
-        <aside className="a2a-filter-panel" id="catalog-filters" hidden={!filtersOpen} aria-label={t("catalog.filter.toggle")}>
-          <div className="a2a-row-between">
-            <h2>{t("catalog.filter.toggle")}</h2>
-            <Button variant="ghost" size="sm" data-testid="reset-filters-btn" onClick={() => setFilter({ ...DEFAULT_CATALOG_FILTER })}>
-              {t("catalog.filter.reset")}
+      <div className="a2a-catalog-layout">
+        <section className="a2a-filter-panel" aria-label={t("catalog.filter.toggle")}>
+          {primary.map(choiceRow)}
+          <div id="catalog-filters" hidden={!filtersOpen}>
+            {advanced.map(choiceRow)}
+            <div className="a2a-filter-flags">
+              {toggles.map((key) => (
+                <label key={key}>
+                  <input
+                    type="checkbox" checked={filter[key]}
+                    data-testid={"filter-" + (key === "includeHistorical" ? "include-historical" : key)}
+                    onChange={(event) => updateFilter({ [key]: event.target.checked })}
+                  />
+                  {t(`catalog.filter.${key}`)}
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="a2a-filter-actions">
+            <Button
+              variant="ghost" aria-expanded={filtersOpen} aria-controls="catalog-filters"
+              onClick={() => setPanel(!filtersOpen)}
+            >
+              <IconFilter /> {t(filtersOpen ? "catalog.filter.less" : "catalog.filter.more")}
             </Button>
-          </div>
-          {selects.map(({ key, values, label }) => {
-            const id = "filter-" + (key === "reviewStatus" ? "review" : key);
-            return (
-              <div className="a2a-field" key={key}>
-                <label className="a2a-label" htmlFor={id}>{t(`catalog.filter.${key}`)}</label>
-                <select
-                  id={id} data-testid={id} className="a2a-select" value={filter[key]}
-                  onChange={(event) => updateFilter({ [key]: event.target.value })}
-                >
-                  <option value="">{t("catalog.filter.all")}</option>
-                  {values.map((value) => <option key={value} value={value}>{label(value)}</option>)}
-                </select>
-              </div>
-            );
-          })}
-          <div>
-            {toggles.map((key) => (
-              <label className="a2a-label" key={key}>
-                <input
-                  type="checkbox" checked={filter[key]}
-                  data-testid={"filter-" + (key === "includeHistorical" ? "include-historical" : key)}
-                  onChange={(event) => updateFilter({ [key]: event.target.checked })}
-                />
-                <span className="a2a-small">{t(`catalog.filter.${key}`)}</span>
-              </label>
+            {extraFilters.map(({ key, text, remove }) => (
+              <Button
+                key={key} variant="ghost" size="sm" className="a2a-filter-remove"
+                aria-label={t("catalog.action.removeFilter", { label: text })} onClick={remove}
+              >
+                {text} <IconClose size={14} />
+              </Button>
             ))}
+            <Button
+              variant="ghost" size="sm" data-testid="reset-filters-btn"
+              disabled={!extraFilters.length && !primary.some(({ key }) => filter[key])}
+              onClick={() => setFilter({ ...DEFAULT_CATALOG_FILTER, q: filter.q })}
+            >
+              {t("catalog.filter.clear")}
+            </Button>
+            {filtersOpen && (
+              <Button className="a2a-mobile-results" onClick={() => {
+                setPanel(false);
+                focusResults();
+              }}>{t("catalog.filter.show", { count: searchResult.total })}</Button>
+            )}
           </div>
-          <Button className="a2a-mobile-results" variant="primary" onClick={() => {
-            setPanel(false);
-            focusResults();
-          }}>{t("catalog.search.resultCount", { count: searchResult.total })}</Button>
-        </aside>
+        </section>
 
         <section className="a2a-stack a2a-results">
-          <div className="a2a-row-between">
-            <p className="a2a-small" data-testid="catalog-result-count" ref={resultHeading} tabIndex={-1} role="status">
+          <div className="a2a-results-toolbar">
+            <p data-testid="catalog-result-count" ref={resultHeading} tabIndex={-1} role="status">
               {t("catalog.search.resultCount", { count: searchResult.total })}
             </p>
-            {searchResult.total > 0 ? (
+            {searchResult.total > filter.pageSize && (
               <p className="a2a-small a2a-tabular">
                 {t("catalog.pagination.showing", {
                   from: searchResult.cursor + 1,
@@ -418,7 +409,19 @@ function GlobalCatalogPageInner({
                   total: searchResult.total,
                 })}
               </p>
-            ) : null}
+            )}
+            <div className="a2a-view-switch">
+              {(["grid", "list"] as const).map((view) => (
+                <Button
+                  key={view} variant="ghost" className="a2a-icon-button"
+                  aria-pressed={viewMode === view} title={t(`catalog.view.${view}`)}
+                  aria-label={t(`catalog.view.${view}`)} data-testid={`view-${view}-btn`}
+                  onClick={() => setViewMode(view)}
+                >
+                  {view === "grid" ? <IconGrid size={18} /> : <IconMenu size={18} />}
+                </Button>
+              ))}
+            </div>
           </div>
 
           {searchResult.total === 0 ? (

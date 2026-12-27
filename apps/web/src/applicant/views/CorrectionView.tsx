@@ -1,11 +1,13 @@
 import React, { useMemo, useRef, useState } from "react";
 import { localizeCorrectionReason } from "../../../../../packages/forms/src/correction-reason.ts";
 import { useI18n } from "../../i18n";
+import { FieldLabel } from "../FieldControl";
 import {
   AlertBanner,
   AttachmentPreviewModal,
   Button,
   Card,
+  ChoiceGroup,
   IssueSummary,
   ReceiptCard,
   StatusBadge,
@@ -154,6 +156,42 @@ export function CorrectionView({
       fieldLabel: iss.key ? resolveIssueLabel(iss.key) : undefined,
     }));
   }, [precheck, resolveIssueLabel]);
+
+  const renderChoice = (
+    field: Field,
+    id: string,
+    path: string,
+    value: unknown,
+    onChange: (next: string) => void,
+  ) => {
+    const issues = uiIssues.filter((issue) => issue.key === path);
+    const description = [field.help && `${id}-help`, issues.length > 0 && `${id}-err`]
+      .filter(Boolean)
+      .join(" ");
+    const blocking = issues.some((issue) => issue.severity === "BLOCKING");
+    return (
+      <>
+        {field.help && <p id={`${id}-help`} className="a2a-help">{field.help}</p>}
+        <ChoiceGroup
+          id={id}
+          data-testid={id}
+          label={resolveIssueLabel(path)}
+          options={field.options ?? []}
+          value={String(value ?? "")}
+          clearLabel={t("action.clearSelection")}
+          aria-required={field.required}
+          aria-invalid={blocking || undefined}
+          aria-describedby={description || undefined}
+          onChange={onChange}
+        />
+        {issues.length > 0 && (
+          <div id={`${id}-err`} className={blocking ? "a2a-field-error" : "a2a-field-warning"}>
+            {issues.map((issue, i) => <span key={i}>{issue.message}</span>)}
+          </div>
+        )}
+      </>
+    );
+  };
 
   const precheckCurrent = Boolean(precheck && precheck.version === caseData.version && precheck.passed);
 
@@ -486,24 +524,13 @@ export function CorrectionView({
                             }
                             return (
                               <div key={child.key} className="a2a-field">
-                                <label className="a2a-label" htmlFor={inputId}>
+                                <FieldLabel htmlFor={child.type === "select" && child.options ? undefined : inputId}>
                                   <span>{child.label}</span>
-                                </label>
+                                </FieldLabel>
                                 {child.type === "select" && child.options ? (
-                                  <select
-                                    id={inputId}
-                                    data-testid={inputId}
-                                    className="a2a-select"
-                                    value={childVal === null || childVal === undefined ? "" : String(childVal)}
-                                    onChange={(e) => changeGroupChild(field.key, itemIdx, child.key, e.target.value)}
-                                  >
-                                    <option value="">{t("common.none")}</option>
-                                    {child.options.map((opt) => (
-                                      <option key={opt.value} value={opt.value}>
-                                        {opt.label}
-                                      </option>
-                                    ))}
-                                  </select>
+                                  renderChoice(child, inputId, attKey, childVal, (value) =>
+                                    changeGroupChild(field.key, itemIdx, child.key, value),
+                                  )
                                 ) : child.type === "boolean" ? (
                                   <input
                                     id={inputId}
@@ -566,29 +593,13 @@ export function CorrectionView({
 
             return (
               <div key={field.key} className="a2a-field">
-                <label className="a2a-label" htmlFor={`cor-${field.key}`}>
+                <FieldLabel htmlFor={field.type === "select" && field.options ? undefined : `cor-${field.key}`}>
                   {field.label}
-                </label>
+                </FieldLabel>
                 {field.type === "select" && field.options ? (
-                  <select
-                    id={`cor-${field.key}`}
-                    className="a2a-select"
-                    value={
-                      editableValues[field.key] === null || editableValues[field.key] === undefined
-                        ? ""
-                        : String(editableValues[field.key])
-                    }
-                    onChange={(e) =>
-                      setEditableValues((prev) => ({ ...prev, [field.key]: e.target.value }))
-                    }
-                  >
-                    <option value="">{t("common.none")}</option>
-                    {field.options.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                  renderChoice(field, `cor-${field.key}`, field.key, editableValues[field.key], (value) =>
+                    setEditableValues((prev) => ({ ...prev, [field.key]: value })),
+                  )
                 ) : field.type === "boolean" ? (
                   <input
                     id={`cor-${field.key}`}

@@ -49,6 +49,8 @@ import {
   type TrialRunResult,
 } from "../../../../../packages/forms/src/index.ts";
 import { useI18n } from "../../lib/i18n.tsx";
+import { formatMessage, LOCALE_NATIVE_NAMES } from "../../i18n";
+import { ChoiceGroup } from "../../ui/ChoiceGroup";
 import { IconCopy, IconTrash } from "../../ui/Icons.tsx";
 import { g05Text } from "../g05-i18n.ts";
 import "./builder.css";
@@ -655,11 +657,14 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
             <button type="button" className="g05-tab-btn" aria-selected={trialViewport === "mobile"} onClick={() => setTrialViewport("mobile")}>
               {gt("g05.builder.trial.mobile")}
             </button>
-            <select aria-label="Trial locale" className="a2a-select" style={{ width: "auto" }} value={trialLocale} onChange={(e) => setTrialLocale(e.target.value as Locale)}>
-              {LOCALES.map((l) => (
-                <option key={l} value={l}>{l}</option>
-              ))}
-            </select>
+            <ChoiceGroup
+              data-testid="g05-trial-locale"
+              label={formatMessage(locale, "admin.preview.language")}
+              value={trialLocale}
+              variant="filter"
+              options={LOCALES.map((value) => ({ value, label: LOCALE_NATIVE_NAMES[value], lang: value }))}
+              onChange={(value) => setTrialLocale(value as Locale)}
+            />
             <button type="button" className="a2a-btn a2a-btn-primary a2a-btn-sm" data-testid="g05-trial-ai" onClick={() => setTrialMode("ai_simulation")}>
               {gt("g05.builder.trial.runAi")}
             </button>
@@ -713,18 +718,19 @@ export function BuilderPage({ slug, onNavigate, initialDoc }: BuilderPageProps) 
                       onChange={(e) => setTrialValues((prev) => ({ ...prev, [f.key]: e.target.checked }))}
                     />
                   ) : f.options && f.options.length > 0 ? (
-                    <select
-                      className="a2a-select"
+                    <ChoiceGroup
+                      label={label}
                       value={String(trialValues[f.key] ?? "")}
-                      onChange={(e) => setTrialValues((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                    >
-                      <option value="">—</option>
-                      {f.options.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {pickBuilderLabel(o.label, trialLocale, doc.defaultLocale) || o.value}
-                        </option>
-                      ))}
-                    </select>
+                      aria-required={isReq}
+                      disabled={f.readOnly}
+                      clearLabel={formatMessage(trialLocale, "action.clearSelection")}
+                      options={f.options.map((option) => ({
+                        value: option.value,
+                        label: pickBuilderLabel(option.label, trialLocale, doc.defaultLocale) || option.value,
+                        disabled: option.disabled,
+                      }))}
+                      onChange={(value) => setTrialValues((prev) => ({ ...prev, [f.key]: value }))}
+                    />
                   ) : f.type === "group" ? (
                     <div className="g05-panel">
                       <button

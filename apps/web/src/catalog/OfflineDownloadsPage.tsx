@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import type { VersionDiffReport } from "@a2aform/contracts";
 import { GenericFormRenderer } from "../applicant";
 import { resolveLocalizedText, useI18n } from "../i18n";
-import { AlertBanner, Badge, Button, Card, DiffTable } from "../ui";
+import { AlertBanner, Badge, Button, Card, ChoiceGroup, DiffTable } from "../ui";
 import { IconPlus } from "../ui/Icons";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
@@ -242,16 +242,15 @@ function OfflineDownloadsPageInner({
           <div className="a2a-resource-card">
             <div className="a2a-stack" style={{ gap: "6px" }}>
               <h3>{t("catalog.downloads.packCountry")}</h3>
-              <select
-                className="a2a-select"
-                aria-label={t("catalog.downloads.packCountry")}
+              <ChoiceGroup
+                id="pack-country"
+                label={t("catalog.downloads.packCountry")}
                 value={packCountry}
-                onChange={(e) => setPackCountry(e.target.value)}
-              >
-                <option value="GLOBAL">{t("catalog.country.GLOBAL")}</option>
-                <option value="US">{t("catalog.country.US")}</option>
-                <option value="CN">{t("catalog.country.CN")}</option>
-              </select>
+                options={["GLOBAL", "US", "CN"].map((value) => ({
+                  value, label: t(`catalog.country.${value}`),
+                }))}
+                onChange={setPackCountry}
+              />
             </div>
             <Button
               variant="secondary"
@@ -269,19 +268,15 @@ function OfflineDownloadsPageInner({
           <div className="a2a-resource-card">
             <div className="a2a-stack" style={{ gap: "6px" }}>
               <h3>{t("catalog.downloads.packCategory")}</h3>
-              <select
-                className="a2a-select"
-                aria-label={t("catalog.downloads.packCategory")}
+              <ChoiceGroup
+                id="pack-category"
+                label={t("catalog.downloads.packCategory")}
                 value={packCategory}
-                onChange={(e) => setPackCategory(e.target.value)}
-              >
-                <option value="hr">{t("catalog.category.hr")}</option>
-                <option value="procurement">{t("catalog.category.procurement")}</option>
-                <option value="finance">{t("catalog.category.finance")}</option>
-                <option value="education">{t("catalog.category.education")}</option>
-                <option value="community">{t("catalog.category.community")}</option>
-                <option value="medical">{t("catalog.category.medical")}</option>
-              </select>
+                options={["hr", "procurement", "finance", "education", "community", "medical"].map((value) => ({
+                  value, label: t(`catalog.category.${value}`),
+                }))}
+                onChange={setPackCategory}
+              />
             </div>
             <Button
               variant="secondary"

@@ -49,22 +49,6 @@
   align-items: start;
 }
 
-@media (min-width: 1024px) {
-  .a2a-catalog-layout.has-filters {
-    grid-template-columns: 254px minmax(0, 1fr);
-  }
-}
-
-.a2a-filter-panel {
-  background: var(--surface);
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius);
-  padding: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
 /* Resource Card */
 .a2a-resource-card {
   background: var(--surface);
@@ -132,12 +116,6 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-
-.a2a-sim-studio-header select.a2a-lang-select {
-  height: 36px;
-  min-height: 36px;
-  max-width: min(260px, 100%);
 }
 
 .a2a-sim-safety-strip {

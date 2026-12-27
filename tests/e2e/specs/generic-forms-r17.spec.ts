@@ -4,14 +4,14 @@ import { Api } from "../support/api";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { supplierOnboardingSample } from "../../../packages/forms/src/samples.ts";
 import type { FormDraft } from "../../../packages/forms/src/model.ts";
-import { fillField } from "../support/fill";
+import { chooseOption, fillField, switchLanguage } from "../support/fill";
 
 // Round 17 generic-forms audit regressions (fictional data only):
 // 1. Reloading the personal confirmation page (/confirm/:id) of a non-relocation form must show that
 //    form's recipient and fields, and after submitting the applicant returns to that form.
 // 2. Built-in precheck issues (missing items) are shown in the page language.
 // 3. Correction pages and the ACCEPTED status of non-relocation forms do not use relocation-only
-//    wording ("proof of signing", "allowance"), and a select field is corrected with a select.
+//    wording ("proof of signing", "allowance"), and corrections preserve the original choices and their labels.
 
 const LL = (zh: string, en: string, ja: string, es: string) => ({ "zh-CN": zh, en, ja, es });
 
@@ -54,19 +54,6 @@ function caseIdFrom(page: Page): string {
   return u.searchParams.get("caseId") ?? "";
 }
 
-/**
- * Switches the page language with the header language select instead of reloading the page with
- * ?lang=. The select re-renders the current view in the chosen language (and re-localizes precheck
- * issues), which checks the same wording while avoiding a full page load per language.
- */
-async function switchLanguage(page: Page, lang: string) {
-  const select = page.locator("header select.a2a-lang-select");
-  await expect(select).toBeVisible();
-  await select.selectOption(lang);
-  await expect(page.locator("html")).toHaveAttribute("lang", lang);
-  await expect(select).toHaveValue(lang);
-}
-
 test.describe("Generic forms audit regressions (round 17)", () => {
   test("reloaded confirmation page, localized missing-item messages, generic correction and accepted wording", async ({ browser, playwright }, testInfo) => {
     const origin = requireTarget(testInfo);
@@ -98,7 +85,7 @@ test.describe("Generic forms audit regressions (round 17)", () => {
 
     await page.goto(`/f/${slug}?caseId=${caseId}&lang=zh-CN`);
     await fillField(page.getByTestId("field-borrowerName"), "林夏");
-    await page.getByTestId("field-equipmentType").selectOption("camera");
+    await chooseOption(page.getByTestId("field-equipmentType"), "camera");
     await page.getByTestId("field-agreeTerms").check();
     await page.getByTestId("save-draft").click();
     await page.getByTestId("precheck").click();
@@ -144,10 +131,12 @@ test.describe("Generic forms audit regressions (round 17)", () => {
       await expect(page.locator("main")).not.toContainText(relocationOnly);
     }
     await switchLanguage(page, "en");
-    const select = page.locator("#cor-equipmentType");
-    await expect(select).toHaveJSProperty("tagName", "SELECT");
-    await expect(select.locator("option")).toContainText(["None", "Camera", "Projector"]);
-    await select.selectOption("projector");
+    const equipment = page.locator("#cor-equipmentType");
+    await expect(equipment.getByRole("radio", { name: "Camera" })).toBeChecked();
+    await expect(equipment.getByRole("radio", { name: "Projector" })).toBeVisible();
+    await equipment.getByRole("button", { name: /Clear selection/i }).click();
+    await expect(equipment.getByRole("radio", { checked: true })).toHaveCount(0);
+    await chooseOption(equipment, "projector");
     await page.getByTestId("precheck").click();
     await page.getByTestId("request-confirmation").click();
     await page.waitForURL(/\/confirm\//);

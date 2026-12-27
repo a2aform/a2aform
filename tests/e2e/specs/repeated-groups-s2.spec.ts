@@ -6,7 +6,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { storageStateFor } from "../support/auth";
 import { requireReachable, requireTarget } from "../support/fixtures";
-import { fillField } from "../support/fill";
+import { chooseOption, fillField } from "../support/fill";
 
 const L = ["zh-CN", "en", "ja", "es"] as const;
 type L4 = Record<(typeof L)[number], string>;
@@ -155,10 +155,10 @@ test("repeated groups slice 2: editor defines a group in the admin editor; revie
   await app.getByTestId("group-members-add").click();
   await app.getByTestId("group-members-add").click();
   await fillField(app.getByTestId("field-members-0-name"), "Bo Lin");
-  await app.getByTestId("field-members-0-relation").selectOption("spouse");
+  await chooseOption(app.getByTestId("field-members-0-relation"), "spouse");
   await fillField(app.getByTestId("field-members-0-notes"), "First line\nSecond line");
   await fillField(app.getByTestId("field-members-1-name"), "Cy Lin");
-  await app.getByTestId("field-members-1-relation").selectOption("child");
+  await chooseOption(app.getByTestId("field-members-1-relation"), "child");
   await app.getByTestId("precheck").click();
   await expect(app.getByTestId("precheck-issues").locator("[data-severity=BLOCKING]")).toHaveCount(0, { timeout: 15_000 });
   await app.getByTestId("request-confirmation").click();

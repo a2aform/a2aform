@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { storageStateFor } from "../support/auth";
-import { fillField } from "../support/fill";
+import { chooseOption, fillField } from "../support/fill";
 
 // Admin form management in the SPA (/admin/forms, /admin/forms/:slug):
 // a form editor creates a new fictional form type from scratch in the browser, adds fields in four
@@ -161,7 +161,7 @@ test.describe("Admin form editor (SPA)", () => {
     await fillField(app.getByTestId("field-participantName"), "林夏");
     await fillField(app.getByTestId("field-signupCode"), "WS-2048");
     await fillField(app.getByTestId("field-seats"), "2");
-    await app.getByTestId("field-attendance").selectOption("onsite");
+    await chooseOption(app.getByTestId("field-attendance"), "onsite");
     await app.getByTestId("save-draft").click();
     const uploaded = app.waitForResponse((r) => /\/attachments$/.test(new URL(r.url()).pathname) && r.request().method() === "POST");
     await app.getByTestId("upload-signupSheet").setInputFiles({ name: "signup-WS-2048.pdf", mimeType: "application/pdf", buffer: pdfWithText("Signup code: WS-2048") });

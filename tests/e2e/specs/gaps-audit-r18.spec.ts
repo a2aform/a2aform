@@ -4,7 +4,7 @@ import { Api } from "../support/api";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { supplierOnboardingSample } from "../../../packages/forms/src/samples.ts";
 import type { FormDraft } from "../../../packages/forms/src/model.ts";
-import { fillField } from "../support/fill";
+import { chooseOption, fillField } from "../support/fill";
 
 // Round 18 remaining-gaps audit regressions (fictional data only):
 // 1. The personal confirmation page (/confirm/:id) of a non-relocation form keeps showing that
@@ -73,7 +73,7 @@ test.describe("Remaining gaps audit (round 18)", () => {
     await page.waitForURL(/caseId=/);
     const caseId = new URL(page.url()).searchParams.get("caseId") ?? "";
     await fillField(page.getByTestId("field-borrowerName"), "林夏");
-    await page.getByTestId("field-equipmentType").selectOption("camera");
+    await chooseOption(page.getByTestId("field-equipmentType"), "camera");
     await page.getByTestId("field-agreeTerms").check();
     await page.getByTestId("save-draft").click();
     await page.getByTestId("precheck").click();
