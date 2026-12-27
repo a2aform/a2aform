@@ -7,10 +7,12 @@ import {
 } from "../i18n";
 import { AiAssistPanel, GenericFormRenderer } from "../applicant";
 import { AlertBanner, Badge, Button, Card, DiffTable, Modal } from "../ui";
-import { IconPlus, IconSparkles } from "../ui/Icons";
+import { IconArrowLeft, IconBookmark, IconPlus, IconSparkles } from "../ui/Icons";
 import { AiHandoffModal } from "./AiHandoffModal";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
+import { ShareLink } from "./ShareLink";
+import { catalogReturnPath, openDetail } from "./catalogLocation";
 import { ContributionModal } from "./ContributionModal";
 import { AllowedActionButtons, ResourceStatusBadges } from "./ResourceBadges";
 import { getSharedCatalogClient, triggerBrowserDownload, type CatalogClient } from "./client";
@@ -37,10 +39,11 @@ function CatalogDetailPageInner({
   const [draftValues, setDraftValues] = useState<Record<string, unknown>>({});
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [copiedShare, setCopiedShare] = useState(false);
+  const [returnPath] = useState(catalogReturnPath);
+  const [loading, setLoading] = useState(true);
   const [contribOpen, setContribOpen] = useState(false);
   const [contribKind, setContribKind] = useState<"translation" | "correction">("translation");
-  const [reportOpen, setReportOpen] = useState(false);
+  const [reportTrigger, setReportTrigger] = useState<HTMLButtonElement | null>(null);
   const [reportNote, setReportNote] = useState("");
   const [aiModalOpen, setAiModalOpen] = useState(false);
 
@@ -65,11 +68,11 @@ function CatalogDetailPageInner({
   }, [allItems, resourceId, resolvedRemoteItem]);
 
   useEffect(() => {
-    client.recordRecentlyViewed(resourceId);
     let cancelled = false;
     void client.getItemDetail(resourceId).then((res) => {
       if (!cancelled) {
         if (res.item) setResolvedRemoteItem(res.item);
+        setLoading(false);
         setDataSource(res.dataSource);
         setSnapshot(client.getSnapshot());
       }
@@ -78,6 +81,13 @@ function CatalogDetailPageInner({
       cancelled = true;
     };
   }, [client, resourceId]);
+
+  const itemId = item?.id;
+  useEffect(() => {
+    if (itemId) client.recordRecentlyViewed(itemId);
+  }, [client, itemId]);
+
+  if (!item && loading) return <p role="status">{t("common.loading")}</p>;
 
   if (!item) {
     return (
@@ -89,7 +99,7 @@ function CatalogDetailPageInner({
           onNavigate={onNavigate}
         />
         <Card title={t("catalog.detail.notFoundTitle")} subtitle={t("catalog.detail.notFoundBody")}>
-          <Button variant="primary" onClick={() => navigatePath("/catalog", onNavigate)}>
+          <Button variant="primary" onClick={() => navigatePath(returnPath, onNavigate)}>
             {t("catalog.detail.backToCatalog")}
           </Button>
         </Card>
@@ -136,6 +146,7 @@ function CatalogDetailPageInner({
 
   const handleDownload = (target: CatalogEntryDetail) => {
     setErrorMsg(null);
+    setStatusMsg(null);
     try {
       const bundle = client.downloadSingleTemplate(target.id);
       const rawJson = JSON.stringify(bundle, null, 2);
@@ -161,7 +172,7 @@ function CatalogDetailPageInner({
       : `https://forms.example.org/catalog/${item.id}`;
 
   return (
-    <div className="a2a-wide-page" data-testid={`g04-detail-${item.id}`}>
+    <div className="a2a-wide-page a2a-detail" data-testid={`g04-detail-${item.id}`}>
       <CatalogNavHeader
         active="catalog"
         connectionMode={snapshot.connectionMode}
@@ -174,16 +185,16 @@ function CatalogDetailPageInner({
         }}
       />
 
-      <div className="a2a-row-between">
+      <div className="a2a-row-between a2a-detail-tools">
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => navigatePath("/catalog", onNavigate)}
+          onClick={() => navigatePath(returnPath, onNavigate)}
         >
-          ← {t("catalog.detail.backToCatalog")}
+          <IconArrowLeft /> {t("catalog.detail.backToCatalog")}
         </Button>
         <div className="a2a-row">
-          <Button variant="primary" size="sm" onClick={() => setAiModalOpen(true)}>
+          <Button variant="ghost" size="sm" onClick={() => setAiModalOpen(true)}>
             <IconSparkles size={14} />
             <span>AI / MCP</span>
           </Button>
@@ -207,21 +218,9 @@ function CatalogDetailPageInner({
               setSnapshot(client.getSnapshot());
             }}
           >
-            {isFav ? `★ ${t("catalog.action.unfavorite")}` : `☆ ${t("catalog.action.favorite")}`}
+            <IconBookmark size={16} /> {t(isFav ? "catalog.action.unfavorite" : "catalog.action.favorite")}
           </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              if (typeof navigator !== "undefined" && navigator.clipboard) {
-                void navigator.clipboard.writeText(formUrl).catch(() => {});
-              }
-              setCopiedShare(true);
-              setTimeout(() => setCopiedShare(false), 1800);
-            }}
-          >
-            {copiedShare ? t("catalog.action.linkCopied") : t("catalog.action.copyShareLink")}
-          </Button>
+          <ShareLink id={item.id} />
         </div>
       </div>
 
@@ -230,6 +229,7 @@ function CatalogDetailPageInner({
         <div className="a2a-stack">
           <ResourceStatusBadges item={item} compact={false} />
           <h1>{title}</h1>
+          <p>{purpose}</p>
           <p className="a2a-small">
             {t("catalog.detail.uiVsSourceLang", {
               uiLang: LOCALE_NATIVE_NAMES[locale],
@@ -271,17 +271,111 @@ function CatalogDetailPageInner({
             <AlertBanner tone="info" title={t("catalog.detail.downloadBlocked")} />
           ) : null}
 
-          <AllowedActionButtons
-            item={item}
-            onNavigate={(to) => navigatePath(to, onNavigate)}
-            onDownload={handleDownload}
-            onClone={handleClone}
-          />
+          <div className="a2a-row">
+            <AllowedActionButtons
+              item={item}
+              onNavigate={(to) => navigatePath(to, onNavigate)}
+              onDownload={handleDownload}
+              onClone={handleClone}
+            />
+            {item.definition && (
+              <Button variant="ghost" onClick={() => {
+                const prep = document.getElementById("catalog-preparation");
+                prep?.querySelector("button")?.focus({ preventScroll: true });
+                prep?.scrollIntoView({ block: "start" });
+              }}>
+                {t("catalog.detail.tryNowTitle")} ↓
+              </Button>
+            )}
+          </div>
         </div>
       </Card>
 
       {statusMsg ? <AlertBanner tone="success" role="status" title={statusMsg} /> : null}
       {errorMsg ? <AlertBanner tone="danger" role="alert" title={errorMsg} /> : null}
+
+      {/* Materials, Steps, Common Mistakes */}
+      {(item.requiredMaterials.length > 0 || item.fillingSteps.length > 0 || item.commonMistakes.length > 0) && (
+        <div className="a2a-grid-3">
+          <Card title={t("catalog.detail.materials")}>
+            <ul style={{ margin: 0, paddingLeft: "20px" }}>
+              {item.requiredMaterials.map((m, idx) => (
+                <li key={idx} className="a2a-small" style={{ marginBottom: "6px" }}>
+                  {resolveLocalizedText(m, locale).text}
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card title={t("catalog.detail.steps")}>
+            <ol style={{ margin: 0, paddingLeft: "20px" }}>
+              {item.fillingSteps.map((s, idx) => (
+                <li key={idx} className="a2a-small" style={{ marginBottom: "6px" }}>
+                  {resolveLocalizedText(s, locale).text}
+                </li>
+              ))}
+            </ol>
+          </Card>
+          <Card title={t("catalog.detail.mistakes")}>
+            <ul style={{ margin: 0, paddingLeft: "20px" }}>
+              {item.commonMistakes.map((m, idx) => (
+                <li key={idx} className="a2a-small" style={{ marginBottom: "6px" }}>
+                  {resolveLocalizedText(m, locale).text}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      )}
+
+      {/* Interactive Mode A / Mode B Try-It Workbench (Zero Formal Side Effects) */}
+      {item.definition ? (
+        <Card id="catalog-preparation" title={t("catalog.detail.tryNowTitle")}>
+          <div className="a2a-tabs" role="group" aria-label={t("catalog.mode.label")}>
+            <button
+              type="button"
+              aria-pressed={prepMode === "self"}
+              className="a2a-tab"
+              onClick={() => setPrepMode("self")}
+            >
+              {t("catalog.mode.self")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={prepMode === "ai"}
+              className="a2a-tab"
+              onClick={() => setPrepMode("ai")}
+            >
+              {t("catalog.mode.ai")}
+            </button>
+            {item.allowedActions.includes("simulate") && item.simulationScenarioId ? (
+              <button
+                type="button"
+                className="a2a-tab"
+                onClick={() => navigatePath(`/simulate/${item.simulationScenarioId}`, onNavigate)}
+              >
+                {t("catalog.mode.dual")} →
+              </button>
+            ) : null}
+          </div>
+
+          {prepMode === "self" ? (
+            <GenericFormRenderer
+              definition={item.definition}
+              values={draftValues}
+              practiceOnly
+              allowFormalSubmit={false}
+              onChangeValues={setDraftValues}
+            />
+          ) : (
+            <AiAssistPanel
+              definition={item.definition}
+              formUrl={formUrl}
+              currentValues={draftValues}
+              onApplyPatch={(patch) => setDraftValues((prev) => ({ ...prev, ...patch }))}
+            />
+          )}
+        </Card>
+      ) : null}
 
       {/* Metadata & License Rights Scope */}
       <div className="a2a-grid-2">
@@ -296,9 +390,6 @@ function CatalogDetailPageInner({
                 <dd className="a2a-dd a2a-mono">{item.code}</dd>
               </>
             ) : null}
-
-            <dt className="a2a-dt">{t("confirm.purpose")}</dt>
-            <dd className="a2a-dd">{purpose}</dd>
 
             <dt className="a2a-dt">{t("catalog.detail.audience")}</dt>
             <dd className="a2a-dd">{audience}</dd>
@@ -350,7 +441,7 @@ function CatalogDetailPageInner({
               variant="secondary"
               size="sm"
               data-testid="detail-report-btn"
-              onClick={() => setReportOpen(true)}
+              onClick={(event) => setReportTrigger(event.currentTarget)}
             >
               {t("catalog.detail.reportFeedback")}
             </Button>
@@ -367,89 +458,6 @@ function CatalogDetailPageInner({
           </div>
         </Card>
       </div>
-
-      {/* Materials, Steps, Common Mistakes */}
-      <div className="a2a-grid-3">
-        <Card title={t("catalog.detail.materials")}>
-          <ul style={{ margin: 0, paddingLeft: "20px" }}>
-            {item.requiredMaterials.map((m, idx) => (
-              <li key={idx} className="a2a-small" style={{ marginBottom: "6px" }}>
-                {resolveLocalizedText(m, locale).text}
-              </li>
-            ))}
-          </ul>
-        </Card>
-        <Card title={t("catalog.detail.steps")}>
-          <ol style={{ margin: 0, paddingLeft: "20px" }}>
-            {item.fillingSteps.map((s, idx) => (
-              <li key={idx} className="a2a-small" style={{ marginBottom: "6px" }}>
-                {resolveLocalizedText(s, locale).text}
-              </li>
-            ))}
-          </ol>
-        </Card>
-        <Card title={t("catalog.detail.mistakes")}>
-          <ul style={{ margin: 0, paddingLeft: "20px" }}>
-            {item.commonMistakes.map((m, idx) => (
-              <li key={idx} className="a2a-small" style={{ marginBottom: "6px" }}>
-                {resolveLocalizedText(m, locale).text}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </div>
-
-      {/* Interactive Mode A / Mode B Try-It Workbench (Zero Formal Side Effects) */}
-      {item.definition ? (
-        <Card title={t("catalog.detail.tryNowTitle")}>
-          <div className="a2a-tabs" role="tablist" aria-label={t("catalog.mode.label")}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={prepMode === "self"}
-              className="a2a-tab"
-              onClick={() => setPrepMode("self")}
-            >
-              {t("catalog.mode.self")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={prepMode === "ai"}
-              className="a2a-tab"
-              onClick={() => setPrepMode("ai")}
-            >
-              {t("catalog.mode.ai")}
-            </button>
-            {item.simulationScenarioId ? (
-              <button
-                type="button"
-                className="a2a-tab"
-                onClick={() => navigatePath(`/simulate/${item.simulationScenarioId}`, onNavigate)}
-              >
-                {t("catalog.mode.dual")} →
-              </button>
-            ) : null}
-          </div>
-
-          {prepMode === "self" ? (
-            <GenericFormRenderer
-              definition={item.definition}
-              values={draftValues}
-              practiceOnly
-              allowFormalSubmit={false}
-              onChangeValues={setDraftValues}
-            />
-          ) : (
-            <AiAssistPanel
-              definition={item.definition}
-              formUrl={formUrl}
-              currentValues={draftValues}
-              onApplyPatch={(patch) => setDraftValues((prev) => ({ ...prev, ...patch }))}
-            />
-          )}
-        </Card>
-      ) : null}
 
       {/* Version History & Diff */}
       <Card title={t("catalog.detail.versions")}>
@@ -500,7 +508,7 @@ function CatalogDetailPageInner({
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => navigatePath(`/catalog/${rel.id}`, onNavigate)}
+                  onClick={() => openDetail(rel.id, onNavigate, returnPath)}
                 >
                   {t("catalog.action.viewDetail")}
                 </Button>
@@ -512,25 +520,27 @@ function CatalogDetailPageInner({
 
       {/* Feedback / Broken Link Modal */}
       <Modal
-        open={reportOpen}
+        open={reportTrigger !== null}
+        returnFocusTo={reportTrigger}
         title={t("catalog.detail.reportFeedback")}
-        onClose={() => setReportOpen(false)}
+        onClose={() => setReportTrigger(null)}
         footer={
           <>
             <Button
               variant="primary"
+              disabled={!reportNote.trim()}
               onClick={() => {
                 if (reportNote.trim()) {
                   client.recordFeedbackReport(item.id, "broken_link", reportNote);
                   setReportNote("");
-                  setReportOpen(false);
+                  setReportTrigger(null);
                   setStatusMsg(t("catalog.contribute.receiptTitle"));
                 }
               }}
             >
               {t("catalog.contribute.submitConfirm")}
             </Button>
-            <Button variant="secondary" onClick={() => setReportOpen(false)}>
+            <Button variant="secondary" onClick={() => setReportTrigger(null)}>
               {t("action.cancel")}
             </Button>
           </>
@@ -577,7 +587,7 @@ function CatalogDetailPageInner({
 export function CatalogDetailPage(props: CatalogDetailPageProps): React.ReactElement {
   return (
     <CatalogI18nBridge>
-      <CatalogDetailPageInner {...props} />
+      <CatalogDetailPageInner key={props.resourceId} {...props} />
     </CatalogI18nBridge>
   );
 }

@@ -31,7 +31,7 @@ const MULTILINGUAL_INTENT_RULES: IntentRule[] = [
     expandedTokens: ["w4", "usw4"],
   },
   {
-    triggers: ["中国法院起诉状", "中国法院", "民间借贷", "民事起诉状", "法院起诉", "起诉状", "cncivilloan", "privatelending"],
+    triggers: ["中国法院起诉状", "中国法院", "民间借贷", "民事起诉状", "法院起诉", "起诉状", "cncivilloan", "privatelending", "民事訴状", "civil loan complaint", "demanda civil"],
     expandedTokens: ["cncivilloan", "中国法院", "民间借贷", "court"],
   },
   {
@@ -250,7 +250,9 @@ export function searchAndFilterCatalog(
 
   const total = filtered.length;
   const pageSize = Math.max(1, Math.min(filter.pageSize || 8, 50));
-  const safeCursor = Math.max(0, Math.min(filter.cursor || 0, Math.max(0, total - 1)));
+  const lastPage = Math.max(0, Math.ceil(total / pageSize) - 1);
+  const requestedPage = Math.floor((filter.cursor || 0) / pageSize);
+  const safeCursor = Math.max(0, Math.min(requestedPage, lastPage)) * pageSize;
   const pageItems = filtered.slice(safeCursor, safeCursor + pageSize);
   const nextCursor = safeCursor + pageSize < total ? safeCursor + pageSize : null;
   const prevCursor = safeCursor > 0 ? Math.max(0, safeCursor - pageSize) : null;

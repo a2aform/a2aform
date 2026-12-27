@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from "react";
+import React, { useEffect, useEffectEvent, useId, useRef } from "react";
 import { useI18n } from "../i18n";
 import { Button } from "./Button";
 import { IconClose } from "./Icons";
@@ -17,6 +17,8 @@ export function Modal({
   returnFocusTo,
 }: ModalProps): React.ReactElement | null {
   const { t } = useI18n();
+  // Inline parent handlers can change while typing. Keep focus for the entire open interval.
+  const closeOnEscape = useEffectEvent(onClose);
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -37,7 +39,7 @@ export function Modal({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        closeOnEscape();
         return;
       }
       if (e.key === "Tab" && dialogRef.current) {
@@ -72,7 +74,7 @@ export function Modal({
       }
       previousFocusRef.current?.focus();
     };
-  }, [open, onClose, initialFocusRef, returnFocusTo]);
+  }, [open, initialFocusRef, returnFocusTo]);
 
   if (!open) return null;
 

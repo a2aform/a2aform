@@ -4,7 +4,7 @@ Owned exclusively by **G04** and exported for **G05** (Admin & Reviewer Workbenc
 
 ## Tokens & Styles
 Importing `../ui` loads `tokens.css` and `components.css` implementing `docs/product/design-system.md`:
-- Palette: `--ink #142F35`, `--surface #FFFFFF`, `--muted #486069`, `--canvas #F5F8F8`, `--action #00655A`, `--action-hover #004D45`, `--success #145B3A`, `--info #194D84`, `--attention #7B4700`, `--danger #9D2235`, `--line #657E85`, `--focus #005FCC`.
+- Use the shared palette in [tokens.css](tokens.css) for neutral surfaces, blue actions and focus, and semantic alerts. Pair each status with text and an icon.
 - Accessibility: 44x44px minimum hit target, 3px focus ring with 2px offset, native semantic elements, `prefers-reduced-motion`, 320px/200% zoom safe wrapping.
 
 ## Published Components for G05
