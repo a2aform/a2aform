@@ -32,9 +32,8 @@ function Svg({
 
 export const IconBrandMark = (p: IconProps) => (
   <Svg {...p}>
-    <rect x="3" y="3" width="18" height="18" rx="5" />
-    <path d="M8 12h8" />
-    <path d="M12 8l4 4-4 4" />
+    <path d="M6 17V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Z" />
+    <path d="M10 8h5m-5 4h3M3 7v11a4 4 0 0 0 4 4h9" />
   </Svg>
 );
 
@@ -166,4 +165,25 @@ export const IconShield = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 3l7 3v5.5c0 4.5-3 8.3-7 9.5-4-1.2-7-5-7-9.5V6l7-3z" />
   </Svg>
+);
+
+export const IconBookmark = (p: IconProps) => (
+  <Svg {...p}><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z" /></Svg>
+);
+
+export const IconGrid = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="3" width="7" height="7" rx="1" />
+    <rect x="14" y="3" width="7" height="7" rx="1" />
+    <rect x="3" y="14" width="7" height="7" rx="1" />
+    <rect x="14" y="14" width="7" height="7" rx="1" />
+  </Svg>
+);
+
+export const IconFilter = (p: IconProps) => (
+  <Svg {...p}><path d="M3 7h4m4 0h10M3 17h10m4 0h4" /><circle cx="9" cy="7" r="2" /><circle cx="15" cy="17" r="2" /></Svg>
+);
+
+export const IconArrowRight = (p: IconProps) => (
+  <Svg {...p}><path d="M5 12h14m-6-6 6 6-6 6" /></Svg>
 );

@@ -1,38 +1,34 @@
 /* A2A Form Unified Design System Tokens (v2 Modern Single-Shell Edition) */
 :root {
-  /* Core surfaces & ink (WCAG AA/AAA verified) */
-  --ink: #0F1F24;
-  --ink-secondary: #334850;
-  --muted: #4C636B;
-  --surface: #FFFFFF;
-  --surface-subtle: #F2F6F7;
-  --canvas: #F7F9FA;
+  --ink: #10223b;
+  --ink-secondary: #304059;
+  --muted: #56647a;
+  --surface: #fff;
+  --surface-subtle: #f4f6fb;
+  --canvas: #fafbfe;
 
-  /* Brand primary action (Deep Emerald Teal) */
-  --action: #0B6B5F;
-  --action-hover: #075349;
-  --action-soft: #E8F6F3;
-  --action-ink: #FFFFFF;
+  --action: #5449ed;
+  --action-hover: #304ae0;
+  --action-soft: #eef1ff;
+  --action-ink: #fff;
 
-  /* Semantic status palette (soft tinted fills, high-legibility foregrounds) */
-  --success: #0E623D;
-  --success-bg: #E7F7EF;
-  --info: #15528A;
-  --info-bg: #ECF4FC;
-  --attention: #854B00;
-  --attention-bg: #FEF4DE;
-  --danger: #A61E31;
-  --danger-bg: #FDEEEF;
+  --success: #124ca0;
+  --success-bg: #eef1ff;
+  --info: #3e4694;
+  --info-bg: #f0f0ff;
+  --attention: #864600;
+  --attention-bg: #fff5e4;
+  --danger: #b21e34;
+  --danger-bg: #fff0f1;
 
-  /* Borders, elevation & focus */
-  --line: #7B929A;
-  --line-subtle: #DFE6E9;
-  --border: #DFE6E9;
-  --a2a-border: #DFE6E9;
-  --focus: #005FCC;
-  --shadow-xs: 0 1px 2px rgba(15, 31, 36, 0.04);
-  --shadow-sm: 0 2px 8px rgba(15, 31, 36, 0.05);
-  --shadow-md: 0 10px 28px rgba(15, 31, 36, 0.08);
+  --line: #81899b;
+  --line-subtle: #e1e5ee;
+  --border: var(--line-subtle);
+  --a2a-border: var(--line-subtle);
+  --focus: #284ddd;
+  --shadow-xs: 0 1px 3px rgb(0 0 20 / 3%);
+  --shadow-sm: 0 4px 12px rgb(0 0 20 / 5%);
+  --shadow-md: 0 12px 36px rgb(0 0 20 / 10%);
 
   /* Spacing scale */
   --space-1: 0.25rem;
@@ -45,9 +41,9 @@
   --space-12: 3rem;
 
   /* Radii & touch targets */
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 3px;
+  --radius: 4px;
+  --radius-lg: 6px;
   --hit-min: 2.5rem; /* 40px crisp modern control height */
 
   /* Multilingual CJK + Latin Typography */
@@ -60,7 +56,7 @@
   --text-h2-lh: 1.7rem;
   --text-body-size: 0.9375rem;
   --text-body-lh: 1.55rem;
-  --text-small-size: 0.8125rem;
+  --text-small-size: 0.875rem;
   --text-small-lh: 1.3rem;
 
   /* Layout widths */
@@ -87,6 +83,8 @@
 html {
   font-size: 100%;
   -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 7.5rem;
+  accent-color: var(--action);
 }
 
 body {
@@ -133,12 +131,12 @@ p {
 }
 
 ::placeholder {
-  color: #5C737B;
+  color: var(--muted);
   opacity: 1;
 }
 
 :focus-visible {
-  outline: 2.5px solid var(--focus);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
