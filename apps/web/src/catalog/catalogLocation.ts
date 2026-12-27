@@ -11,11 +11,13 @@ export const KINDS = CATALOG_ENTRY_KINDS;
 
 export type CatalogView = "grid" | "list";
 
-export function parseCatalogSearch(search: string): { filter: CatalogFilterState; view: CatalogView } {
+export function parseCatalogSearch(search: string): { filter: CatalogFilterState; view: CatalogView; panel?: boolean } {
   const params = new URLSearchParams(search);
   const cursor = Number(params.get("cursor"));
   const review = params.get("reviewStatus");
+  const panel = params.get("panel");
   return {
+    panel: panel === "open" ? true : panel === "closed" ? false : undefined,
     view: params.get("view") === "list" ? "list" : "grid",
     filter: {
       ...DEFAULT_CATALOG_FILTER,
@@ -35,7 +37,7 @@ export function parseCatalogSearch(search: string): { filter: CatalogFilterState
 }
 
 // Only carry discovery parameters. The router owns the interface language (?lang).
-export function catalogPath(filter: CatalogFilterState, view: CatalogView): string {
+export function catalogPath(filter: CatalogFilterState, view: CatalogView, panel?: boolean): string {
   const params = new URLSearchParams();
   const { lang, q, ...values } = filter;
   if (q.trim()) params.set("q", q.trim());
@@ -44,6 +46,7 @@ export function catalogPath(filter: CatalogFilterState, view: CatalogView): stri
     if (key !== "pageSize" && value) params.set(key, String(value));
   }
   if (view === "list") params.set("view", view);
+  if (panel !== undefined) params.set("panel", panel ? "open" : "closed");
   const search = params.toString();
   return search ? "/catalog?" + search : "/catalog";
 }

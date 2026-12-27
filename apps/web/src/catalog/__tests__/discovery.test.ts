@@ -39,6 +39,14 @@ describe("Catalog links and language (AF-004, EX-16)", () => {
     expect(catalogPath(DEFAULT_CATALOG_FILTER, "grid")).toBe("/catalog");
   });
 
+  it("remembers an explicit filter panel choice and leaves new visits responsive", () => {
+    for (const panel of [false, true, undefined]) {
+      const path = catalogPath(DEFAULT_CATALOG_FILTER, "grid", panel);
+      expect(parseCatalogSearch(new URL(path, "https://forms.example.org").search).panel).toBe(panel);
+    }
+    expect(parseCatalogSearch("?panel=unknown").panel).toBeUndefined();
+  });
+
   it("discards invalid page and view parameters", () => {
     expect(parseCatalogSearch("?cursor=-4&view=wide&lang=es&kind=unknown")).toEqual({
       filter: DEFAULT_CATALOG_FILTER, view: "grid",

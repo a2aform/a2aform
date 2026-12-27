@@ -46,9 +46,19 @@ function GlobalCatalogPageInner({
     ...initialFilter,
   }));
   const [viewMode, setViewMode] = useState(() => readLocation().view);
-  const [filtersOpen, setFiltersOpen] = useState(() =>
+  // Follow the viewport until the user explicitly opens or closes the panel.
+  const [panel, setPanel] = useState(() => readLocation().panel);
+  const [wide, setWide] = useState(() =>
     typeof window === "undefined" || (window.matchMedia?.("(min-width: 1024px)").matches ?? true),
   );
+  const filtersOpen = panel ?? wide;
+  useEffect(() => {
+    const media = window.matchMedia?.("(min-width: 1024px)");
+    if (!media) return;
+    const update = () => setWide(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const resultHeading = useRef<HTMLParagraphElement>(null);
   const [snapshot, setSnapshot] = useState(() => client.getSnapshot());
   const [dataSource, setDataSource] = useState<CatalogDataSourceMode>(
@@ -74,14 +84,15 @@ function GlobalCatalogPageInner({
     country: item.country,
     kind: item.kind,
   })) : [];
-  const currentPath = catalogPath({ ...filter, cursor: searchResult.cursor }, viewMode);
+  const currentPath = catalogPath({ ...filter, cursor: searchResult.cursor }, viewMode, panel);
   const detail = (id: string) => openDetail(id, onNavigate, currentPath);
 
   useEffect(() => {
     if (injectedClient) return;
     const restore = () => {
       if (matchRoute(window.location.pathname).kind !== "catalog") return;
-      const { filter, view } = readLocation();
+      const { filter, view, panel } = readLocation();
+      setPanel(panel);
       setFilter(filter);
       setViewMode(view);
     };
@@ -307,7 +318,7 @@ function GlobalCatalogPageInner({
           <div className="a2a-row">
             <Button
               variant="secondary" aria-expanded={filtersOpen} aria-controls="catalog-filters"
-              onClick={() => setFiltersOpen((open) => !open)}
+              onClick={() => setPanel(!filtersOpen)}
             >
               <IconFilter /> {t("catalog.filter.toggle")}
               {activeFilters.length > 0 && ` (${activeFilters.length})`}
@@ -389,7 +400,7 @@ function GlobalCatalogPageInner({
             ))}
           </div>
           <Button className="a2a-mobile-results" variant="primary" onClick={() => {
-            setFiltersOpen(false);
+            setPanel(false);
             focusResults();
           }}>{t("catalog.search.resultCount", { count: searchResult.total })}</Button>
         </aside>
