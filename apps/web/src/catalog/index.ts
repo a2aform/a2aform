@@ -1,4 +1,5 @@
 import "./catalog.css";
+import "./discovery.css";
 import type { WebRouteMounts } from "../lib/routes";
 import { CatalogDetailPage } from "./CatalogDetailPage";
 import { CatalogHomePage } from "./CatalogHomePage";

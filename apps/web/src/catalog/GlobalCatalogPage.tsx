@@ -1,18 +1,21 @@
-import React, { useEffect, useMemo, useState } from "react";
-import type { CatalogEntryKind, CatalogReviewStatus } from "@a2aform/contracts";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   getLanguageDisplayName,
   resolveLocalizedText,
   useI18n,
 } from "../i18n";
+import { matchRoute } from "../lib/routes";
 import { AlertBanner, Button, Card } from "../ui";
-import { IconPlus, IconSearch } from "../ui/Icons";
+import { IconBookmark, IconClose, IconFilter, IconGrid, IconMenu, IconPlus } from "../ui/Icons";
+import { CatalogSearch } from "./CatalogSearch";
+import { ShareLink } from "./ShareLink";
+import { CATEGORIES, COUNTRIES, KINDS, catalogPath, openDetail, parseCatalogSearch } from "./catalogLocation";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
 import { ContributionModal } from "./ContributionModal";
 import { AllowedActionButtons, ResourceStatusBadges } from "./ResourceBadges";
 import { getSharedCatalogClient, triggerBrowserDownload, type CatalogClient } from "./client";
-import { buildSearchSuggestions, searchAndFilterCatalog } from "./search";
+import { searchAndFilterCatalog } from "./search";
 import {
   DEFAULT_CATALOG_FILTER,
   type CatalogDataSourceMode,
@@ -26,20 +29,8 @@ export interface GlobalCatalogPageProps {
   initialFilter?: Partial<CatalogFilterState>;
 }
 
-function readUrlFilter(): Partial<CatalogFilterState> {
-  if (typeof window === "undefined") return {};
-  const params = new URLSearchParams(window.location.search);
-  return {
-    q: params.get("q") ?? "",
-    country: params.get("country") ?? "",
-    category: params.get("category") ?? "",
-    // Keep UI ?lang= completely separate from original form language filter (?formLang=)
-    lang: params.get("formLang") ?? "",
-    year: params.get("year") ?? "",
-    kind: (params.get("kind") as CatalogEntryKind) || "",
-    downloadable: params.get("downloadable") === "true",
-    simulatable: params.get("simulatable") === "true",
-  };
+function readLocation() {
+  return parseCatalogSearch(typeof window === "undefined" ? "" : window.location.search);
 }
 
 function GlobalCatalogPageInner({
@@ -51,17 +42,18 @@ function GlobalCatalogPageInner({
   const client = useMemo(() => injectedClient ?? getSharedCatalogClient(), [injectedClient]);
 
   const [filter, setFilter] = useState<CatalogFilterState>(() => ({
-    ...DEFAULT_CATALOG_FILTER,
-    ...readUrlFilter(),
+    ...readLocation().filter,
     ...initialFilter,
   }));
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [viewMode, setViewMode] = useState(() => readLocation().view);
+  const [filtersOpen, setFiltersOpen] = useState(() =>
+    typeof window === "undefined" || (window.matchMedia?.("(min-width: 1024px)").matches ?? true),
+  );
+  const resultHeading = useRef<HTMLParagraphElement>(null);
   const [snapshot, setSnapshot] = useState(() => client.getSnapshot());
   const [dataSource, setDataSource] = useState<CatalogDataSourceMode>(
     snapshot.connectionMode === "offline" ? "offline_local" : "synthetic_fallback",
   );
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [contribOpen, setContribOpen] = useState(false);
@@ -76,57 +68,53 @@ function GlobalCatalogPageInner({
     [pool, filter, locale],
   );
 
-  const suggestions = useMemo(
-    () => buildSearchSuggestions(pool, filter.q, locale, 5),
-    [pool, filter.q, locale],
-  );
+  const suggestions = filter.q.trim() ? searchResult.allMatched.slice(0, 5).map((item) => ({
+    id: item.id,
+    label: resolveLocalizedText(item.localizedTitles ?? item.title, locale).text,
+    country: item.country,
+    kind: item.kind,
+  })) : [];
+  const currentPath = catalogPath({ ...filter, cursor: searchResult.cursor }, viewMode);
+  const detail = (id: string) => openDetail(id, onNavigate, currentPath);
 
-  // Sync active filters into URL query string so browser Back/Forward preserves search state
   useEffect(() => {
-    if (typeof window === "undefined" || injectedClient) return;
-    const cur = new URL(window.location.href);
-    const setOrDel = (k: string, v: string) => {
-      if (v) cur.searchParams.set(k, v);
-      else cur.searchParams.delete(k);
+    if (injectedClient) return;
+    const restore = () => {
+      if (matchRoute(window.location.pathname).kind !== "catalog") return;
+      const { filter, view } = readLocation();
+      setFilter(filter);
+      setViewMode(view);
     };
-    setOrDel("q", filter.q.trim());
-    setOrDel("country", filter.country);
-    setOrDel("category", filter.category);
-    setOrDel("formLang", filter.lang);
-    setOrDel("year", filter.year);
-    setOrDel("kind", filter.kind);
-    setOrDel("downloadable", filter.downloadable ? "true" : "");
-    setOrDel("simulatable", filter.simulatable ? "true" : "");
-    const nextSearch = cur.searchParams.toString();
-    const target = `${cur.pathname}${nextSearch ? `?${nextSearch}` : ""}`;
-    if (target !== `${window.location.pathname}${window.location.search}`) {
-      window.history.replaceState({}, "", target);
-    }
-  }, [
-    injectedClient,
-    filter.q,
-    filter.country,
-    filter.category,
-    filter.lang,
-    filter.year,
-    filter.kind,
-    filter.downloadable,
-    filter.simulatable,
-  ]);
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [injectedClient]);
 
-  // Opportunistic HTTP catalog probe (skipped automatically in offline mode with 0 fetch calls)
+  useEffect(() => {
+    if (injectedClient || matchRoute(window.location.pathname).kind !== "catalog") return;
+    const target = new URL(currentPath, window.location.origin);
+    const lang = new URLSearchParams(window.location.search).get("lang");
+    if (lang) target.searchParams.set("lang", lang);
+    if (target.search !== window.location.search) {
+      window.history.replaceState(window.history.state, "", window.location.pathname + target.search + window.location.hash);
+    }
+  }, [currentPath, injectedClient]);
+
+  // Match locally as the user types. Only probe the remote catalog after a pause.
   useEffect(() => {
     let cancelled = false;
-    void client.searchCatalog(filter, locale).then((res) => {
-      if (!cancelled) {
-        setDataSource(res.dataSource);
-        setSnapshot(client.getSnapshot());
-      }
-    });
+    const timer = setTimeout(() => {
+      void client.searchCatalog(filter, locale).then((res) => {
+        if (!cancelled) {
+          setDataSource(res.dataSource);
+          setSnapshot(client.getSnapshot());
+        }
+      });
+    }, filter.q ? 220 : 0);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [client, filter.q, filter.country, filter.category, filter.lang, filter.year, filter.kind, filter.downloadable, filter.simulatable, locale]);
+  }, [client, filter, locale]);
 
   // Group linked topic resources (e.g. DS-160 practice + DS-160 guide) without merging them!
   const groupedRenderBlocks = useMemo(() => {
@@ -160,20 +148,41 @@ function GlobalCatalogPageInner({
     }));
   };
 
-  const handleCopyShare = (id: string) => {
-    const url =
-      typeof window !== "undefined"
-        ? `${window.location.origin}/catalog/${id}`
-        : `/catalog/${id}`;
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(url).catch(() => {});
-    }
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1800);
+  const focusResults = () => {
+    requestAnimationFrame(() => {
+      resultHeading.current?.focus({ preventScroll: true });
+      resultHeading.current?.scrollIntoView({ block: "start" });
+    });
   };
+
+  const changePage = (cursor: number | null) => {
+    if (cursor === null) return;
+    updateFilter({ cursor });
+    focusResults();
+  };
+
+  const selects = [
+    { key: "country", values: COUNTRIES, label: (v: string) => t(`catalog.country.${v}`, undefined, v) },
+    { key: "category", values: CATEGORIES, label: (v: string) => t(`catalog.category.${v}`, undefined, v) },
+    { key: "lang", values: ["zh-CN", "en", "ja", "es"], label: (v: string) => getLanguageDisplayName(v, locale) },
+    { key: "year", values: ["2026", "2025", "2023"], label: (v: string) =>
+      v === "2023" ? `${v} (${t("catalog.status.historical")})` : v },
+    { key: "kind", values: KINDS, label: (v: string) => t(`catalog.kind.${v}`) },
+    { key: "reviewStatus", values: ["verified", "historical"], label: (v: string) => t(`catalog.status.${v}`) },
+  ] as const;
+  const toggles = ["downloadable", "simulatable", "includeHistorical"] as const;
+  const activeFilters = [
+    ...selects.filter(({ key }) => filter[key]).map(({ key, label }) => ({
+      key, text: label(filter[key]), remove: () => updateFilter({ [key]: "" }),
+    })),
+    ...toggles.filter((key) => filter[key]).map((key) => ({
+      key, text: t(`catalog.filter.${key}`), remove: () => updateFilter({ [key]: false }),
+    })),
+  ];
 
   const handleDownload = (item: CatalogEntryDetail) => {
     setErrorMsg(null);
+    setStatusMsg(null);
     try {
       const bundle = client.downloadSingleTemplate(item.id);
       const rawJson = JSON.stringify(bundle, null, 2);
@@ -204,44 +213,48 @@ function GlobalCatalogPageInner({
         data-testid={`catalog-card-${item.id}`}
         className={`a2a-resource-card${viewMode === "list" ? " a2a-resource-card-list" : ""}`}
       >
-        <div className="a2a-stack" style={{ gap: "6px", flex: 1, minWidth: 0 }}>
-          <ResourceStatusBadges item={item} compact />
-
-          <div className="a2a-stack" style={{ gap: "2px" }}>
-            <h3>
-              <a
-                href={`/catalog/${item.id}`}
-                style={{ color: "var(--ink)", textDecoration: "none" }}
-                onClick={(e) => {
-                  e.preventDefault();
-                  client.recordRecentlyViewed(item.id);
-                  navigatePath(`/catalog/${item.id}`, onNavigate);
+        <div className="a2a-result-description">
+          <div className="a2a-row-between">
+            <ResourceStatusBadges item={item} compact />
+            <div className="a2a-result-tools">
+              <Button
+                variant="ghost" className="a2a-icon-button"
+                aria-pressed={isFav} data-testid={`fav-btn-${item.id}`}
+                aria-label={t(isFav ? "catalog.action.unfavorite" : "catalog.action.favorite") + " · " + title}
+                title={t(isFav ? "catalog.action.unfavorite" : "catalog.action.favorite")}
+                onClick={() => {
+                  client.toggleFavorite(item.id);
+                  setSnapshot(client.getSnapshot());
                 }}
               >
-                {title}
-              </a>
-            </h3>
-            {item.code ? (
-              <span className="a2a-small a2a-mono" style={{ fontSize: "0.75rem" }}>
-                {item.code}
-              </span>
-            ) : null}
+                <IconBookmark size={18} />
+              </Button>
+              <ShareLink id={item.id} compact />
+            </div>
           </div>
-
-          <p className="a2a-small a2a-clamp-3">{purpose}</p>
-
-          <p className="a2a-small a2a-tabular" style={{ fontSize: "0.75rem" }}>
-            {t(`catalog.country.${item.country}`)} · {t(`catalog.category.${item.category}`)} ·{" "}
-            {getLanguageDisplayName(item.lang, locale)}
-            {item.applicableYear ? ` · ${item.applicableYear}` : ""} · {item.publisher ?? item.sourceOrigin}
-            {item.checkedAt ? ` · ${formatDateTime(item.checkedAt)}` : ""}
+          <h3>
+            <a href={`/catalog/${encodeURIComponent(item.id)}`} onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              detail(item.id);
+            }}>{title}</a>
+          </h3>
+          <p className="a2a-small">
+            {item.code && <span className="a2a-mono">{item.code} · </span>}
+            {t(`catalog.country.${item.country}`)} · {getLanguageDisplayName(item.lang, locale)}
+            {item.applicableYear ? ` · ${item.applicableYear}` : ""}
           </p>
+          <p className="a2a-clamp-3">{purpose}</p>
+          <details className="a2a-source-details">
+            <summary>{t("catalog.detail.sourceOrigin")} · {item.sourceOrigin}</summary>
+            <p>{item.publisher ?? item.sourceOrigin} · {t(`catalog.category.${item.category}`)} · v{item.version}</p>
+            <p>{item.originalTitle} · {item.license.spdxId ?? item.license.reusePolicy}</p>
+            {item.checkedAt && <p>{t("catalog.detail.checkedAt")} · {formatDateTime(item.checkedAt)}</p>}
+          </details>
         </div>
-
-        <div className="a2a-stack" style={{ gap: "8px", flexShrink: 0 }}>
+        <div className="a2a-result-actions">
           <AllowedActionButtons
-            item={item}
-            compact
+            item={item} compact
             onNavigate={(to) => {
               client.recordRecentlyViewed(item.id);
               navigatePath(to, onNavigate);
@@ -249,47 +262,19 @@ function GlobalCatalogPageInner({
             onDownload={handleDownload}
             onClone={handleClone}
           />
-          <div className="a2a-row" style={{ gap: "6px" }}>
-            <Button
-              variant="ghost"
-              size="sm"
-              data-testid={`detail-link-${item.id}`}
-              onClick={() => {
-                client.recordRecentlyViewed(item.id);
-                navigatePath(`/catalog/${item.id}`, onNavigate);
-              }}
-            >
-              {t("catalog.action.viewDetail")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-pressed={isFav}
-              data-testid={`fav-btn-${item.id}`}
-              onClick={() => {
-                client.toggleFavorite(item.id);
-                setSnapshot(client.getSnapshot());
-              }}
-            >
-              {isFav ? `★ ${t("catalog.action.unfavorite")}` : `☆ ${t("catalog.action.favorite")}`}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => handleCopyShare(item.id)}
-            >
-              {copiedId === item.id
-                ? t("catalog.action.linkCopied")
-                : t("catalog.action.copyShareLink")}
-            </Button>
-          </div>
+          <Button
+            variant="ghost" size="sm" data-testid={`detail-link-${item.id}`}
+            onClick={() => detail(item.id)}
+          >
+            {t("catalog.action.viewDetail")}
+          </Button>
         </div>
       </article>
     );
   };
 
   return (
-    <div className="a2a-wide-page" data-testid="g04-catalog-page">
+    <div className="a2a-wide-page a2a-directory" data-testid="g04-catalog-page">
       <CatalogNavHeader
         active="catalog"
         connectionMode={snapshot.connectionMode}
@@ -299,312 +284,119 @@ function GlobalCatalogPageInner({
         onOpenContribute={() => setContribOpen(true)}
       />
 
-      {/* Search & View Toolbar */}
-      <Card>
-        <div className="a2a-stack">
-          <div className="a2a-row-between">
-            <h1>{t("catalog.nav.catalog")}</h1>
-            <div className="a2a-row" style={{ gap: "8px" }}>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setContribOpen(true)}
-              >
-                <IconPlus size={14} />
-                <span>{t("catalog.nav.contribute")}</span>
-              </Button>
-              <Button
-                variant={viewMode === "grid" ? "primary" : "secondary"}
-                size="sm"
-                aria-pressed={viewMode === "grid"}
-                data-testid="view-grid-btn"
-                onClick={() => setViewMode("grid")}
-              >
-                {t("catalog.view.grid")}
-              </Button>
-              <Button
-                variant={viewMode === "list" ? "primary" : "secondary"}
-                size="sm"
-                aria-pressed={viewMode === "list"}
-                data-testid="view-list-btn"
-                onClick={() => setViewMode("list")}
-              >
-                {t("catalog.view.list")}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-expanded={filtersOpen}
-                onClick={() => setFiltersOpen((p) => !p)}
-              >
-                {t("catalog.filter.toggle")}
-              </Button>
-            </div>
-          </div>
-
-          <form
-            className="a2a-search-bar"
-            role="search"
-            aria-label={t("catalog.search.label")}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (filter.q.trim()) {
-                client.addSearchHistory(filter.q);
-                setSnapshot(client.getSnapshot());
-              }
-            }}
-          >
-            <input
-              type="search"
-              data-testid="catalog-search-input"
-              className="a2a-search-input"
-              aria-label={t("catalog.search.label")}
-              placeholder={t("catalog.home.searchPlaceholder")}
-              value={filter.q}
-              onChange={(e) => updateFilter({ q: e.target.value })}
-            />
-            <Button type="submit" variant="primary" data-testid="catalog-search-btn">
-              <IconSearch size={16} />
-              <span>{t("catalog.home.searchAction")}</span>
-            </Button>
-          </form>
-
-          <p className="a2a-small">{t("catalog.search.normalizedHint")}</p>
-
-          {filter.q.trim().length > 0 && suggestions.length > 0 ? (
-            <div className="a2a-row" aria-label={t("catalog.search.suggestions")}>
-              <span className="a2a-small">{t("catalog.search.suggestions")}:</span>
-              {suggestions.slice(0, 4).map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className="a2a-chip"
-                  onClick={() => navigatePath(`/catalog/${s.id}`, onNavigate)}
-                >
-                  {s.label} {s.code ? `(${s.code})` : ""}
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          {snapshot.searchHistory.length > 0 ? (
-            <div className="a2a-row" data-testid="search-history-bar">
-              <span className="a2a-small">{t("catalog.search.history")}:</span>
-              {snapshot.searchHistory.map((h) => (
-                <button
-                  key={h}
-                  type="button"
-                  className="a2a-chip"
-                  onClick={() => updateFilter({ q: h })}
-                >
-                  {h}
-                </button>
-              ))}
-              <Button
-                variant="ghost"
-                size="sm"
-                data-testid="clear-search-history"
-                onClick={() => {
-                  client.clearSearchHistory();
-                  setSnapshot(client.getSnapshot());
-                }}
-              >
-                {t("catalog.search.clearHistory")}
-              </Button>
-            </div>
-          ) : null}
+      <div className="a2a-directory-heading">
+        <div className="a2a-row-between">
+          <h1>{t("catalog.nav.catalog")}</h1>
+          <Button variant="secondary" onClick={() => setContribOpen(true)}>
+            <IconPlus /> {t("catalog.nav.contribute")}
+          </Button>
         </div>
-      </Card>
+        <CatalogSearch
+          query={filter.q} onChange={(q) => updateFilter({ q })} suggestions={suggestions}
+          onSelect={detail}
+          onSearch={() => {
+            if (filter.q.trim()) {
+              client.addSearchHistory(filter.q);
+              setSnapshot(client.getSnapshot());
+            }
+            updateFilter({ q: filter.q.trim() });
+            focusResults();
+          }}
+        />
+        <div className="a2a-row-between">
+          <div className="a2a-row">
+            <Button
+              variant="secondary" aria-expanded={filtersOpen} aria-controls="catalog-filters"
+              onClick={() => setFiltersOpen((open) => !open)}
+            >
+              <IconFilter /> {t("catalog.filter.toggle")}
+              {activeFilters.length > 0 && ` (${activeFilters.length})`}
+            </Button>
+            {activeFilters.map(({ key, text, remove }) => (
+              <Button
+                key={key} variant="ghost" size="sm" className="a2a-filter-remove"
+                aria-label={t("catalog.action.removeFilter", { label: text })} onClick={remove}
+              >
+                {text} <IconClose size={14} />
+              </Button>
+            ))}
+          </div>
+          <div className="a2a-view-switch">
+            {(["grid", "list"] as const).map((view) => (
+              <Button
+                key={view} variant="ghost" className="a2a-icon-button"
+                aria-pressed={viewMode === view} title={t(`catalog.view.${view}`)}
+                aria-label={t(`catalog.view.${view}`)} data-testid={`view-${view}-btn`}
+                onClick={() => setViewMode(view)}
+              >
+                {view === "grid" ? <IconGrid size={18} /> : <IconMenu size={18} />}
+              </Button>
+            ))}
+          </div>
+        </div>
+        {snapshot.searchHistory.length > 0 && (
+          <details className="a2a-history" data-testid="search-history-bar">
+            <summary>{t("catalog.search.history")}</summary>
+            <div className="a2a-row">
+              {snapshot.searchHistory.map((q) => (
+                <Button key={q} variant="ghost" onClick={() => updateFilter({ q })}>{q}</Button>
+              ))}
+              <Button variant="secondary" data-testid="clear-search-history" onClick={() => {
+                client.clearSearchHistory();
+                setSnapshot(client.getSnapshot());
+              }}>{t("catalog.search.clearHistory")}</Button>
+            </div>
+          </details>
+        )}
+      </div>
 
       {statusMsg ? <AlertBanner tone="success" role="status" title={statusMsg} /> : null}
       {errorMsg ? <AlertBanner tone="danger" role="alert" title={errorMsg} /> : null}
 
-      <div className="a2a-catalog-layout">
-        {/* Multi-dimensional Filter Sidebar */}
-        {filtersOpen ? (
-          <aside className="a2a-filter-panel" aria-label={t("catalog.filter.toggle")}>
-            <div className="a2a-row-between">
-              <h2>{t("catalog.filter.toggle")}</h2>
-              <Button
-                variant="ghost"
-                size="sm"
-                data-testid="reset-filters-btn"
-                onClick={() => setFilter({ ...DEFAULT_CATALOG_FILTER })}
-              >
-                {t("catalog.filter.reset")}
-              </Button>
-            </div>
-
-            <div className="a2a-field">
-              <label className="a2a-label" htmlFor="filter-country">
-                {t("catalog.filter.country")}
-              </label>
-              <select
-                id="filter-country"
-                data-testid="filter-country"
-                className="a2a-select"
-                value={filter.country}
-                onChange={(e) => updateFilter({ country: e.target.value })}
-              >
-                <option value="">{t("catalog.filter.all")}</option>
-                <option value="US">{t("catalog.country.US")}</option>
-                <option value="CN">{t("catalog.country.CN")}</option>
-                <option value="JP">{t("catalog.country.JP")}</option>
-                <option value="ES">{t("catalog.country.ES")}</option>
-                <option value="GLOBAL">{t("catalog.country.GLOBAL")}</option>
-              </select>
-            </div>
-
-            <div className="a2a-field">
-              <label className="a2a-label" htmlFor="filter-category">
-                {t("catalog.filter.category")}
-              </label>
-              <select
-                id="filter-category"
-                data-testid="filter-category"
-                className="a2a-select"
-                value={filter.category}
-                onChange={(e) => updateFilter({ category: e.target.value })}
-              >
-                <option value="">{t("catalog.filter.all")}</option>
-                {(
-                  [
-                    "visa",
-                    "tax",
-                    "court",
-                    "disclosure",
-                    "hr",
-                    "procurement",
-                    "finance",
-                    "education",
-                    "community",
-                    "medical",
-                    "immigration",
-                  ] as const
-                ).map((cat) => (
-                  <option key={cat} value={cat}>
-                    {t(`catalog.category.${cat}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="a2a-field">
-              <label className="a2a-label" htmlFor="filter-lang">
-                {t("catalog.filter.lang")}
-              </label>
-              <select
-                id="filter-lang"
-                data-testid="filter-lang"
-                className="a2a-select"
-                value={filter.lang}
-                onChange={(e) => updateFilter({ lang: e.target.value })}
-              >
-                <option value="">{t("catalog.filter.all")}</option>
-                <option value="zh-CN">简体中文</option>
-                <option value="en">English</option>
-                <option value="ja">日本語</option>
-                <option value="es">Español</option>
-              </select>
-            </div>
-
-            <div className="a2a-field">
-              <label className="a2a-label" htmlFor="filter-year">
-                {t("catalog.filter.year")}
-              </label>
-              <select
-                id="filter-year"
-                data-testid="filter-year"
-                className="a2a-select"
-                value={filter.year}
-                onChange={(e) => updateFilter({ year: e.target.value })}
-              >
-                <option value="">{t("catalog.filter.all")}</option>
-                <option value="2026">2026</option>
-                <option value="2025">2025</option>
-                <option value="2023">2023 ({t("catalog.status.historical")})</option>
-              </select>
-            </div>
-
-            <div className="a2a-field">
-              <label className="a2a-label" htmlFor="filter-kind">
-                {t("catalog.filter.kind")}
-              </label>
-              <select
-                id="filter-kind"
-                data-testid="filter-kind"
-                className="a2a-select"
-                value={filter.kind}
-                onChange={(e) => updateFilter({ kind: e.target.value as CatalogEntryKind | "" })}
-              >
-                <option value="">{t("catalog.filter.all")}</option>
-                <option value="template">{t("catalog.kind.template")}</option>
-                <option value="simulation">{t("catalog.kind.simulation")}</option>
-                <option value="guide">{t("catalog.kind.guide")}</option>
-                <option value="file_entry">{t("catalog.kind.file_entry")}</option>
-                <option value="directory">{t("catalog.kind.directory")}</option>
-                <option value="official_instance">{t("catalog.kind.official_instance")}</option>
-              </select>
-            </div>
-
-            <div className="a2a-field">
-              <label className="a2a-label" htmlFor="filter-review">
-                {t("catalog.filter.reviewStatus")}
-              </label>
-              <select
-                id="filter-review"
-                data-testid="filter-review"
-                className="a2a-select"
-                value={filter.reviewStatus}
-                onChange={(e) =>
-                  updateFilter({ reviewStatus: e.target.value as CatalogReviewStatus | "" })
-                }
-              >
-                <option value="">{t("catalog.filter.all")}</option>
-                <option value="verified">{t("catalog.status.verified")}</option>
-                <option value="historical">{t("catalog.status.historical")}</option>
-              </select>
-            </div>
-
-            <label className="a2a-label" style={{ cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                data-testid="filter-downloadable"
-                checked={filter.downloadable}
-                onChange={(e) => updateFilter({ downloadable: e.target.checked })}
-                style={{ width: "20px", height: "20px" }}
-              />
-              <span className="a2a-small">{t("catalog.filter.downloadable")}</span>
-            </label>
-
-            <label className="a2a-label" style={{ cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                data-testid="filter-simulatable"
-                checked={filter.simulatable}
-                onChange={(e) => updateFilter({ simulatable: e.target.checked })}
-                style={{ width: "20px", height: "20px" }}
-              />
-              <span className="a2a-small">{t("catalog.filter.simulatable")}</span>
-            </label>
-
-            <label className="a2a-label" style={{ cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                data-testid="filter-include-historical"
-                checked={filter.includeHistorical}
-                onChange={(e) => updateFilter({ includeHistorical: e.target.checked })}
-                style={{ width: "20px", height: "20px" }}
-              />
-              <span className="a2a-small">{t("catalog.filter.includeHistorical")}</span>
-            </label>
-          </aside>
-        ) : null}
-
-        {/* Results Pane */}
-        <section className="a2a-stack" aria-live="polite" style={{ minWidth: 0 }}>
+      <div className={`a2a-catalog-layout${filtersOpen ? " has-filters" : ""}`}>
+        <aside className="a2a-filter-panel" id="catalog-filters" hidden={!filtersOpen} aria-label={t("catalog.filter.toggle")}>
           <div className="a2a-row-between">
-            <p className="a2a-small" data-testid="catalog-result-count">
+            <h2>{t("catalog.filter.toggle")}</h2>
+            <Button variant="ghost" size="sm" data-testid="reset-filters-btn" onClick={() => setFilter({ ...DEFAULT_CATALOG_FILTER })}>
+              {t("catalog.filter.reset")}
+            </Button>
+          </div>
+          {selects.map(({ key, values, label }) => {
+            const id = "filter-" + (key === "reviewStatus" ? "review" : key);
+            return (
+              <div className="a2a-field" key={key}>
+                <label className="a2a-label" htmlFor={id}>{t(`catalog.filter.${key}`)}</label>
+                <select
+                  id={id} data-testid={id} className="a2a-select" value={filter[key]}
+                  onChange={(event) => updateFilter({ [key]: event.target.value })}
+                >
+                  <option value="">{t("catalog.filter.all")}</option>
+                  {values.map((value) => <option key={value} value={value}>{label(value)}</option>)}
+                </select>
+              </div>
+            );
+          })}
+          <div>
+            {toggles.map((key) => (
+              <label className="a2a-label" key={key}>
+                <input
+                  type="checkbox" checked={filter[key]}
+                  data-testid={"filter-" + (key === "includeHistorical" ? "include-historical" : key)}
+                  onChange={(event) => updateFilter({ [key]: event.target.checked })}
+                />
+                <span className="a2a-small">{t(`catalog.filter.${key}`)}</span>
+              </label>
+            ))}
+          </div>
+          <Button className="a2a-mobile-results" variant="primary" onClick={() => {
+            setFiltersOpen(false);
+            focusResults();
+          }}>{t("catalog.search.resultCount", { count: searchResult.total })}</Button>
+        </aside>
+
+        <section className="a2a-stack a2a-results">
+          <div className="a2a-row-between">
+            <p className="a2a-small" data-testid="catalog-result-count" ref={resultHeading} tabIndex={-1} role="status">
               {t("catalog.search.resultCount", { count: searchResult.total })}
             </p>
             {searchResult.total > 0 ? (
@@ -621,12 +413,12 @@ function GlobalCatalogPageInner({
           {searchResult.total === 0 ? (
             <Card
               title={t("catalog.search.emptyTitle")}
-              subtitle={t("catalog.search.emptyBody", { query: filter.q || t("catalog.filter.all") })}
+              subtitle={t("catalog.search.emptyBody")}
             >
               <div className="a2a-row" data-testid="catalog-empty-actions">
                 <Button
                   variant="primary"
-                  onClick={() => navigatePath("/builder", onNavigate)}
+                  onClick={() => navigatePath("/builder?mode=blank", onNavigate)}
                 >
                   {t("catalog.nav.createBlank")}
                 </Button>
@@ -682,10 +474,7 @@ function GlobalCatalogPageInner({
                 variant="secondary"
                 size="sm"
                 disabled={searchResult.prevCursor === null}
-                onClick={() =>
-                  searchResult.prevCursor !== null &&
-                  updateFilter({ cursor: searchResult.prevCursor })
-                }
+                onClick={() => changePage(searchResult.prevCursor)}
               >
                 {t("catalog.pagination.prev")}
               </Button>
@@ -694,10 +483,7 @@ function GlobalCatalogPageInner({
                 size="sm"
                 disabled={searchResult.nextCursor === null}
                 data-testid="catalog-next-page"
-                onClick={() =>
-                  searchResult.nextCursor !== null &&
-                  updateFilter({ cursor: searchResult.nextCursor })
-                }
+                onClick={() => changePage(searchResult.nextCursor)}
               >
                 {t("catalog.pagination.next")}
               </Button>
