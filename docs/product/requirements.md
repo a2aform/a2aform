@@ -2,7 +2,7 @@
 
 **状态为首发计划，供实现与验收使用。** 先让一个部门办好一件事。青屿科技、林夏和租约 ZL-2846 均为虚构示例。接口以[应用合约](../../contracts/openapi.yaml)为准，测试编号见[验收清单](../../qa/acceptance.csv)。
 
-[操作手册](manual.md) · [页面与交互](design-system.md) · [多语言](i18n.md)
+[首页与填表助手](help-first.md) · [操作手册](manual.md) · [页面与交互](design-system.md) · [多语言](i18n.md)
 
 ## 试点要解决的问题
 
