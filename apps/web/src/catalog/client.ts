@@ -1,5 +1,11 @@
 import {
   AppError,
+  CATALOG_ALLOWED_ACTIONS,
+  CATALOG_ENTRY_KINDS,
+  REUSE_POLICIES,
+  SIMULATION_SCENARIO_IDS,
+  VERSION_DIFF_CHANGE_KINDS,
+  type LocalizedText,
   type ContributionOutboundPreview,
   type CreateContributionReceipt,
   type CreateContributionRequest,
@@ -74,6 +80,91 @@ function safeWriteStorage(snapshot: CatalogStoreSnapshot): void {
   } catch {
     // Restricted storage mode: keep in-memory state only
   }
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === "string" ? value.trim() || undefined : undefined;
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.flatMap((v) => text(v) ?? []) : [];
+}
+
+function catalogDate(value: unknown): string | undefined {
+  const date = text(value);
+  if (!date || !/^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(date) || !Number.isFinite(Date.parse(date))) return;
+  return new Date(date.slice(0, 10)).toISOString().startsWith(date.slice(0, 10)) ? date : undefined;
+}
+
+function sourceLink(value: unknown): string | undefined {
+  const url = text(value);
+  if (!url) return;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password ? url : undefined;
+  } catch {
+    return;
+  }
+}
+
+const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i;
+
+function localized(value: unknown, lang: string): LocalizedText {
+  const plain = text(value);
+  if (plain) return { [lang]: plain };
+  const output: LocalizedText = {};
+  for (const [locale, raw] of Object.entries(record(value))) {
+    const content = text(raw);
+    if (LANGUAGE_TAG.test(locale) && content) output[locale] = content;
+  }
+  return output;
+}
+
+function guidance(value: unknown, lang: string): LocalizedText[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((entry) => localized(entry, lang)).filter((entry) => Object.keys(entry).length > 0);
+}
+
+function historyEntries(value: unknown, lang: string): CatalogEntryDetail["versionHistory"] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw) => {
+    const entry = record(raw);
+    const version = text(entry.version);
+    const date = catalogDate(entry.date);
+    const { status } = entry;
+    if (!version || !date || (status !== "current" && status !== "historical" && status !== "revoked")) return [];
+    const changes = Array.isArray(entry.changes) ? entry.changes.flatMap((rawChange) => {
+      const change = record(rawChange);
+      const kind = VERSION_DIFF_CHANGE_KINDS.find((key) => key === change.kind);
+      const path = text(change.path);
+      const summary = text(change.summary);
+      const { breaking, before, after } = change;
+      if (!kind || !path || !summary || typeof breaking !== "boolean") return [];
+      return [{ kind, path, summary, breaking, before, after }];
+    }) : undefined;
+    return [{ version, date, status, summary: localized(entry.summary, lang), changes }];
+  });
+}
+
+function remoteLicense(value: unknown): CatalogEntryDetail["license"] {
+  const license = record(value);
+  return {
+    spdxId: text(license.spdxId),
+    attribution: text(license.attribution),
+    reusePolicy: REUSE_POLICIES.find((policy) => policy === license.reusePolicy) ?? "index_only",
+    indexAllowed: license.indexAllowed === true,
+    redistributeOriginalAllowed: license.redistributeOriginalAllowed === true,
+    templateReuseAllowed: license.templateReuseAllowed === true,
+    derivativeAllowed: license.derivativeAllowed === true,
+    translationAllowed: license.translationAllowed === true,
+    officialIntakeAuthorized: license.officialIntakeAuthorized === true,
+  };
 }
 
 export interface CatalogClientOptions {
@@ -219,86 +310,76 @@ export class CatalogClient {
     return null;
   }
 
-  private ingestRemoteItems(remoteItems: unknown[]): void {
-    for (const raw of remoteItems) {
-      if (!raw || typeof raw !== "object") continue;
-      const r = raw as Record<string, unknown>;
-      const remoteId = typeof r.id === "string" ? r.id : "";
-      if (!remoteId) continue;
-      // Skip duplicating an item that already maps to a richer interactive scenario entry
-      if (this.resolveLocalEntry(remoteId)) continue;
-      const titleStr = typeof r.title === "string" ? r.title : remoteId;
-      const locTitles =
-        r.localizedTitles && typeof r.localizedTitles === "object"
-          ? (r.localizedTitles as Record<string, string>)
-          : { "zh-CN": titleStr, en: titleStr };
-      const actions = Array.isArray(r.allowedActions)
-        ? (r.allowedActions as CatalogEntryDetail["allowedActions"])
-        : ["view_source"];
-      const lic =
-        r.license && typeof r.license === "object"
-          ? (r.license as CatalogEntryDetail["license"])
-          : {
-              reusePolicy: "index_only" as const,
-              indexAllowed: true,
-              redistributeOriginalAllowed: false,
-              templateReuseAllowed: false,
-              derivativeAllowed: false,
-              translationAllowed: true,
-              officialIntakeAuthorized: false,
-            };
-      this.catalogMap.set(remoteId, {
-        id: remoteId,
-        title: titleStr,
-        originalTitle: titleStr,
-        localizedTitles: locTitles,
-        code: typeof r.code === "string" ? r.code : undefined,
-        country: typeof r.country === "string" ? r.country : "GLOBAL",
-        category: typeof r.category === "string" ? r.category : "general",
-        kind: (typeof r.kind === "string" ? r.kind : "form_page") as CatalogEntryDetail["kind"],
-        lang: typeof r.lang === "string" ? r.lang : "en",
-        applicableYear: typeof r.applicableYear === "number" ? r.applicableYear : undefined,
-        publisher: typeof r.publisher === "string" ? r.publisher : "Public Registry",
-        sourceUrl: typeof r.sourceUrl === "string" ? r.sourceUrl : undefined,
-        sourceOrigin: typeof r.sourceOrigin === "string" ? r.sourceOrigin : "catalog",
-        version: typeof r.version === "string" ? r.version : "1.0.0",
-        reviewStatus: (typeof r.reviewStatus === "string" ? r.reviewStatus : "verified") as CatalogEntryDetail["reviewStatus"],
-        officialAffiliation: false,
-        license: lic,
-        allowedActions: actions as CatalogEntryDetail["allowedActions"],
-        updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : new Date().toISOString(),
-        aliases: [remoteId, ...(typeof r.code === "string" ? [r.code] : [])],
-        purpose: {
-          "zh-CN": `${titleStr}（全球公开目录核验索引条目）。`,
-          en: `${titleStr} (Verified Global Public Form Registry entry).`,
-          ja: `${titleStr}（グローバル公開フォーム索引）。`,
-          es: `${titleStr} (Registro público verificado).`,
-        },
-        audience: {
-          "zh-CN": "相关事项申请人与经办准备人员",
-          en: "Applicants and document preparers",
-          ja: "申請者および準備担当者",
-          es: "Solicitantes y preparadores",
-        },
-        requiredMaterials: [],
-        fillingSteps: [],
-        commonMistakes: [],
-        versionHistory: [
-          {
-            version: typeof r.version === "string" ? r.version : "1.0.0",
-            date: new Date().toISOString().slice(0, 10),
-            status: "current",
-            summary: {
-              "zh-CN": "D1 全球目录在线核验版本",
-              en: "Live D1 verified catalog entry",
-              ja: "D1 オンライン検証版",
-              es: "Versión verificada en D1",
-            },
-          },
-        ],
-        relatedIds: [],
-      });
+  private ingestRemoteItem(raw: unknown, requestedId?: string): CatalogEntryDetail | null {
+    const r = record(raw);
+    const id = text(r.id);
+    if (!id || (requestedId !== undefined && requestedId !== id)) return null;
+
+    // A remote index row cannot replace a bundled interactive definition.
+    const bundled = SYNTHETIC_CATALOG_ITEMS.some((item) => item.id === id);
+    if (r.reviewStatus !== "verified" && r.reviewStatus !== "historical") {
+      if (!bundled) this.catalogMap.delete(id);
+      return null;
     }
+    if (bundled) return this.resolveLocalEntry(id);
+
+    const title = text(r.title) ?? id;
+    const lang = typeof r.lang === "string" && LANGUAGE_TAG.test(r.lang) ? r.lang : "en";
+    const titles = localized(r.localizedTitles, lang);
+    const code = text(r.code);
+    const sourceUrl = sourceLink(r.sourceUrl);
+    const license = remoteLicense(r.license);
+    const actions = strings(r.allowedActions);
+    const note = localized(r.evidenceNote, lang);
+    const allowedActions = CATALOG_ALLOWED_ACTIONS.filter((action) => {
+      if (!actions.includes(action)) return false;
+      if (action === "view_source") return !!sourceUrl;
+      if (action === "download_blank") return license.redistributeOriginalAllowed || license.templateReuseAllowed;
+      if (action === "clone_local") return license.templateReuseAllowed;
+      if (action === "official_intake") return license.officialIntakeAuthorized;
+      return true;
+    });
+
+    const item: CatalogEntryDetail = {
+      id,
+      title,
+      originalTitle: text(r.originalTitle) ?? title,
+      localizedTitles: Object.keys(titles).length ? titles : { [lang]: title },
+      code,
+      country: text(r.country) ?? "GLOBAL",
+      countryZh: text(r.countryZh),
+      countryEn: text(r.countryEn),
+      category: text(r.category) ?? "general",
+      kind: CATALOG_ENTRY_KINDS.find((kind) => kind === r.kind) ?? "form_page",
+      lang,
+      applicableYear: typeof r.applicableYear === "number" && Number.isInteger(r.applicableYear) ? r.applicableYear : undefined,
+      publisher: text(r.publisher),
+      sourceUrl,
+      sourceOrigin: text(r.sourceOrigin) ?? "",
+      version: text(r.version) ?? "",
+      reviewStatus: r.reviewStatus,
+      officialAffiliation: false,
+      license,
+      allowedActions,
+      checkedAt: catalogDate(r.checkedAt),
+      updatedAt: catalogDate(r.updatedAt) ?? "",
+      aliases: [...new Set([id, ...(code ? [code] : []), ...strings(r.aliases)])],
+      purpose: localized(r.purpose, lang),
+      audience: localized(r.audience, lang),
+      requiredMaterials: guidance(r.requiredMaterials, lang),
+      fillingSteps: guidance(r.fillingSteps, lang),
+      commonMistakes: guidance(r.commonMistakes, lang),
+      versionHistory: historyEntries(r.versionHistory, lang),
+      relatedIds: strings(r.relatedIds),
+      isDeprecated: r.isDeprecated === true,
+      evidenceNote: Object.keys(note).length ? note : undefined,
+      fileFormat: text(r.fileFormat),
+      estimatedBytes: typeof r.estimatedBytes === "number" && Number.isSafeInteger(r.estimatedBytes) && r.estimatedBytes >= 0
+        ? r.estimatedBytes : undefined,
+      simulationScenarioId: SIMULATION_SCENARIO_IDS.find((key) => key === r.simulationScenarioId),
+    };
+    this.catalogMap.set(id, item);
+    return item;
   }
 
   /**
@@ -335,7 +416,7 @@ export class CatalogClient {
         if (res.ok) {
           const json = (await res.json()) as { items?: unknown[] };
           if (Array.isArray(json.items)) {
-            this.ingestRemoteItems(json.items);
+            for (const raw of json.items) this.ingestRemoteItem(raw);
             dataSource = "live_http";
             this.state.lastSyncAt = new Date().toISOString();
           }
@@ -377,9 +458,10 @@ export class CatalogClient {
           { headers: { accept: "application/json" } },
         );
         if (res.ok) {
-          const json = (await res.json()) as { item?: unknown };
-          if (json?.item) this.ingestRemoteItems([json.item]);
-          return { item: this.resolveLocalEntry(id), dataSource: "live_http" };
+          // The public API returns the entry directly. Some mirrors wrap it in { item }.
+          const json = record(await res.json());
+          const item = this.ingestRemoteItem("item" in json ? json.item : json, id);
+          return { item: structuredClone(item), dataSource: "live_http" };
         }
       } catch {
         // Fallback cleanly to local detail
