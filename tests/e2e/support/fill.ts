@@ -30,6 +30,21 @@ export async function chooseOption(group: Locator, value: string): Promise<void>
 }
 
 export async function switchLanguage(page: Page, locale: string): Promise<void> {
-  await chooseOption(page.getByTestId("language-switcher"), locale);
+  const control = page.getByTestId("language-switcher");
+  await expect(control).toBeVisible();
+  if (await control.evaluate((el) => el.tagName === "SELECT")) {
+    await expect(control).toHaveRole("combobox");
+    await control.selectOption({ value: locale });
+  } else {
+    // Applicant pages still expose the selected language as a radio button.
+    await chooseOption(control, locale);
+  }
+  await expect(selectedLanguage(page)).toHaveValue(locale);
   await expect(page.locator("html")).toHaveAttribute("lang", locale);
+}
+
+/** Either the native select or exactly one checked option in the applicant shell. */
+export function selectedLanguage(page: Page): Locator {
+  const control = page.getByTestId("language-switcher");
+  return control.and(page.getByRole("combobox")).or(control.getByRole("radio", { checked: true }));
 }

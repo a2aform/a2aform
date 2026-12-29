@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { switchLanguage } from "../support/fill";
+import { selectedLanguage, switchLanguage } from "../support/fill";
 import { requireReachable, requireTarget } from "../support/fixtures";
 import { storageStateFor } from "../support/auth";
 
@@ -50,7 +50,7 @@ test.describe("Document language follows the active language", () => {
             // The form not-found page has no language switcher; its heading shows the active language.
             await expect(page.getByTestId("form-unavailable").getByRole("heading", { level: 1 })).toHaveText(pg.text[l]);
           } else {
-            await expect(page.getByTestId("language-switcher").getByRole("radio", { checked: true })).toHaveValue(l);
+            await expect(selectedLanguage(page)).toHaveValue(l);
           }
           await expect.poll(() => htmlLang(page), { message: `${pg.path} ?lang=${l}` }).toBe(l);
         }
@@ -86,7 +86,7 @@ test.describe("Document language follows the active language", () => {
       await switchLanguage(page, "ja");
       await expect.poll(() => htmlLang(page)).toBe("ja");
       await page.goto(pg.path);
-      await expect(page.getByTestId("language-switcher").getByRole("radio", { checked: true })).toHaveValue("ja");
+      await expect(selectedLanguage(page)).toHaveValue("ja");
       await expect.poll(() => htmlLang(page), { message: `${pg.path} reload with saved ja` }).toBe("ja");
       // ?lang= still wins over the saved preference.
       await page.goto(`${pg.path}?lang=es`);
