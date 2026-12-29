@@ -147,7 +147,10 @@ describe("Opt-in public email sign-in", () => {
   it("rejects cross-site posts, duplicate fields, malformed input and client-supplied roles", async t => {
     const {open,post,messages}=setup(t);
     const form=await open();
-    for (const headers of [{origin:"https://elsewhere.example.org"},{"sec-fetch-site":"cross-site"},{cookie:""},{host:"elsewhere.example.org"}]) {
+    const badHeaders: Record<string, string>[] = [
+      {origin:"https://elsewhere.example.org"}, {"sec-fetch-site":"cross-site"}, {cookie:""}, {host:"elsewhere.example.org"},
+    ];
+    for (const headers of badHeaders) {
       assert.equal((await post(form,{email},{headers}))?.status,403);
     }
     assert.equal((await post(form,{email,csrf:randomKey()}))?.status,403);
