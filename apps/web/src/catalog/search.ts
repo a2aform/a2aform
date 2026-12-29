@@ -19,7 +19,7 @@ interface IntentRule {
 
 const MULTILINGUAL_INTENT_RULES: IntentRule[] = [
   {
-    triggers: ["我要办理美国旅游签证", "美国旅游签证", "美国签证", "美签", "非移民签证", "ustouristvisa", "usvisa", "ds160", "アメリカビザ", "visaestadosunidos"],
+    triggers: ["去美国旅游", "赴美旅游", "visitingtheus", "米国へ観光", "viajaraeeuu", "我要办理美国旅游签证", "美国旅游签证", "美国签证", "美签", "非移民签证", "ustouristvisa", "usvisa", "ds160", "アメリカビザ", "visaestadosunidos"],
     expandedTokens: ["ds160", "usds160", "visa", "美国签证"],
   },
   {
@@ -35,7 +35,7 @@ const MULTILINGUAL_INTENT_RULES: IntentRule[] = [
     expandedTokens: ["cncivilloan", "中国法院", "民间借贷", "court"],
   },
   {
-    triggers: ["新员工入职", "员工入职表", "员工入职", "公司入职", "新人入职", "人事入职", "employeeonboarding", "onboarding", "入社手続き", "incorporacion"],
+    triggers: ["入职表怎么填", "startinganewjob", "empezaruntrabajo", "新员工入职", "员工入职表", "员工入职", "公司入职", "新人入职", "人事入职", "employeeonboarding", "onboarding", "入社手続き", "incorporacion"],
     expandedTokens: ["onboarding", "hronboard01", "新员工入职"],
   },
   {

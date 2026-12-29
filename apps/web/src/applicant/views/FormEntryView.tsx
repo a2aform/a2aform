@@ -1,3 +1,4 @@
+import { msg } from "../../catalog/assist/words";
 import React, { useState } from "react";
 import { AiHandoffModal } from "../../catalog/AiHandoffModal";
 import { useI18n } from "../../i18n";
@@ -85,7 +86,7 @@ export function FormEntryView({
                 </Button>
                 <Button variant="secondary" onClick={() => setAiModalOpen(true)}>
                   <IconSparkles size={14} />
-                  <span>AI / MCP</span>
+                  <span>{msg(locale)("ai")}</span>
                 </Button>
               </div>
             }

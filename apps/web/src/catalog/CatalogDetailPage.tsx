@@ -1,3 +1,6 @@
+import { msg } from "./assist/words";
+import { interpret } from "./assist/interpret";
+import { Guide } from "./assist/Guide";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   LOCALE_NATIVE_NAMES,
@@ -109,6 +112,9 @@ function CatalogDetailPageInner({
 
   const title = resolveLocalizedText(item.localizedTitles ?? item.title, locale).text;
   const purpose = resolveLocalizedText(item.purpose, locale).text;
+  const advice = !item.requiredMaterials.length && !item.fillingSteps.length && !item.commonMistakes.length &&
+    item.reviewStatus === "verified" && !item.isDeprecated && item.sourceUrl
+      ? interpret(item.sourceUrl, locale) : undefined;
   const audience = resolveLocalizedText(item.audience, locale).text;
   const isFav = snapshot.favorites.includes(item.id);
   const relatedItems = item.relatedIds
@@ -196,7 +202,7 @@ function CatalogDetailPageInner({
         <div className="a2a-row">
           <Button variant="ghost" size="sm" onClick={() => setAiModalOpen(true)}>
             <IconSparkles size={14} />
-            <span>AI / MCP</span>
+            <span>{msg(locale)("ai")}</span>
           </Button>
           <Button
             variant="secondary"
@@ -227,9 +233,9 @@ function CatalogDetailPageInner({
       {/* Header & Actions */}
       <Card>
         <div className="a2a-stack">
-          <ResourceStatusBadges item={item} compact={false} />
+          <ResourceStatusBadges item={item} compact />
           <h1>{title}</h1>
-          <p>{purpose}</p>
+          {purpose && purpose!==title && <p>{purpose}</p>}
           <p className="a2a-small">
             {t("catalog.detail.uiVsSourceLang", {
               uiLang: LOCALE_NATIVE_NAMES[locale],
@@ -241,7 +247,7 @@ function CatalogDetailPageInner({
             <AlertBanner
               tone="danger"
               title={t("catalog.detail.historicalWarning", {
-                year: item.applicableYear ?? 2023,
+                year: item.applicableYear ?? "—",
               })}
             />
           ) : null}
@@ -261,7 +267,7 @@ function CatalogDetailPageInner({
             <p className="a2a-small a2a-mono">
               {t("catalog.detail.downloadDisclosure", {
                 format: item.fileFormat ?? "a2aform.template.v1+json",
-                size: formatBytes(item.estimatedBytes ?? 14336),
+                size: item.estimatedBytes == null ? "—" : formatBytes(item.estimatedBytes),
                 source: item.sourceOrigin,
                 license: item.license.spdxId ?? item.license.reusePolicy,
                 version: item.version,
@@ -278,6 +284,9 @@ function CatalogDetailPageInner({
               onDownload={handleDownload}
               onClone={handleClone}
             />
+            {!item.definition && !item.isDeprecated && item.reviewStatus === "verified" && (
+              <Button variant="secondary" onClick={() => navigatePath("/", onNavigate)}>{msg(locale)("assist")}</Button>
+            )}
             {item.definition && (
               <Button variant="ghost" onClick={() => {
                 const prep = document.getElementById("catalog-preparation");
@@ -294,10 +303,17 @@ function CatalogDetailPageInner({
       {statusMsg ? <AlertBanner tone="success" role="status" title={statusMsg} /> : null}
       {errorMsg ? <AlertBanner tone="danger" role="alert" title={errorMsg} /> : null}
 
+      {advice && advice.items.length > 0 && (
+        <Card><div className="help-root">
+          <Guide result={{ ...advice, sourceUrl: undefined, scenarioId: undefined, query: "" }}
+            showTitle={false} go={to=>navigatePath(to,onNavigate)}/>
+        </div></Card>
+      )}
+
       {/* Materials, Steps, Common Mistakes */}
       {(item.requiredMaterials.length > 0 || item.fillingSteps.length > 0 || item.commonMistakes.length > 0) && (
         <div className="a2a-grid-3">
-          <Card title={t("catalog.detail.materials")}>
+          {item.requiredMaterials.length > 0 && <Card title={t("catalog.detail.materials")}>
             <ul style={{ margin: 0, paddingLeft: "20px" }}>
               {item.requiredMaterials.map((m, idx) => (
                 <li key={idx} className="a2a-small" style={{ marginBottom: "6px" }}>
@@ -305,8 +321,8 @@ function CatalogDetailPageInner({
                 </li>
               ))}
             </ul>
-          </Card>
-          <Card title={t("catalog.detail.steps")}>
+          </Card>}
+          {item.fillingSteps.length > 0 && <Card title={t("catalog.detail.steps")}>
             <ol style={{ margin: 0, paddingLeft: "20px" }}>
               {item.fillingSteps.map((s, idx) => (
                 <li key={idx} className="a2a-small" style={{ marginBottom: "6px" }}>
@@ -314,8 +330,8 @@ function CatalogDetailPageInner({
                 </li>
               ))}
             </ol>
-          </Card>
-          <Card title={t("catalog.detail.mistakes")}>
+          </Card>}
+          {item.commonMistakes.length > 0 && <Card title={t("catalog.detail.mistakes")}>
             <ul style={{ margin: 0, paddingLeft: "20px" }}>
               {item.commonMistakes.map((m, idx) => (
                 <li key={idx} className="a2a-small" style={{ marginBottom: "6px" }}>
@@ -323,7 +339,7 @@ function CatalogDetailPageInner({
                 </li>
               ))}
             </ul>
-          </Card>
+          </Card>}
         </div>
       )}
 
@@ -377,7 +393,8 @@ function CatalogDetailPageInner({
         </Card>
       ) : null}
 
-      {/* Metadata & License Rights Scope */}
+      <details className="help-meta">
+      <summary>{t("catalog.detail.overview")} · {t("catalog.detail.licenseMatrix")}</summary>
       <div className="a2a-grid-2">
         <Card title={t("catalog.detail.overview")}>
           <dl className="a2a-dl">
@@ -460,7 +477,7 @@ function CatalogDetailPageInner({
       </div>
 
       {/* Version History & Diff */}
-      <Card title={t("catalog.detail.versions")}>
+      {item.versionHistory.length > 0 && <Card title={t("catalog.detail.versions")}>
         <div className="a2a-stack">
           {item.versionHistory.map((ver) => (
             <div key={ver.version} className="a2a-stack" style={{ gap: "6px" }}>
@@ -492,7 +509,8 @@ function CatalogDetailPageInner({
             </div>
           ))}
         </div>
-      </Card>
+      </Card>}
+      </details>
 
       {/* Related Templates & Linked Guides */}
       {relatedItems.length > 0 ? (
