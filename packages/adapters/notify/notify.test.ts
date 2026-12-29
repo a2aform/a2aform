@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { configuredMailProvider, type MailProviderEnv } from "./mail.ts";
 import {
   LOCALES,
   NOTIFICATION_KINDS,
@@ -136,4 +137,113 @@ test("MockMailInbox captures local test mail per recipient without external netw
   assert.equal(inbox.all().length, 1);
   inbox.clear();
   assert.equal(inbox.all().length, 0);
+});
+
+const from = "notify@example.invalid";
+const notification = {
+  eventId: "out_test-1",
+  to: "applicant+test@example.invalid",
+  subject: "请补充材料",
+  text: "请登录办理。\nhttps://forms.example.invalid/f/test",
+};
+
+test("real mail requires an explicit, complete provider configuration and never falls back to another service", async () => {
+  let sent = 0;
+  const EMAIL = { async send() { sent++; return { messageId: "unexpected" }; } };
+  const defaults = { EMAIL, RESEND_API_KEY: "test-only", EMAIL_FROM: from };
+  const configs: MailProviderEnv[] = [
+    {}, defaults, { ...defaults, EMAIL_PROVIDER: "unknown" },
+    { ...defaults, EMAIL_PROVIDER: "cloudflare", EMAIL: undefined },
+    { ...defaults, EMAIL_PROVIDER: "resend", RESEND_API_KEY: " " },
+    { ...defaults, EMAIL_PROVIDER: "cloudflare", EMAIL_FROM: from + "\nBcc: other@example.invalid" },
+    { ...defaults, EMAIL_PROVIDER: "resend", EMAIL_ALLOWED_RECIPIENTS: "" },
+    { ...defaults, EMAIL_PROVIDER: "cloudflare", EMAIL_ALLOWED_RECIPIENTS: "invalid," + notification.to },
+  ];
+  for (const config of configs) {
+    const provider = configuredMailProvider(config, async () => { sent++; return Response.json({ id: "unexpected" }); });
+    assert.equal(provider.name, "disabled");
+    assert.equal((await provider.send(notification)).outcome, "FAILED");
+  }
+  assert.equal(sent, 0);
+});
+
+test("Cloudflare sends one structured plaintext message only to an allowed single recipient", async () => {
+  const calls: unknown[] = [];
+  const provider = configuredMailProvider({
+    EMAIL_PROVIDER: "cloudflare",
+    EMAIL_FROM: from,
+    EMAIL_ALLOWED_RECIPIENTS: "reviewer@example.invalid, " + notification.to,
+    EMAIL: { async send(message) { calls.push(message); return { messageId: "cf-1" }; } },
+  });
+  for (const change of [
+    { to: "other@example.invalid" }, { to: notification.to + ",other@example.invalid" },
+    { subject: "title\nBcc: other@example.invalid" }, { eventId: "bad\nkey" },
+  ]) {
+    const result = await provider.send({ ...notification, ...change });
+    assert.equal(result.outcome, "FAILED");
+    assert.equal(result.retryable, false);
+  }
+  const { subject, text, to } = notification;
+  assert.deepEqual(await provider.send(notification), { outcome: "SENT", providerMessageId: "cf-1" });
+  assert.deepEqual(calls, [{ from, to, subject, text }]);
+  assert.equal(await provider.lookup(notification.eventId), "UNKNOWN");
+});
+
+test("Cloudflare errors never include raw provider messages or trigger speculative delivery retries", async () => {
+  for (const [code, retry] of [
+    ["E_RECIPIENT_NOT_ALLOWED", false], ["E_RATE_LIMIT_EXCEEDED", true],
+    ["E_INTERNAL_SERVER_ERROR", null], ["unexpected", null], ["empty-result", null],
+  ] as const) {
+    const provider = configuredMailProvider({
+      EMAIL_PROVIDER: "cloudflare", EMAIL_FROM: from,
+      EMAIL: { async send() {
+        if (code === "empty-result") return { messageId: "" };
+        throw Object.assign(new Error(notification.to), { code });
+      } },
+    });
+    const result = await provider.send(notification);
+    assert.equal(result.outcome, retry === null ? "UNKNOWN" : "FAILED");
+    if (result.outcome === "FAILED") assert.equal(result.retryable, retry);
+    assert.ok(!JSON.stringify(result).includes(notification.to));
+  }
+});
+
+test("Resend pins the endpoint, never follows redirects and reuses the event idempotency key", async () => {
+  const calls: Request[] = [];
+  const provider = configuredMailProvider({
+    EMAIL_PROVIDER: "resend", EMAIL_FROM: from, RESEND_API_KEY: "test-only",
+  }, async (url, init) => {
+    calls.push(new Request(url, init));
+    return Response.json({ id: "resend-1" });
+  });
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(await provider.send(notification), { outcome: "SENT", providerMessageId: "resend-1" });
+  }
+  assert.equal(calls.length, 2);
+  const { to, subject, text } = notification;
+  for (const req of calls) {
+    assert.equal(req.method, "POST");
+    assert.equal(req.url, "https://api.resend.com/emails");
+    assert.equal(req.redirect, "error");
+    assert.equal(req.headers.get("authorization"), "Bearer test-only");
+    assert.equal(req.headers.get("idempotency-key"), notification.eventId);
+    assert.deepEqual(await req.json(), { from, to: [to], subject, text });
+  }
+  assert.equal(await provider.lookup(notification.eventId), "UNKNOWN");
+});
+
+test("Resend retries explicit throttling only; ambiguous responses require reconciliation", async () => {
+  for (const [status, retry] of [[429, true], [422, false], [401, false], [0, null], [200, null],
+    [204, null], [307, null], [408, null], [409, null], [502, null]] as const) {
+    const provider = configuredMailProvider({
+      EMAIL_PROVIDER: "resend", EMAIL_FROM: from, RESEND_API_KEY: "test-only",
+    }, async () => {
+      if (status === 0) throw new Error(notification.to);
+      return new Response(status === 204 ? null : notification.to, { status });
+    });
+    const result = await provider.send(notification);
+    assert.ok(!JSON.stringify(result).includes(notification.to));
+    assert.equal(result.outcome, retry === null ? "UNKNOWN" : "FAILED");
+    if (result.outcome === "FAILED") assert.equal(result.retryable, retry);
+  }
 });

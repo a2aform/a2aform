@@ -128,3 +128,120 @@ export class HttpMailProvider implements MailProvider {
     }
   }
 }
+
+type PlainMail = Pick<OutgoingMail, "to" | "subject" | "text"> & { from: string };
+
+export interface MailProviderEnv {
+  EMAIL_PROVIDER?: string;
+  EMAIL_FROM?: string;
+  /** Native Workers send_email binding. */
+  EMAIL?: { send(message: PlainMail): Promise<{ messageId: string }> };
+  RESEND_API_KEY?: string;
+  /** If present, only these comma-separated mailboxes may receive mail. Empty or invalid lists disable delivery. */
+  EMAIL_ALLOWED_RECIPIENTS?: string;
+}
+
+function isMailbox(value: string): boolean {
+  // A single bare mailbox. Do not allow lists, display names or control characters.
+  return typeof value === "string" && value.length <= 254 &&
+    /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(value);
+}
+
+function accepted(id: unknown): SendResult {
+  return typeof id === "string" && id.trim()
+    ? { outcome: "SENT", providerMessageId: id }
+    : { outcome: "UNKNOWN", reason: "MISSING_MESSAGE_ID" };
+}
+
+// Treat only documented, definitive rejections as safe to classify. Never persist
+// provider exception text, which can contain the recipient or other personal data.
+function cloudflareFailure(error: unknown): SendResult {
+  const code = (error as { code?: unknown } | null)?.code;
+  switch (code) {
+    case "E_RATE_LIMIT_EXCEEDED":
+    case "E_EMAIL_SENDING_NOT_READY":
+      return { outcome: "FAILED", retryable: true, reason: code };
+    case "E_VALIDATION_ERROR":
+    case "E_SENDER_NOT_VERIFIED":
+    case "E_SENDER_DOMAIN_NOT_AVAILABLE":
+    case "E_SENDER_DOMAIN_NOT_CONFIGURED":
+    case "E_RECIPIENT_NOT_ALLOWED":
+    case "E_RECIPIENT_PLAN_RESTRICTED":
+    case "E_RECIPIENT_SUPPRESSED":
+    case "E_ACCOUNT_SUSPENDED":
+    case "E_DAILY_LIMIT_EXCEEDED":
+    case "E_CONTENT_TOO_LARGE":
+    case "E_DELIVERY_FAILED":
+      return { outcome: "FAILED", retryable: false, reason: code };
+    default:
+      return { outcome: "UNKNOWN", reason: "CLOUDFLARE_SEND_UNCERTAIN" };
+  }
+}
+
+async function sendResend(message: PlainMail, eventId: string, token: string, send: typeof fetch): Promise<SendResult> {
+  try {
+    const response = await send("https://api.resend.com/emails", {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        "idempotency-key": eventId,
+      },
+      body: JSON.stringify({ ...message, to: [message.to] }),
+    });
+    if (response.ok) return accepted((await response.json() as { id?: unknown } | null)?.id);
+    const status = response.status;
+    const reason = `HTTP_${status}`;
+    // A timeout, an in-flight request using this key, or a server error may follow acceptance.
+    if (status >= 400 && status < 500 && status !== 408 && status !== 409) {
+      return { outcome: "FAILED", retryable: status === 429, reason };
+    }
+    return { outcome: "UNKNOWN", reason };
+  } catch {
+    return { outcome: "UNKNOWN", reason: "RESEND_SEND_UNCERTAIN" };
+  }
+}
+
+/**
+ * Explicit opt-in only. A failed or ambiguous send never falls back to another provider.
+ * The outbox owns deduplication. Neither transport supports lookup by our event ID,
+ * so an expired sending lease must stay on hold until independently reconciled.
+ */
+export function configuredMailProvider(env: MailProviderEnv, fetchImpl: typeof fetch = fetch): MailProvider {
+  const from = env.EMAIL_FROM;
+  if (!from || !isMailbox(from)) return new DisabledMailProvider();
+  const recipients = env.EMAIL_ALLOWED_RECIPIENTS?.split(",").map((s) => s.trim().toLowerCase());
+  if (recipients && !recipients.every(isMailbox)) return new DisabledMailProvider();
+
+  const { EMAIL_PROVIDER: name, EMAIL: binding, RESEND_API_KEY: token } = env;
+  let deliver: (message: PlainMail, eventId: string) => Promise<SendResult>;
+  if (name === "cloudflare" && typeof binding?.send === "function") {
+    deliver = async (message) => {
+      try {
+        return accepted((await binding.send(message))?.messageId);
+      } catch (error) {
+        return cloudflareFailure(error);
+      }
+    };
+  } else if (name === "resend" && token && !/\s/.test(token)) {
+    deliver = (message, eventId) => sendResend(message, eventId, token, fetchImpl);
+  } else {
+    return new DisabledMailProvider();
+  }
+
+  return {
+    name,
+    async lookup() { return "UNKNOWN"; },
+    async send({ eventId, to, subject, text }) {
+      if (!isMailbox(to) || /[\r\n]/.test(subject) || !/^[A-Za-z0-9_.:/-]{1,256}$/.test(eventId)) {
+        return { outcome: "FAILED", retryable: false, reason: "INVALID_MAIL" };
+      }
+      if (recipients && !recipients.includes(to.toLowerCase())) {
+        return { outcome: "FAILED", retryable: false, reason: "RECIPIENT_NOT_ALLOWED" };
+      }
+      return deliver({ from, to, subject, text }, eventId);
+    },
+  };
+}
