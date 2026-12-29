@@ -136,6 +136,11 @@ export interface WorkerEnv {
   APP_ORIGIN?: string;
   /** Explicitly opt in to one-use institution invitations on HTTPS. */
   INVITE_LOGIN?: string;
+  /** Open sign-in via an expiring email code. The keyed digest secret is a Worker secret. */
+  EMAIL_LOGIN?: string;
+  EMAIL_LOGIN_SECRET?: string;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
   EMAIL_PROVIDER?: string;
   EMAIL_FROM?: string;
   EMAIL_ALLOWED_RECIPIENTS?: string;

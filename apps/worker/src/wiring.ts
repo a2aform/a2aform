@@ -72,6 +72,7 @@ import { parseDocumentText } from "../../../packages/adapters/extract/parse.ts";
 import { configuredMailProvider, StubMailProvider, type MailProvider } from "../../../packages/adapters/notify/mail.ts";
 import { localControls, localNow, LocalFakeDnsVerifier, configuredDomainVerifier } from "./round4.ts";
 import { handleIdentityRoutes, type IdentityWorkerDeps } from "./identity/routes.ts";
+import { handleEmailLogin } from "./identity/email-login.ts";
 import { handleInviteLogin } from "./identity/invite-login.ts";
 import { handleExtendedIdentityRoutes } from "./identity/authorization-hooks.ts";
 import { handleBuilderQuickPublish, handleDemoRoleRoutes } from "./demo-role-login.ts";
@@ -1064,7 +1065,13 @@ export function createIntegratedWorkerHandler(
       const method = rc.request.method.toUpperCase();
       const { store, domainService, sessionManager, deps } = buildIdentityStack(rc.env, rc.url);
 
-      if (rc.env.INVITE_LOGIN === "true" && (pathname === "/auth/login" || pathname === "/auth/invite")) {
+      if (rc.env.EMAIL_LOGIN === "true") {
+        if (pathname === "/auth/invite") return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+        if (pathname === "/auth/login" || pathname.startsWith("/auth/email/")) {
+          const res = await handleEmailLogin(rc.request, rc.env, deps);
+          if (res) return res;
+        }
+      } else if (rc.env.INVITE_LOGIN === "true" && (pathname === "/auth/login" || pathname === "/auth/invite")) {
         const invitation = await handleInviteLogin(rc.request, rc.env, deps);
         if (invitation) return invitation;
       }
@@ -1573,7 +1580,8 @@ export function createIntegratedWorkerHandler(
   };
 
   /**
-   * Resolves notification recipients from D1. Addresses come from tenant policy
+   * A verified sign-in mailbox takes precedence in email deployments.
+   * Other deployments resolve notification recipients from tenant policy
    * (policy_json.notificationEmails[principalId]); in APP_ENV=local only, a fictional
    * <principal>@<tenant>.example.invalid address is used so the stub mail provider can be observed.
    */
@@ -1605,12 +1613,22 @@ export function createIntegratedWorkerHandler(
       if (!principalId) return null;
       let policy: { notificationEmails?: Record<string, string>; defaultLocale?: string; publicOrigin?: string };
       try { policy = JSON.parse(c.policy_json || "{}"); } catch { policy = {}; }
-      let email = policy.notificationEmails?.[principalId];
+      const mailbox = env.EMAIL_LOGIN === "true" ? await db.prepare(
+        `SELECT m.email, m.locale FROM verified_emails m
+           JOIN principals p ON p.tenant_id=m.tenant_id AND p.principal_id=m.principal_id
+           JOIN tenants t ON t.tenant_id=m.tenant_id
+          WHERE m.tenant_id=?1 AND m.principal_id=?2 AND m.verified_at>0
+            AND t.enabled=1 AND p.disabled_at IS NULL AND p.kind='USER'`,
+      ).bind(row.tenantId, principalId).first<{ email: string; locale: string }>() : null;
+      // Never route a public applicant's message to a form-supplied or legacy fallback address.
+      const designatedStaff = aud === "REVIEWER" || aud === "SPECIALIST";
+      const policyAddress = env.EMAIL_LOGIN !== "true" || designatedStaff ? policy.notificationEmails?.[principalId] : undefined;
+      let email = mailbox?.email ?? policyAddress;
       if (!email && env.APP_ENV === "local") email = `${principalId}@${row.tenantId}.example.invalid`.toLowerCase();
       if (!email) return null;
       const origin = (policy.publicOrigin ?? env.APP_ORIGIN ?? "https://localhost").replace(/\/$/, "");
-      const path = aud === "REVIEWER" || aud === "SPECIALIST" ? "/staff/inbox" : `/f/${encodeURIComponent(c.slug)}`;
-      return { email, locale: policy.defaultLocale ?? null, organizationName: c.display_name, entryLink: origin + path };
+      const path = designatedStaff ? "/staff/inbox" : `/f/${encodeURIComponent(c.slug)}`;
+      return { email, recipientId: principalId, locale: mailbox?.locale ?? policy.defaultLocale ?? null, organizationName: c.display_name, entryLink: origin + path };
     },
   }) as RecipientDirectory;
   const defaultValidity: NotificationValidity = {
