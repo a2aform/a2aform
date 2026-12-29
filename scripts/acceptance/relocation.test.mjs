@@ -54,9 +54,18 @@ async function fixture(t, { marked = true, tamper = null } = {}) {
     return path;
   }
   const config = { ...optIn, A2AFORM_APPLICANT_STATE: await state("applicant"), A2AFORM_REVIEWER_STATE: await state("reviewer") };
-  const files = [];
+  const files = [], notifications = [], pending = [], queue = [];
+  db.raw.exec(`
+    INSERT INTO verified_emails (tenant_id,principal_id,email,locale,verified_at)
+      VALUES ('test','applicant','applicant@example.test','en',1),('test','reviewer','reviewer@example.test','zh-CN',1);
+    UPDATE tenants SET policy_json='{"notificationEmails":{"applicant":"old@example.test","reviewer":"other@example.test"}}'
+      WHERE tenant_id='test';
+  `);
   const env = {
-    APP_ENV: "production", DB: db, ENABLE_MCP: "true",
+    APP_ENV: "production", DB: db, ENABLE_MCP: "true", APP_ORIGIN: origin,
+    EMAIL_LOGIN: "true", EMAIL_LOGIN_SECRET: "s".repeat(43), EMAIL_PROVIDER: "cloudflare", EMAIL_FROM: "forms@example.test",
+    NOTIFY_QUEUE: { async send(body) { queue.push(body); } },
+    EMAIL: { async send(message) { notifications.push(message); return { messageId: crypto.randomUUID() }; } },
     FILES: { async put(_key, bytes) { files.push(bytes); } },
     ASSETS: { async fetch() { return new Response("<html></html>", { headers: { "content-type": "text/html" } }); } },
   };
@@ -72,11 +81,15 @@ async function fixture(t, { marked = true, tamper = null } = {}) {
     } else {
       assert.equal(req.headers.has("authorization"), false);
     }
-    const result = await worker.fetch(req, env, { waitUntil() {}, passThroughOnException() {} });
+    const result = await worker.fetch(req, env, { waitUntil(p) { pending.push(p); }, passThroughOnException() {} });
+    await Promise.all(pending.splice(0));
+    if (queue.length) await worker.queue({ queue: "notify", messages: queue.splice(0).map(body => ({
+      body, ack() {}, retry() { assert.fail("unexpected retry"); },
+    })) }, env, {});
     if (tamper) return tamper(url, result);
     return result;
   };
-  return { db, files, logs, config, exercise: () => run(link, config, fetchImpl, (s) => logs.push(s)) };
+  return { db, files, logs, config, notifications, exercise: () => run(link, config, fetchImpl, (s) => logs.push(s)) };
 }
 
 test("wrong link, wrong host, no opt-in, or excessive pause fail before any request", async () => {
@@ -134,6 +147,14 @@ test("private relocation through production Worker routes, local D1 and in-memor
   ]);
   assert.doesNotMatch(f.logs.join("\n"), /__Host-|Bearer|a2a_at_|\?|https?:|ZL-|applicant|reviewer|rcpt_|cf_|%PDF/);
   assert.equal(f.files.length, 4);
+  const applicant = f.notifications.filter(m => m.to === "applicant@example.test");
+  const reviewer = f.notifications.filter(m => m.to === "reviewer@example.test");
+  assert.equal(f.notifications.length, 6);
+  assert.equal(applicant.length, 4);
+  assert.equal(reviewer.length, 2);
+  for (const m of applicant) assert.ok(m.text.includes(link) && !m.text.includes("/staff/"));
+  for (const m of reviewer) assert.ok(m.text.includes(origin + "/staff/inbox"));
+  assert.doesNotMatch(JSON.stringify(f.notifications), /ZL-|Synthetic Applicant|__Host-|Acceptance Test Road/);
   const count = (sql) => f.db.raw.prepare(sql).get().n;
   assert.equal(count("SELECT COUNT(*) n FROM cases WHERE status='ACCEPTED'"), 1);
   assert.equal(count("SELECT COUNT(*) n FROM submissions"), 2);

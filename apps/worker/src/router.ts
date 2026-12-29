@@ -3,6 +3,7 @@ import {
   cryptoIdGenerator,
   errorResponse,
   jsonResponse,
+  isSupportedLocale,
   negotiateLocale,
   systemClock,
   type ClockPort,
@@ -15,6 +16,8 @@ import {
   type SubRouterContext,
   type WorkerEnv,
 } from "@a2aform/contracts";
+
+import { publicFormHtml } from "./agents/public-form.ts";
 
 export interface WorkerDeps {
   /** G02: identity & multi-tenant principal resolver */
@@ -537,9 +540,14 @@ export function createWorkerHandler(
               if (ct.includes("text/html") && method === "GET") {
                 const html = applySpaHtmlLang(await assetRes.text(), spaLang);
                 const linkTag = formLinkTags(discoveryHref);
-                const injected = html.includes("</head>")
+                let injected = html.includes("</head>")
                   ? html.replace("</head>", `  ${linkTag}\n  </head>`)
                   : `${linkTag}\n${html}`;
+                if (formLinkMatch?.[1] && assetRes.ok && spaLang && isSupportedLocale(spaLang) && html.includes('<div id="root"></div>')) {
+                  const summary = await publicFormHtml({ ...rc, locale: spaLang }, formLinkMatch[1], deps.casesRoutes);
+                  headers.set("content-language", spaLang);
+                  if (summary) injected = injected.replace('<div id="root"></div>', () => `<div id="root">${summary}</div>`);
+                }
                 headers.delete("content-length");
                 headers.delete("etag");
                 return new Response(injected, {

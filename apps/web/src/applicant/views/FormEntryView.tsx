@@ -1,12 +1,11 @@
-import { msg } from "../../catalog/assist/words";
 import React, { useState } from "react";
-import { AiHandoffModal } from "../../catalog/AiHandoffModal";
 import { useI18n } from "../../i18n";
 import { getAnonymousModeNotice } from "../../identity/anonymous-notice";
 import { AlertBanner, Button, Card, StatusBadge } from "../../ui";
-import { IconSparkles } from "../../ui/Icons";
-import type { ApplicantSession, CaseSummary, Manifest } from "../types";
+import { IconCheck, IconCopy } from "../../ui/Icons";
+import { copyText, publicFormLink } from "../form-link";
 import { isRelocationForm } from "../form-kind";
+import type { ApplicantSession, CaseSummary, Manifest } from "../types";
 
 export interface FormEntryViewProps {
   manifest: Manifest;
@@ -18,6 +17,13 @@ export interface FormEntryViewProps {
   onStartSelf: () => void;
   onStartExtract: () => void;
   onResumeCase: (caseSummary: CaseSummary) => void;
+}
+
+function casePriority({ status }: CaseSummary): number {
+  if (status === "NEEDS_INFO") return 0;
+  if (status === "AWAITING_CONFIRMATION") return 1;
+  if (status === "DRAFT") return 2;
+  return 3;
 }
 
 export function FormEntryView({
@@ -32,101 +38,140 @@ export function FormEntryView({
   onResumeCase,
 }: FormEntryViewProps): React.ReactElement {
   const { t, locale, formatDateTime, formatBytes } = useI18n();
-  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">("idle");
   const anonymousNotice = session.kind === "ANONYMOUS" ? getAnonymousModeNotice(locale) : null;
-  const activeCases = cases.filter((c) => c.status !== "WITHDRAWN");
-  const primaryActive = activeCases[0];
-  const pageUrl =
-    typeof window !== "undefined"
-      ? `${window.location.origin}/f/${manifest.slug}`
-      : `https://a2aform.com/f/${manifest.slug}`;
+  const activeCases = session.signedIn
+    ? cases.filter((c) => c.status !== "WITHDRAWN").sort((a, b) => casePriority(a) - casePriority(b))
+    : [];
+  const canAssist = !anonymousNotice && !manifest.paused && modelEnabled &&
+    manifest.visibility !== "private" && !manifest.isPrivate &&
+    (manifest.capabilities.mcp || manifest.capabilities.a2a);
+  const canPaste = modelEnabled && manifest.fields.some(
+    (f) => f.pasteAllowed && !f.webOnly && f.type !== "attachment" && f.type !== "group",
+  );
+  const copyLink = async () => {
+    const link = publicFormLink(window.location.href, manifest.slug);
+    if (link) setCopyState(await copyText(link, navigator) ? "copied" : "manual");
+  };
 
   return (
     <div className="a2a-stack-lg">
       <Card>
         <div className="a2a-stack">
+          <h1>{manifest.title}</h1>
+          <p>{manifest.purpose}</p>
           <p className="a2a-small">
             {t("entry.recipient", { name: manifest.recipient })}
             {manifest.verifiedDomain
               ? ` · ${t("entry.domain", { domain: manifest.verifiedDomain })}`
               : ""}
           </p>
-          <h1>{manifest.title}</h1>
-          <p>{manifest.purpose}</p>
-          <p className="a2a-small">{t("entry.storage")}</p>
-        </div>
 
-        {anonymousNotice ? (
-          <div data-testid="anonymous-mode-notice">
-            <AlertBanner tone="info" title={anonymousNotice.title}>
-              <p>{anonymousNotice.body}</p>
-              <p>{anonymousNotice.linkWarning}</p>
-            </AlertBanner>
+          {anonymousNotice ? (
+            <div data-testid="anonymous-mode-notice">
+              <AlertBanner tone="info" title={anonymousNotice.title}>
+                <p>{anonymousNotice.body}</p>
+                <p>{anonymousNotice.linkWarning}</p>
+              </AlertBanner>
+            </div>
+          ) : null}
+          {manifest.paused ? <AlertBanner tone="attention" title={t("entry.paused")} /> : null}
+          {!modelEnabled ? <AlertBanner tone="info" title={t("entry.modelDisabled")} /> : null}
+
+          <div className="a2a-row">
+            {canAssist ? (
+              <Button
+                data-testid="copy-form-link"
+                variant={activeCases.length ? "secondary" : "primary"}
+                onClick={() => void copyLink()}
+              >
+                {copyState === "copied" ? <IconCheck size={16} /> : <IconCopy size={16} />}
+                {t("entry.copyLink")}
+              </Button>
+            ) : null}
+            {!session.signedIn ? (
+              <Button variant={canAssist ? "secondary" : "primary"} onClick={onSignIn} loading={loading}>
+                {manifest.paused ? t("entry.signIn") : t("entry.signInToFill")}
+              </Button>
+            ) : !manifest.paused ? (
+              <>
+                <Button
+                  data-testid="start-case"
+                  variant={canAssist || activeCases.length ? "secondary" : "primary"}
+                  onClick={onStartSelf}
+                  loading={loading}
+                >
+                  {activeCases.length ? t("entry.newCase") : t("action.start")}
+                </Button>
+                {canPaste && !activeCases.length ? (
+                  <Button variant="ghost" onClick={onStartExtract} loading={loading}>
+                    {t("action.paste")}
+                  </Button>
+                ) : null}
+              </>
+            ) : null}
           </div>
-        ) : null}
+          {canAssist ? (
+            <div role="status" className="a2a-small">
+              {copyState === "manual" ? (
+                <label className="a2a-label">
+                  {t("catalog.action.copyManually")}
+                  <input
+                    readOnly
+                    className="a2a-input"
+                    value={publicFormLink(window.location.href, manifest.slug) ?? ""}
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
+                </label>
+              ) : copyState === "copied" ? t("entry.linkCopied") : t("entry.linkHint")}
+            </div>
+          ) : null}
 
-        {manifest.paused ? (
-          <AlertBanner tone="attention" title={t("entry.paused")} />
-        ) : null}
-
-        {!modelEnabled ? (
-          <AlertBanner tone="info" title={t("entry.modelDisabled")} />
-        ) : null}
-
-        {!session.signedIn ? (
-          <AlertBanner
-            tone="info"
-            title={t("entry.signIn")}
-            actions={
-              <div className="a2a-row" style={{ gap: "8px" }}>
-                <Button variant="primary" onClick={onSignIn} loading={loading}>
-                  {t("entry.signIn")}
-                </Button>
-                <Button variant="secondary" onClick={() => setAiModalOpen(true)}>
-                  <IconSparkles size={14} />
-                  <span>{msg(locale)("ai")}</span>
-                </Button>
-              </div>
-            }
-          >
-            <p>{t("entry.signInHint")}</p>
-          </AlertBanner>
-        ) : null}
+          <details>
+            <summary style={{ cursor: "pointer" }}>{t("entry.requirementsTitle")}</summary>
+            <dl className="a2a-dl">
+              {manifest.fields.map((field) => (
+                <React.Fragment key={field.key}>
+                  <dt className="a2a-dt">
+                    {field.label} ({field.required ? t("common.required") : t("common.optional")})
+                    {field.webOnly ? ` · ${t("field.webOnly")}` : ""}
+                  </dt>
+                  <dd className="a2a-dd">
+                    {field.help ? <p>{field.help}</p> : null}
+                    {field.type === "attachment" && field.acceptedMediaTypes && field.maxBytes ? (
+                      <p className="a2a-small">
+                        {t("editor.acceptedFormats", {
+                          formats: field.acceptedMediaTypes
+                            .map((m) => m.split("/")[1]?.toUpperCase() ?? m)
+                            .join(" / "),
+                          limit: formatBytes(field.maxBytes),
+                        })}
+                      </p>
+                    ) : null}
+                  </dd>
+                </React.Fragment>
+              ))}
+            </dl>
+            <p className="a2a-small">{t("entry.storage")}</p>
+          </details>
+        </div>
       </Card>
 
-      {session.signedIn && activeCases.length > 0 ? (
-        <Card
-          title={t("entry.existing")}
-          actions={
-            primaryActive ? (
-              <Button
-                variant="primary"
-                onClick={() => onResumeCase(primaryActive)}
-              >
-                {primaryActive.status === "NEEDS_INFO"
-                  ? t("action.provideInfo")
-                  : t("action.resume")}
-              </Button>
-            ) : undefined
-          }
-        >
+      {activeCases.length > 0 ? (
+        <Card title={t("nav.myCases")}>
           <div className="a2a-stack">
-            {activeCases.map((c) => (
-              <div
-                key={c.caseId}
-                className="a2a-row-between"
-                style={{
-                  padding: "12px",
-                  border: "1px solid var(--line-subtle)",
-                  borderRadius: "var(--radius)",
-                }}
-              >
+            {activeCases.map((c, index) => (
+              <div key={c.caseId} className="a2a-row-between">
                 <div className="a2a-stack" style={{ gap: "4px" }}>
                   <div className="a2a-row">
-                    <StatusBadge status={c.status} testId={null} label={c.status === "ACCEPTED" && !isRelocationForm(manifest) ? t("status.ACCEPTED.generic") : undefined} />
-                    <span className="a2a-mono" style={{ fontWeight: 600 }}>
-                      {t("case.identifier", { caseId: c.caseId })}
-                    </span>
+                    <StatusBadge
+                      status={c.status}
+                      testId={null}
+                      label={c.status === "ACCEPTED" && !isRelocationForm(manifest)
+                        ? t("status.ACCEPTED.generic")
+                        : undefined}
+                    />
+                    <span className="a2a-mono">{t("case.identifier", { caseId: c.caseId })}</span>
                   </div>
                   <p className="a2a-small a2a-tabular">
                     {t("common.formVersion", { formVersion: c.formVersion })} ·{" "}
@@ -135,111 +180,23 @@ export function FormEntryView({
                 </div>
                 <Button
                   data-testid={`resume-case-${c.caseId}`}
-                  variant={c.caseId === primaryActive?.caseId ? "primary" : "secondary"}
+                  variant={index === 0 ? "primary" : "secondary"}
                   size="sm"
                   onClick={() => onResumeCase(c)}
                 >
                   {c.status === "NEEDS_INFO"
                     ? t("action.provideInfo")
-                    : c.status === "DRAFT" || c.status === "AWAITING_CONFIRMATION"
-                      ? t("action.resume")
-                      : t("cases.open")}
+                    : c.status === "AWAITING_CONFIRMATION"
+                      ? t("action.requestConfirmation")
+                      : c.status === "DRAFT"
+                        ? t("action.resume")
+                        : t("cases.open")}
                 </Button>
               </div>
             ))}
           </div>
         </Card>
       ) : null}
-
-      {session.signedIn && !manifest.paused ? (
-        <Card title={t("entry.methodsTitle")}>
-          <div className="a2a-stack">
-            <div className="a2a-row-between">
-              <div className="a2a-stack" style={{ gap: "4px", flex: "1 1 240px" }}>
-                <strong>{t("action.self")}</strong>
-                <p className="a2a-small">{t("entry.selfDesc")}</p>
-              </div>
-              <Button
-                data-testid="start-case"
-                variant={activeCases.length === 0 ? "primary" : "secondary"}
-                onClick={onStartSelf}
-                loading={loading}
-              >
-                {activeCases.length === 0 ? t("action.start") : t("action.self")}
-              </Button>
-            </div>
-
-            <hr className="a2a-divider" />
-
-            <div className="a2a-row-between">
-              <div className="a2a-stack" style={{ gap: "4px", flex: "1 1 240px" }}>
-                <strong>{t("action.extract")}</strong>
-                <p className="a2a-small">{t("entry.extractDesc")}</p>
-              </div>
-              <Button
-                variant="secondary"
-                onClick={onStartExtract}
-                disabled={!modelEnabled}
-                loading={loading}
-              >
-                {t("action.extract")}
-              </Button>
-            </div>
-
-            {manifest.capabilities.mcp || manifest.capabilities.a2a ? (
-              <>
-                <hr className="a2a-divider" />
-                <div className="a2a-row-between">
-                  <div className="a2a-stack" style={{ gap: "4px", flex: "1 1 240px" }}>
-                    <strong>{t("action.assist")}</strong>
-                    <p className="a2a-small">{t("entry.assistDesc")}</p>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    onClick={() => setAiModalOpen(true)}
-                  >
-                    {t("action.assist")}
-                  </Button>
-                </div>
-              </>
-            ) : null}
-          </div>
-        </Card>
-      ) : null}
-
-      <Card title={t("entry.requirementsTitle")}>
-        <dl className="a2a-dl">
-          {manifest.fields.map((field) => (
-            <React.Fragment key={field.key}>
-              <dt className="a2a-dt">
-                {field.label} ({field.required ? t("common.required") : t("common.optional")})
-                {field.webOnly ? ` · ${t("field.webOnly")}` : ""}
-              </dt>
-              <dd className="a2a-dd">
-                <p>{field.help ?? ""}</p>
-                {field.type === "attachment" && field.acceptedMediaTypes && field.maxBytes ? (
-                  <p className="a2a-small">
-                    {t("editor.acceptedFormats", {
-                      formats: field.acceptedMediaTypes
-                        .map((m) => m.split("/")[1]?.toUpperCase() ?? m)
-                        .join(" / "),
-                      limit: formatBytes(field.maxBytes),
-                    })}
-                  </p>
-                ) : null}
-              </dd>
-            </React.Fragment>
-          ))}
-        </dl>
-      </Card>
-      <AiHandoffModal
-        open={aiModalOpen}
-        onClose={() => setAiModalOpen(false)}
-        pageUrl={pageUrl}
-        title={manifest.title}
-        purpose={manifest.purpose}
-        manifest={manifest}
-      />
     </div>
   );
 }

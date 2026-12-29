@@ -26,6 +26,7 @@ const suites = [
     "packages/adapters/identity/test/g02-authorization-and-security.test.ts",
     "apps/worker/src/identity/routes.test.ts",
     "apps/worker/src/identity/invite-login.test.ts",
+    "apps/worker/src/identity/email-login.test.ts",
     "apps/worker/src/identity/oauth-browser.test.ts",
     "apps/worker/src/identity/oauth-hardening.test.ts",
     "apps/worker/src/identity/authorization-hooks.test.ts",

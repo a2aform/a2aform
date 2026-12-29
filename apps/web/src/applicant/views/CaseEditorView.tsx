@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { resolveManualReviewFieldKey } from "../../../../../packages/forms/src/runtime.ts";
 import { useI18n } from "../../i18n";
 import { FieldLabel, focusField } from "../FieldControl";
+import { copyText } from "../form-link";
 import { grantPermissions } from "../grant-permissions";
 import {
   AlertBanner,
@@ -1227,34 +1228,6 @@ export function CaseEditorView({
         }
       >
         <p className="a2a-small">{t("paste.copyHint")}</p>
-        <div className="a2a-row-between">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              if (typeof navigator !== "undefined" && navigator.clipboard) {
-                void navigator.clipboard.writeText(pastePromptTemplate).catch(() => {});
-              }
-              setCopiedPrompt(true);
-              setTimeout(() => setCopiedPrompt(false), 1800);
-            }}
-          >
-            {copiedPrompt ? t("common.copied") : t("action.copyRequest")}
-          </Button>
-        </div>
-        <pre
-          className="a2a-mono a2a-small"
-          style={{
-            background: "var(--canvas)",
-            padding: "12px",
-            borderRadius: "var(--radius)",
-            margin: 0,
-            overflowX: "auto",
-          }}
-        >
-          {pastePromptTemplate}
-        </pre>
-
         <div className="a2a-field">
           <label className="a2a-label" htmlFor="paste-json-input">
             {t("paste.inputLabel")}
@@ -1264,7 +1237,10 @@ export function CaseEditorView({
             className="a2a-textarea a2a-mono"
             rows={5}
             value={pasteText}
-            onChange={(e) => setPasteText(e.target.value)}
+            onChange={(e) => {
+              setPasteText(e.target.value);
+              setPasteResult(null);
+            }}
           />
         </div>
 
@@ -1273,6 +1249,27 @@ export function CaseEditorView({
             {t("paste.parseAction")}
           </Button>
         </div>
+
+        <details>
+          <summary style={{ cursor: "pointer" }}>{t("paste.format")}</summary>
+          <pre
+            className="a2a-mono a2a-small"
+            style={{ background: "var(--canvas)", padding: "12px", overflowX: "auto" }}
+          >
+            {pastePromptTemplate}
+          </pre>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={async () => {
+              const copied = await copyText(pastePromptTemplate, navigator);
+              setCopiedPrompt(copied);
+              if (copied) setTimeout(() => setCopiedPrompt(false), 1800);
+            }}
+          >
+            {copiedPrompt ? t("common.copied") : t("action.copyRequest")}
+          </Button>
+        </details>
 
         {pasteResult ? (
           !pasteResult.valid ? (

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { I18nProvider, useI18n, type SupportedLocale } from "../i18n";
 import { CatalogI18nBridge } from "../catalog/CatalogI18nBridge";
-import { AlertBanner, AppShell } from "../ui";
+import { AlertBanner, AppShell, Button, Card } from "../ui";
 import { FixtureApplicantClient } from "./client";
 import type {
   AgentGrant,
@@ -99,11 +99,14 @@ function ApplicantAppInner({
   const [loading, setLoading] = useState(false);
   const [liveMsg, setLiveMsg] = useState("");
   const [topError, setTopError] = useState<string | null>(null);
+  const [signInRequired, setSignInRequired] = useState(false);
   // Set when the form manifest cannot be loaded, so the page does not stay on "Loading…".
   const [manifestError, setManifestError] = useState<{ notFound: boolean; message: string } | null>(null);
 
   const loadBootstrap = useCallback(async () => {
     setTopError(null);
+    // A confirmation URL has no form slug. Do not load an unrelated default form.
+    if (!confirmSlugResolvedRef.current && routeNameRef.current === "confirmation") return;
     let manifestFailure: unknown = null;
     const requestedSlug = slug;
     try {
@@ -132,6 +135,10 @@ function ApplicantAppInner({
       }
     } catch (err) {
       if (manifestFailure) {
+        if (manifestFailure instanceof ApplicantApiError && manifestFailure.status === 401) {
+          setSignInRequired(true);
+          return;
+        }
         // 404 covers unknown slugs and forms that are not published; the API answers both the same way.
         const notFound = manifestFailure instanceof ApplicantApiError && manifestFailure.status === 404;
         setManifestError({ notFound, message: manifestFailure instanceof Error ? manifestFailure.message : "" });
@@ -147,6 +154,13 @@ function ApplicantAppInner({
 
   // Hydrate activeConfirmation or activeCase on direct load / reload
   useEffect(() => {
+    const handleLoadFailure = (err: unknown) => {
+      if (err instanceof ApplicantApiError && err.status === 401) {
+        setSignInRequired(true);
+        return;
+      }
+      setTopError(err instanceof Error ? err.message : t("error.unknownResult"));
+    };
     if (route.name === "confirmation" && (!activeConfirmation || activeConfirmation.confirmationId !== route.confirmationId)) {
       void client.getConfirmation(route.confirmationId, locale).then((res) => {
         setActiveConfirmation(res.confirmation);
@@ -154,20 +168,19 @@ function ApplicantAppInner({
         if (res.manifest?.slug) updateSlug(res.manifest.slug);
         if (res.manifest) setManifest(res.manifest);
         confirmSlugResolvedRef.current = true;
-      }).catch((err) => {
-        setTopError(err instanceof Error ? err.message : t("error.unknownResult"));
-      });
+      }).catch(handleLoadFailure);
     } else if ((route.name === "editor" || route.name === "correction" || route.name === "status") && (!activeCase || activeCase.caseId !== route.caseId)) {
       void client.getCase(route.caseId, locale).then((full) => {
         setActiveCase(full);
         if (full.status === "NEEDS_INFO" && route.name !== "correction") {
           setRoute({ name: "correction", caseId: full.caseId });
+        } else if (full.status === "AWAITING_CONFIRMATION" && full.confirmation) {
+          setActiveConfirmation(full.confirmation);
+          setRoute({ name: "confirmation", confirmationId: full.confirmation.confirmationId });
         } else if ((full.status === "SUBMITTED" || full.status === "ACCEPTED" || full.status === "WITHDRAWN") && route.name !== "status") {
           setRoute({ name: "status", caseId: full.caseId });
         }
-      }).catch((err) => {
-        setTopError(err instanceof Error ? err.message : t("error.unknownResult"));
-      });
+      }).catch(handleLoadFailure);
     }
   }, [route, activeConfirmation, activeCase, client, locale]);
 
@@ -182,7 +195,7 @@ function ApplicantAppInner({
       targetPath = `/confirm/${encodeURIComponent(route.confirmationId)}${langParam ? `?lang=${encodeURIComponent(langParam)}` : ""}`;
     } else if (route.name === "editor" || route.name === "correction" || route.name === "status") {
       targetPath = `/f/${encodeURIComponent(slug)}?caseId=${encodeURIComponent(route.caseId)}${langSuffix}`;
-    } else if (route.name === "entry" && window.location.pathname.startsWith("/confirm/")) {
+    } else if (route.name === "entry" && (params.has("caseId") || window.location.pathname.startsWith("/confirm/"))) {
       targetPath = `/f/${encodeURIComponent(slug)}${langParam ? `?lang=${encodeURIComponent(langParam)}` : ""}`;
     }
     if (targetPath && window.location.pathname + window.location.search !== targetPath) {
@@ -232,6 +245,8 @@ function ApplicantAppInner({
     setLoading(true);
     try {
       const sess = await client.signIn();
+      // HTTP sign-in navigates to /auth/login and returns to this exact deep link.
+      if (!sess.signedIn) return;
       setSession(sess);
       const list = await client.listMyCases(slug, locale);
       setCases(list);
@@ -410,6 +425,21 @@ function ApplicantAppInner({
       },
     ];
   }, [session.signedIn, route.name, t]);
+
+  if (signInRequired) {
+    return (
+      <main className="a2a-main a2a-main-narrow">
+        <Card>
+          <h1>{t("entry.signInToContinue")}</h1>
+          <div className="a2a-row">
+            <Button variant="primary" data-testid="sign-in-to-continue" onClick={() => void handleSignIn()} loading={loading}>
+              {t("entry.signIn")}
+            </Button>
+          </div>
+        </Card>
+      </main>
+    );
+  }
 
   if (!manifest) {
     if (manifestError) {
