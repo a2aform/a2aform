@@ -1,285 +1,475 @@
-import React, { useMemo, useState } from "react";
-import { resolveLocalizedText, useI18n } from "../i18n";
-import { AlertBanner, Button } from "../ui";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
-  IconArrowRight, IconBookmark, IconCompass, IconFolder, IconGlobe, IconGrid, IconDownload, IconPlay, IconPlus, IconSliders, IconSparkles,
-} from "../ui/Icons";
-import { AiHandoffModal } from "./AiHandoffModal";
+  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  FileText,
+  LoaderCircle,
+  Paperclip,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import { useI18n } from "../i18n";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
-import { CatalogSearch } from "./CatalogSearch";
 import { ContributionModal } from "./ContributionModal";
-import { SearchWaves } from "./SearchWaves";
-import { TemplateSymbol } from "./TemplateSymbol";
-import { CATEGORIES, COUNTRIES, openDetail } from "./catalogLocation";
-import { getSharedCatalogClient, triggerBrowserDownload, type CatalogClient } from "./client";
-import { ALL_SIMULATION_SCENARIOS } from "./scenarios";
-import { buildSearchSuggestions } from "./search";
-import type { CatalogEntryDetail } from "./types";
+import { getSharedCatalogClient, type CatalogClient } from "./client";
+import { interpret } from "./assist/interpret";
+import { msg } from "./assist/words";
+import { Guide, PrivateHandoff } from "./assist/Guide";
+import { Paper } from "./assist/Paper";
+import { Draft } from "./assist/Draft";
+import { suggestFields } from "./assist/draftFields";
+import type { LocalDocument } from "./assist/document";
 
 export interface CatalogHomePageProps {
   onNavigate?: (to: string) => void;
   client?: CatalogClient;
 }
+type Session = { input: string; doc?: LocalDocument; scan?: boolean; sample?: boolean };
+type ErrorKey = "addInfo" | "large" | "bad" | "limit" | "locked" | "ocrBad";
 
-const QUICK_INTENTS = [
-  ["visa", "DS-160"], ["onboarding", "员工入职表"], ["tax", "1040"],
-  ["loan", "中国法院起诉状"], ["disclosure", "财产申报"],
-] as const;
-
-function CatalogHomePageInner({
-  onNavigate,
-  client: injectedClient,
-}: CatalogHomePageProps): React.ReactElement {
+function CatalogHomePageInner({ onNavigate, client: provided }: CatalogHomePageProps): ReactElement {
   const { locale, t } = useI18n();
-  const client = useMemo(() => injectedClient ?? getSharedCatalogClient(), [injectedClient]);
-  const [query, setQuery] = useState("");
-  const [contribOpen, setContribOpen] = useState(false);
-  const [aiModalOpen, setAiModalOpen] = useState(false);
-  const [snapshot, setSnapshot] = useState(() => client.getSnapshot());
-  const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
-  const [section, setSection] = useState<"featured" | "practice" | "recent">("featured");
-  const allItems = useMemo(
-    () => client.getAllLocalEntries(),
-    [client, snapshot.connectionMode, snapshot.installedTemplates],
+  const m = msg(locale);
+  const client = useMemo(() => provided ?? getSharedCatalogClient(), [provided]);
+  const snapshot = client.getSnapshot();
+  const [contribute, setContribute] = useState(false);
+  const [input, setInput] = useState("");
+  const [file, setFile] = useState<File>();
+  const [drag, setDrag] = useState(false);
+  const [busy, setBusy] = useState<"busy" | "ocr">();
+  const [error, setError] = useState<ErrorKey>();
+  const [session, setSession] = useState<Session>();
+  const [dirty, setDirty] = useState(false);
+  const [turn, setTurn] = useState(0);
+  const picker = useRef<HTMLInputElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const operation = useRef<AbortController | undefined>(undefined);
+  const inputText = session?.input ?? "";
+  const documentText = session?.doc?.text ?? "";
+  const result = useMemo(
+    () => interpret((inputText + "\n" + documentText).trim(), locale),
+    [inputText, documentText, locale],
   );
-  const suggestions = useMemo(
-    () => buildSearchSuggestions(allItems, query, locale, 5),
-    [allItems, query, locale],
+  const fields = useMemo(
+    () =>
+      session?.doc?.fields.length
+        ? session.doc.fields
+        : result.kind === "return" || (result.kind === "url" && !documentText)
+          ? []
+          : suggestFields(documentText || inputText),
+    [session, inputText, documentText, result.kind],
   );
-  const featured = allItems.filter((item) =>
-    item.kind === "template" && !item.isDeprecated && item.reviewStatus !== "historical",
-  ).slice(0, 6);
-  const recent = snapshot.recentlyViewed
-    .map((id) => allItems.find((item) => item.id === id))
-    .filter((item): item is CatalogEntryDetail => Boolean(item))
-    .slice(0, 6);
-  const go = (to: string) => navigatePath(to, onNavigate);
-  const search = (value: string) => {
-    const clean = value.trim();
-    if (clean) client.addSearchHistory(clean);
-    go(clean ? `/catalog?q=${encodeURIComponent(clean)}` : "/catalog");
-  };
+  const hasFields = fields.length > 0;
+  const go = (path: string) => navigatePath(path, onNavigate);
 
-  const download = (item: CatalogEntryDetail) => {
+  useEffect(() => () => operation.current?.abort(), []);
+  useEffect(() => {
+    if (!dirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, [dirty]);
+  const discard = () => !dirty || window.confirm(m("last"));
+  const reset = (clear: boolean) => {
+    if (!discard()) return;
+    operation.current?.abort();
+    setBusy(undefined);
+    setDirty(false);
+    setSession(undefined);
+    setError(undefined);
+    if (clear) {
+      setInput("");
+      setFile(undefined);
+    }
+    requestAnimationFrame(() => composer.current?.focus());
+  };
+  useEffect(() => {
+    const home = () => reset(true);
+    const guard = (ev: Event) => {
+      if (!discard()) ev.preventDefault();
+    };
+    window.addEventListener("assist:leaving", guard);
+    window.addEventListener("assist:home", home);
+    return () => {
+      window.removeEventListener("assist:home", home);
+      window.removeEventListener("assist:leaving", guard);
+    };
+  });
+  const view = (data: Session) => {
+    setDirty(false);
+    setSession(data);
+    setTurn((n) => n + 1);
+    requestAnimationFrame(() => {
+      window.scrollTo(0, 0);
+      body.current?.focus();
+    });
+  };
+  const select = (files: FileList | null) => {
+    if (!files?.length || busy) return;
+    setFile(undefined);
+    if (files.length !== 1) {
+      setError("limit");
+      return;
+    }
+    const f = files[0]!;
+    if (f.size > 12 * 1024 * 1024) {
+      setError("large");
+      return;
+    }
+    setError(undefined);
+    setFile(f);
+  };
+  const open = async () => {
+    if (busy) return;
+    const text = input.trim();
+    setError(undefined);
+    if (!text && !file) {
+      setError("addInfo");
+      composer.current?.focus();
+      return;
+    }
+    if (!file) {
+      if (text.startsWith("https://") && !/\s/.test(text)) {
+        try {
+          const u = new URL(text);
+          if (
+            u.origin === window.location.origin &&
+            !u.username &&
+            !u.password &&
+            /^\/(f|catalog|simulate)\/[a-zA-Z0-9_.-]+$/.test(u.pathname)
+          ) {
+            go(u.pathname);
+            return;
+          }
+        } catch {
+          /* a partial link can still be explained below */
+        }
+      }
+      view({ input: text });
+      return;
+    }
+    const ctl = new AbortController();
+    operation.current = ctl;
+    setBusy("busy");
+    let scan = false;
     try {
-      const rawJson = JSON.stringify(client.downloadSingleTemplate(item.id), null, 2);
-      client.importOfflinePack(rawJson);
-      triggerBrowserDownload(`${item.id}-v${item.version}.a2aform.json`, rawJson);
-      setSnapshot(client.getSnapshot());
-      setNotice({ error: false, text: t("catalog.detail.downloadedSuccess", { version: item.version }) });
-    } catch {
-      setNotice({ error: true, text: t("catalog.detail.downloadBlocked") });
+      const { readDocument, scanPage } = await import("./assist/document");
+      const doc = await readDocument(file);
+      ctl.signal.throwIfAborted();
+      if (doc.kind === "image" || (doc.scanned && !doc.fields.length)) {
+        scan = true;
+        setBusy("ocr");
+        const { readImage } = await import("./assist/ocr");
+        doc.text = await readImage(doc.kind === "image" ? file : await scanPage(file, 1), locale, ctl.signal);
+      }
+      if (!doc.fields.length && !doc.text.trim()) throw Error("invalid_file");
+      if (!ctl.signal.aborted) view({ input: text, doc, scan });
+    } catch (e) {
+      if (ctl.signal.aborted) return;
+      const reason = e instanceof Error ? e.message : "";
+      setError(
+        reason === "too_large"
+          ? "large"
+          : reason === "encrypted"
+            ? "locked"
+            : reason === "unsupported"
+              ? "limit"
+              : scan
+                ? "ocrBad"
+                : "bad",
+      );
+    } finally {
+      if (operation.current === ctl) setBusy(undefined);
     }
   };
 
-  return (
-    <div className="a2a-wide-page a2a-home-page" data-testid="g04-home-page">
-      <CatalogNavHeader active="home" connectionMode={snapshot.connectionMode} mirrorOrigin={snapshot.mirrorOrigin} />
-      <section className="a2a-search-panel" aria-labelledby="home-search-heading">
-        <SearchWaves />
-        <Button variant="ghost" className="a2a-browse-link" onClick={() => go("/catalog")}>
-          <IconCompass size={17} /> {t("catalog.nav.catalog")} <IconArrowRight size={15} />
-        </Button>
-        <h1 id="home-search-heading">{t("catalog.home.heading")}</h1>
-        <p>{t("catalog.home.lead")}</p>
-        <CatalogSearch
-          home query={query} onChange={setQuery} suggestions={suggestions}
-          onSearch={() => search(query)}
-          onSelect={(id) => openDetail(id, onNavigate, `/catalog?q=${encodeURIComponent(query.trim())}`)}
-        />
-        <div className="a2a-popular" role="group" aria-label={t("catalog.home.quickPrompts")}>
-          {QUICK_INTENTS.map(([key, query]) => (
-            <button
-              key={key} type="button" data-testid={`quick-intent-${query}`}
-              onClick={() => search(key === "visa" || key === "tax" ? query : t(`catalog.home.${key}`))}
-            >
-              {t(`catalog.home.${key}`)}
+  if (session) {
+    const canShowAdvice = !hasFields || result.kind === "return";
+    return (
+      <div className="a2a-wide-page help-root" data-testid="g04-home-page">
+        <div ref={body} tabIndex={-1} className="help-review" key={turn}>
+          <div className="help-line help-back">
+            <button onClick={() => reset(false)}>
+              <ArrowLeft size={16} />
+              {m("open")}
             </button>
-          ))}
+            <button onClick={() => reset(true)}>{m("new")}</button>
+          </div>
+          <div className="help-sheet">
+            <div className="help-kicker">
+              <ShieldCheck size={16} />
+              {session.sample ? m("sampleLabel") : m("plain")}
+              {file ? " · " + file.name : ""}
+            </div>
+            {session.scan && (
+              <p className="help-muted">{m(session.doc?.kind === "image" ? "imageCheck" : "scan")}</p>
+            )}
+            {canShowAdvice && <Guide result={result} go={go} />}
+            {hasFields && <Draft fields={fields} documentData={session.doc} onDirty={setDirty} />}
+            {!canShowAdvice && result.items.length > 0 && (
+              <details className="help-disclose">
+                <summary>{result.title}</summary>
+                <Guide result={result} showTitle={false} go={go} />
+              </details>
+            )}
+            {session.sample && (
+              <button className="help-action-link" onClick={() => reset(true)}>
+                {m("switch")} <ArrowRight size={15} />
+              </button>
+            )}
+            {!hasFields && !result.items.length && (
+              <form
+                className="help-field"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const extra = String(new FormData(e.currentTarget).get("more") ?? "").trim();
+                  if (!extra) return;
+                  // An unrecognised link would mask a follow-up if retained in the matching input.
+                  const next = result.kind === "url" ? extra : [extra, inputText].join("\n").trim();
+                  setInput(next);
+                  view({ ...session, input: next });
+                }}
+              >
+                <label htmlFor="assist-next">{m("extra")}</label>
+                <input id="assist-next" name="more" maxLength={800} required autoComplete="off" />
+                <div className="help-actions">
+                  <button className="help-primary">
+                    {m("go")}
+                    <ArrowRight size={16} />
+                  </button>
+                  <button type="button" onClick={() => go("/catalog")}>
+                    {m("resources")}
+                  </button>
+                </div>
+              </form>
+            )}
+            {documentText && !session.doc?.fields.length && (
+              <details className="help-disclose" open={!hasFields && !result.items.length}>
+                <summary>
+                  <FileText size={17} />
+                  {m("fileText")}
+                </summary>
+                <form
+                  onSubmit={(ev) => {
+                    ev.preventDefault();
+                    const value = String(new FormData(ev.currentTarget).get("extracted") ?? "").trim();
+                    if (value && session.doc && discard())
+                      view({ ...session, doc: { ...session.doc, text: value } });
+                  }}
+                >
+                  <textarea
+                    rows={7}
+                    name="extracted"
+                    aria-label={m("fileText")}
+                    defaultValue={documentText}
+                    required
+                  />
+                  <div className="help-actions">
+                    <button>{m("again")}</button>
+                  </div>
+                </form>
+              </details>
+            )}
+            {inputText && !hasFields && (
+              <details className="help-disclose">
+                <summary>
+                  <FileText size={16} />
+                  {m("yourText")}
+                </summary>
+                <p>{inputText}</p>
+              </details>
+            )}
+            <PrivateHandoff result={result} hasFile={Boolean(file)} />
+          </div>
         </div>
-      </section>
-
-      <div className="a2a-shortcuts" role="group" aria-label={t("catalog.home.shortcuts")}>
-        <Button variant="ghost" data-testid="home-create-blank" onClick={() => go("/builder?mode=blank")}>
-          <IconPlus /> {t("catalog.nav.createBlank")}
-          <IconArrowRight className="a2a-shortcut-arrow" />
-        </Button>
-        <Button variant="ghost" onClick={() => setAiModalOpen(true)}>
-          <IconSparkles /> {t("catalog.home.connectAi")}
-          <IconArrowRight className="a2a-shortcut-arrow" />
-        </Button>
-        <Button variant="ghost" data-testid="home-open-contribute" onClick={() => setContribOpen(true)}>
-          <IconSliders /> {t("catalog.nav.contribute")}
-          <IconArrowRight className="a2a-shortcut-arrow" />
-        </Button>
-        <Button variant="ghost" data-testid="home-open-relocation" onClick={() => go("/f/relocation")}>
-          <IconFolder /> {t("home.openDemo")}
-          <IconArrowRight className="a2a-shortcut-arrow" />
-        </Button>
       </div>
-
-      <section className="a2a-browse" aria-label={t("catalog.home.browse")}>
-        <div className="a2a-browse-heading">
-          <div className="a2a-section-switch" role="group" aria-label={t("catalog.home.browse")}>
-            <button type="button" aria-pressed={section === "featured"} onClick={() => setSection("featured")}>
-              {t("catalog.home.popularTitle")}
+    );
+  }
+  return (
+    <div className="a2a-wide-page help-root" data-testid="g04-home-page">
+      <CatalogNavHeader
+        active="home"
+        connectionMode={snapshot.connectionMode}
+        mirrorOrigin={snapshot.mirrorOrigin}
+      />
+      <section className="help-welcome" aria-labelledby="home-search-heading">
+        <Paper />
+        <h1 id="home-search-heading">{m("heading")}</h1>
+        <p className="help-sub">{m("sub")}</p>
+        <form
+          className={"help-compose" + (drag ? " dragging" : "")}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void open();
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            select(e.dataTransfer.files);
+          }}
+        >
+          {drag && <div className="help-drop">{m("drop")}</div>}
+          <textarea
+            ref={composer}
+            aria-label={m("hint")}
+            value={input}
+            data-testid="home-search-input"
+            rows={3}
+            maxLength={32768}
+            disabled={Boolean(busy)}
+            placeholder={m("hint")}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setError(undefined);
+            }}
+            onPaste={(e) => {
+              if (e.clipboardData.files.length) {
+                e.preventDefault();
+                select(e.clipboardData.files);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.shiftKey) {
+                e.preventDefault();
+                void open();
+              }
+            }}
+          />
+          {file && (
+            <div className="help-file">
+              <FileText size={16} />
+              <span>{file.name}</span>
+              <button
+                type="button"
+                aria-label={m("remove")}
+                disabled={Boolean(busy)}
+                onClick={() => {
+                  setFile(undefined);
+                  setError(undefined);
+                }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
+          <div className="help-line">
+            <input
+              type="file"
+              hidden
+              ref={picker}
+              aria-label={m("add")}
+              accept=".pdf,.docx,.xlsx,.txt,.png,.jpg,.jpeg,.webp"
+              onChange={(e) => {
+                select(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              title={m("limit")}
+              className="help-add"
+              disabled={Boolean(busy)}
+              onClick={() => picker.current?.click()}
+            >
+              <Paperclip size={18} />
+              {m("add")}
             </button>
-            <button type="button" aria-pressed={section === "practice"} onClick={() => setSection("practice")}>
-              {t("catalog.home.practiceLabTitle")}
-            </button>
-            {recent.length > 0 && (
-              <button type="button" aria-pressed={section === "recent"} onClick={() => setSection("recent")}>
-                {t("catalog.workspace.tab.recent")}
+            {busy ? (
+              <button
+                type="button"
+                onClick={() => {
+                  operation.current?.abort();
+                  setBusy(undefined);
+                }}
+              >
+                {m("cancel")}
+              </button>
+            ) : (
+              <button type="submit" className="help-primary">
+                {m("go")}
+                <ArrowRight size={18} />
               </button>
             )}
           </div>
-          <div className="a2a-browse-tools">
-            <Button variant="ghost" onClick={() => go(section === "recent" ? "/workspace/recent" : section === "practice" ? "/catalog?simulatable=true" : "/catalog")}>
-              {t("catalog.home.viewAllCatalog")} <IconArrowRight />
-            </Button>
-          </div>
-        </div>
-
-        {section !== "recent" && (
-          <div className="a2a-home-topics" aria-label={t("catalog.home.browseJurisdictions")} role="group">
-            {(["country", "category"] as const).map((key) => (
-              <div key={key} className="a2a-option-row">
-                <span className="a2a-option-label">
-                  {key === "country" ? <IconGlobe /> : <IconGrid />}
-                  {t(`catalog.filter.${key}`)}
-                </span>
-                <div className="a2a-topic-links" data-topic={key}>
-                  {(key === "country" ? COUNTRIES : CATEGORIES).map((value) => {
-                    const path = `/catalog?${key}=${value}${section === "practice" ? "&simulatable=true" : ""}`;
-                    return (
-                      <a
-                        key={value}
-                        href={path}
-                        title={t(`catalog.${key}.${value}`)}
-                        data-testid={`home-${key}-${value}`}
-                        onClick={(event) => {
-                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                          event.preventDefault();
-                          go(path);
-                        }}
-                      >
-                        {t(`catalog.short.${key}.${value}`)}
-                      </a>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
+        </form>
+        {busy && (
+          <p role="status" className="help-progress">
+            <LoaderCircle className="help-spin" size={17} />
+            {m(busy)}
+          </p>
         )}
-
-        {notice && <AlertBanner tone={notice.error ? "danger" : "success"} role={notice.error ? "alert" : "status"} title={notice.text} />}
-        {section === "featured" && (featured.length ? (
-          <div className="a2a-grid-3">
-            {featured.map((item) => {
-              const title = resolveLocalizedText(item.localizedTitles ?? item.title, locale).text;
-              const favorite = snapshot.favorites.includes(item.id);
-              const favoriteLabel = t(favorite ? "catalog.action.unfavorite" : "catalog.action.favorite");
-              return (
-                <article key={item.id} className="a2a-template">
-                  <div className="a2a-template-heading">
-                    <TemplateSymbol id={item.id} />
-                    <div>
-                      <h2>
-                        <a href={`/catalog/${encodeURIComponent(item.id)}`} onClick={(event) => {
-                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                          event.preventDefault();
-                          openDetail(item.id, onNavigate);
-                        }}>{title}</a>
-                      </h2>
-                      <span className="a2a-small">{t(`catalog.category.${item.category}`)}</span>
-                    </div>
-                    <Button
-                      variant="ghost" className="a2a-icon-button" aria-pressed={favorite}
-                      title={favoriteLabel} aria-label={`${favoriteLabel} · ${title}`}
-                      onClick={() => {
-                        client.toggleFavorite(item.id);
-                        setSnapshot(client.getSnapshot());
-                      }}
-                    >
-                      <IconBookmark size={20} />
-                    </Button>
-                  </div>
-                  <p className="a2a-clamp-3">{resolveLocalizedText(item.purpose, locale).text}</p>
-                  <div className="a2a-template-actions">
-                    <Button variant="ghost" onClick={() => openDetail(item.id, onNavigate)}>
-                      {t("catalog.action.viewDetail")} <IconArrowRight />
-                    </Button>
-                    {item.allowedActions.includes("simulate") && item.simulationScenarioId && (
-                      <Button
-                        variant="ghost" data-testid={`action-simulate-${item.id}`}
-                        onClick={() => go(`/simulate/${item.simulationScenarioId}`)}
-                      >
-                        <IconPlay size={15} /> {t("catalog.home.practice")}
-                      </Button>
-                    )}
-                    {item.allowedActions.includes("download_blank") && (
-                      <Button
-                        variant="ghost" className="a2a-icon-button" data-testid={`action-download-${item.id}`}
-                        aria-label={`${t("catalog.home.download")} · ${title}`} title={t("catalog.action.downloadBlank")}
-                        onClick={() => download(item)}
-                      >
-                        <IconDownload size={19} />
-                      </Button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <Button onClick={() => go("/downloads")}>{t("catalog.nav.downloads")}</Button>
-        ))}
-        <div hidden={section !== "practice"}>
-          <p className="a2a-small">{t("catalog.home.practiceLabDesc")}</p>
-          <div className="a2a-compact-rows">
-            {ALL_SIMULATION_SCENARIOS.map((scenario) => (
-              <div className="a2a-compact-row" key={scenario.scenarioId}>
-                <button type="button" onClick={() => openDetail(scenario.scenarioId, onNavigate)}>
-                  <strong>{resolveLocalizedText(scenario.title, locale).text}</strong>
-                  <span className="a2a-small">{t(`catalog.country.${scenario.jurisdiction}`)} · {t(`catalog.category.${scenario.category}`)}</span>
-                </button>
-                <Button variant="ghost" data-testid={`home-sim-${scenario.scenarioId}`} onClick={() => go(`/simulate/${scenario.scenarioId}`)}>
-                  <IconPlay /> {t("catalog.home.practice")}
-                </Button>
-              </div>
-            ))}
-          </div>
-        </div>
-        {section === "recent" && (
-          <div className="a2a-compact-rows">
-            {recent.map((item) => (
-              <div className="a2a-compact-row" key={item.id}>
-                <button type="button" onClick={() => openDetail(item.id, onNavigate)}>
-                  <strong>{resolveLocalizedText(item.localizedTitles ?? item.title, locale).text}</strong>
-                  <span className="a2a-small">{t(`catalog.kind.${item.kind}`)} · {t(`catalog.status.${item.reviewStatus}`)}</span>
-                </button>
-                <IconArrowRight />
-              </div>
+        {error && (
+          <p role="alert" className="help-error">
+            {m(error)}
+          </p>
+        )}
+        {!file && !input.trim() && !busy && !error && (
+          <div className="help-examples" aria-label={m("example")}>
+            {(["visa", "hire", "returned"] as const).map((key) => (
+              <button
+                type="button"
+                key={key}
+                onClick={() => {
+                  view({ input: m(key === "returned" ? "sample" : key), sample: key === "returned" });
+                }}
+              >
+                {m(key)}
+              </button>
             ))}
           </div>
         )}
       </section>
+      <footer className="help-foot">
+        <span>
+          <ShieldCheck size={15} />
+          {m("privacy")}
+        </span>
+        <details>
+          <summary>
+            {m("more")} <ChevronDown size={13} />
+          </summary>
+          <div>
+            <button data-testid="home-create-blank" onClick={() => go("/builder?mode=blank")}>
+              {t("catalog.nav.createBlank")}
+            </button>
+            <button data-testid="home-open-contribute" onClick={() => setContribute(true)}>
+              {t("catalog.nav.contribute")}
+            </button>
+            <button data-testid="home-open-relocation" onClick={() => go("/f/relocation")}>
+              {t("home.openDemo")}
+            </button>
+            <button
+              data-testid="home-sim-asset-interest-disclosure"
+              onClick={() => go("/simulate/asset-interest-disclosure")}
+            >
+              {t("catalog.home.disclosure")} · {m("practice")}
+            </button>
+          </div>
+        </details>
+      </footer>
       <ContributionModal
-        open={contribOpen} client={client} onClose={() => setContribOpen(false)}
-        onSubmitted={() => setSnapshot(client.getSnapshot())}
-      />
-      <AiHandoffModal
-        open={aiModalOpen} onClose={() => setAiModalOpen(false)}
-        pageUrl={typeof window !== "undefined" ? window.location.origin : "https://a2aform.com"}
-        title="A2A Form"
+        open={contribute}
+        client={client}
+        onClose={() => setContribute(false)}
+        onSubmitted={() => setContribute(false)}
       />
     </div>
   );
 }
-
-export function CatalogHomePage(props: CatalogHomePageProps): React.ReactElement {
+export function CatalogHomePage(props: CatalogHomePageProps) {
   return (
     <CatalogI18nBridge>
       <CatalogHomePageInner {...props} />

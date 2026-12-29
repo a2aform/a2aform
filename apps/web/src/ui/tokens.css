@@ -1,31 +1,31 @@
 /* A2A Form Unified Design System Tokens (v2 Modern Single-Shell Edition) */
 :root {
-  --ink: #10223b;
-  --ink-secondary: #304059;
-  --muted: #56647a;
+  --ink: #172f29;
+  --ink-secondary: #324c46;
+  --muted: #526761;
   --surface: #fff;
-  --surface-subtle: #f4f6fb;
-  --canvas: #fafbfe;
+  --surface-subtle: #f2f6f3;
+  --canvas: #f9faf7;
 
-  --action: #5449ed;
-  --action-hover: #304ae0;
-  --action-soft: #eef1ff;
+  --action: #15624e;
+  --action-hover: #0a4939;
+  --action-soft: #e2f3e9;
   --action-ink: #fff;
 
-  --success: #124ca0;
-  --success-bg: #eef1ff;
-  --info: #3e4694;
-  --info-bg: #f0f0ff;
+  --success: #125741;
+  --success-bg: #e2f3e9;
+  --info: #245748;
+  --info-bg: #edf5f1;
   --attention: #864600;
   --attention-bg: #fff5e4;
   --danger: #b21e34;
   --danger-bg: #fff0f1;
 
-  --line: #81899b;
-  --line-subtle: #e1e5ee;
+  --line: #80938b;
+  --line-subtle: #dfe7e2;
   --border: var(--line-subtle);
   --a2a-border: var(--line-subtle);
-  --focus: #284ddd;
+  --focus: #0b7257;
   --shadow-xs: 0 1px 3px rgb(0 0 20 / 3%);
   --shadow-sm: 0 4px 12px rgb(0 0 20 / 5%);
   --shadow-md: 0 12px 36px rgb(0 0 20 / 10%);

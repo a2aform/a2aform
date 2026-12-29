@@ -1,5 +1,5 @@
 import type { Locale } from "@a2aform/contracts";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApplicantApp, type ApplicantRoute } from "./applicant/ApplicantApp.tsx";
 import { formatMessage, type SupportedLocale } from "./i18n";
 import { createHttpApplicantClient } from "./lib/http-applicant-client.ts";
@@ -9,16 +9,10 @@ import { StaffConsoleApp } from "./staff/StaffConsoleApp.tsx";
 import { AdminDomains } from "./staff/admin-editor/AdminDomains.tsx";
 import { AdminFormEditor } from "./staff/admin-editor/AdminFormEditor.tsx";
 import { AdminFormsList } from "./staff/admin-editor/AdminFormsList.tsx";
-import { Button, LanguageSwitcher } from "./ui";
-import {
-  IconBrandMark,
-  IconCompass,
-  IconDownload,
-  IconFolder,
-  IconPlay,
-  IconSliders,
-  IconUser,
-} from "./ui/Icons.tsx";
+import { Button } from "./ui";
+import { Globe2, ChevronDown, Menu, LogOut } from "lucide-react";
+import { msg } from "./catalog/assist/words";
+import "./catalog/assist/help.css";
 
 export function navigate(to: string) {
   if (typeof window === "undefined") return;
@@ -147,6 +141,15 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
   const [pathname, setPathname] = useState(() => window.location.pathname);
   const [search, setSearch] = useState(() => window.location.search);
   const [sessionPrincipal, setSessionPrincipal] = useState<string | null>(null);
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 680px)").matches);
+  useEffect(() => {
+    const media = window.matchMedia?.("(max-width: 680px)");
+    if (!media) return;
+    const resize = () => setCompact(media.matches);
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
+  const menuRef = useRef<HTMLDetailsElement>(null);
   const applicantClient = useMemo(() => createHttpApplicantClient(), []);
 
   useEffect(() => {
@@ -176,7 +179,7 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
   }, [pathname]);
 
   const handleNav = useCallback((to: string) => {
-    navigate(to);
+    if (window.dispatchEvent(new Event("assist:leaving", { cancelable:true }))) navigate(to);
   }, []);
 
   const handleSignOut = useCallback(async () => {
@@ -189,6 +192,27 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
     window.location.reload();
   }, []);
 
+  useEffect(() => {
+    const dismiss = (event: Event) => {
+      const m = menuRef.current;
+      if (m?.open && !m.contains(event.target as Node)) m.open = false;
+    };
+    const escape = (e: KeyboardEvent) => {
+      const menu = menuRef.current;
+      if (e.key === "Escape" && menu?.open) {
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, []);
   const route = matchRoute(pathname);
   const isApplicantRoute =
     route.kind === "form" ||
@@ -206,7 +230,7 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
     const loc = locale as SupportedLocale;
     const base = "A2A Form";
     const routeTitle: Record<string, string> = {
-      home: `${base} · ${formatMessage(loc, "catalog.home.heading", undefined, base)}`,
+      home: `${base} · ${msg(loc)("heading")}`,
       catalog: `${formatMessage(loc, "catalog.center.heading", undefined, "Catalog")} · ${base}`,
       catalogItem: `${formatMessage(loc, "catalog.center.heading", undefined, "Template")} · ${base}`,
       simulate: `${formatMessage(loc, "catalog.nav.simulate", undefined, "Simulation")} · ${base}`,
@@ -420,115 +444,55 @@ export function AppRouter({ mounts = {} }: { mounts?: WebRouteMounts }) {
   const loginHref = `/auth/login?returnTo=${encodeURIComponent(pathname + search)}&lang=${encodeURIComponent(locale)}`;
 
   return (
-    <div className="a2a-shell">
+    <div className={route.kind === "home" ? "a2a-shell assist-shell" : "a2a-shell"}>
       <a href="#main-content" className="a2a-skip-link">
         {t("a11y.skip")}
       </a>
-      <header className="a2a-header">
-        <div className="a2a-header-inner">
-          <div className="a2a-brand">
-            <a
-              className="a2a-brand-title"
-              href="/"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                e.preventDefault();
-                handleNav("/");
-              }}
-            >
-              <span className="a2a-brand-mark">
-                <IconBrandMark size={16} />
-              </span>
-              <span>A2A Form</span>
-            </a>
-          </div>
-
-          <nav
-            className="a2a-nav"
-            aria-label={t("app.title")}
-          >
-            <NavLink
-              to="/catalog"
-              current={route.kind === "catalog" || route.kind === "catalogItem"}
-              icon={<IconCompass size={15} />}
-              onNavigate={handleNav}
-            >
-              {sl.explore}
-            </NavLink>
-            <NavLink
-              to="/simulate/us-ds160"
-              current={route.kind === "simulate"}
-              icon={<IconPlay size={14} />}
-              onNavigate={handleNav}
-            >
-              {sl.simulate}
-            </NavLink>
-            <NavLink
-              to="/builder"
-              current={route.kind === "builder"}
-              icon={<IconSliders size={15} />}
-              onNavigate={handleNav}
-            >
-              {sl.builder}
-            </NavLink>
-            <NavLink
-              to="/downloads"
-              current={route.kind === "downloads"}
-              icon={<IconDownload size={15} />}
-              onNavigate={handleNav}
-            >
-              {sl.downloads}
-            </NavLink>
-            <NavLink
-              to="/workspace"
-              current={route.kind === "workspace"}
-              icon={<IconFolder size={15} />}
-              onNavigate={handleNav}
-            >
-              {t("nav.myCases")}
-            </NavLink>
-
-            <span className="a2a-nav-divider" aria-hidden="true" />
-
-            <NavLink
-              to="/staff"
-              subtle
-              current={route.kind === "staffInbox" || route.kind === "staffCase" || route.kind === "reviews"}
-              onNavigate={handleNav}
-            >
-              {t("nav.staff")}
-            </NavLink>
-            <NavLink
-              to="/admin/forms"
-              subtle
-              current={route.kind === "adminForms" || route.kind === "adminFormEdit" || route.kind === "adminDomains"}
-              onNavigate={handleNav}
-            >
-              {t("nav.admin")}
-            </NavLink>
-          </nav>
-
-          <div className="a2a-header-controls">
-            <LanguageSwitcher locale={locale} onChange={setLocale} />
-
-            {sessionPrincipal ? (
-              <div className="a2a-row" style={{ gap: "6px", flexWrap: "nowrap" }}>
-                <span className="a2a-badge a2a-badge-success">
-                  <IconUser size={13} />
-                  <span>{sessionPrincipal}</span>
-                </span>
-                <Button variant="ghost" size="sm" onClick={handleSignOut}>
-                  {sl.signOut}
-                </Button>
-              </div>
-            ) : (
-              <a className="a2a-btn a2a-btn-secondary a2a-btn-sm" href={loginHref}>
-                <IconUser size={14} />
-                <span>{sl.signIn}</span>
-              </a>
-            )}
-          </div>
-        </div>
+      <header className="simple-head">
+        <nav className="simple-inner" aria-label={t("app.title")}>
+          <a className="simple-brand" href="/" onClick={(e) => {
+            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+              e.preventDefault();
+              if (route.kind === "home") window.dispatchEvent(new Event("assist:home"));
+              else handleNav("/");
+            }
+          }}>
+            <svg width="32" height="34" viewBox="0 0 32 34" aria-hidden="true" fill="none">
+              <path d="M4 7Q4 2 9 2H20L29 11V27Q29 32 24 32H9Q4 32 4 27Z" fill="currentColor"/>
+              <path d="M19 2V9Q19 12 22 12H29Z" fill="#9ad3b9"/>
+              <path d="m10 19 4.4 4.4 8-8" stroke="white" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+            A2A Form
+          </a>
+          {!compact && <div className="simple-nav">
+            <NavLink to="/catalog" current={route.kind === "catalog"} onNavigate={handleNav}>{msg(initialLocale)("resources")}</NavLink>
+            <NavLink to="/workspace" current={route.kind === "workspace"} onNavigate={handleNav}>{t("nav.myCases")}</NavLink>
+          </div>}
+          <label className="simple-language">
+            <Globe2 size={17} aria-hidden="true"/>
+            <span>{{ "zh-CN": "中文", en: "EN", ja: "日本語", es: "ES" }[locale]}</span>
+            <ChevronDown size={13} aria-hidden="true"/>
+            <select data-testid="language-switcher" value={locale} aria-label={{ "zh-CN": "语言", en: "Language", ja: "言語", es: "Idioma" }[locale]} onChange={e => setLocale(e.target.value as Locale)}>
+              <option value="zh-CN">简体中文</option><option value="en">English</option>
+              <option value="ja">日本語</option><option value="es">Español</option>
+            </select>
+          </label>
+          {!sessionPrincipal && <a className="simple-login" href={loginHref}>{sl.signIn}</a>}
+          <details ref={menuRef} className="simple-menu">
+            <summary aria-label={sl.menu}><Menu size={21} aria-hidden="true"/></summary>
+            <div className="simple-options">
+              {[
+                ...(compact ? [["/catalog", msg(initialLocale)("resources")], ["/workspace", t("nav.myCases")]] : []),
+                ["/catalog?simulatable=true", sl.simulate], ["/builder", sl.builder],
+                ["/downloads", sl.downloads], ["/staff", t("nav.staff")], ["/admin/forms", t("nav.admin")],
+              ].map(([url,label]) => <NavLink key={url} to={url!} current={pathname === url} onNavigate={to=>{
+                if (menuRef.current) menuRef.current.open = false;
+                handleNav(to);
+              }}>{label}</NavLink>)}
+              {sessionPrincipal && <button type="button" onClick={handleSignOut}><LogOut size={16}/>{sl.signOut}</button>}
+            </div>
+          </details>
+        </nav>
       </header>
       <main
         id="main-content"
