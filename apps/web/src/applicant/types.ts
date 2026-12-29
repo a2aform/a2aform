@@ -50,6 +50,8 @@ export interface Manifest {
   allowManualReview?: boolean;
   manualReviewFieldKey?: string;
   paused?: boolean;
+  visibility?: string;
+  isPrivate?: boolean;
   verifiedDomain?: string;
   capabilities: {
     web: boolean;
