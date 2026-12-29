@@ -71,6 +71,7 @@ const suites = [
     "apps/worker/src/distribution/distribution.test.ts",
   ]],
   ["G08 catalog & three-instance topology", [
+    "scripts/acceptance/relocation.test.mjs",
     "tests/catalog/01-catalog-search-scale.test.ts",
     "tests/catalog/02-builder-lifecycle.test.ts",
     "tests/catalog/03-distribution-offline-sync.test.ts",
