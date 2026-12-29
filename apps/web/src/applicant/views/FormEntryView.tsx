@@ -17,7 +17,6 @@ export interface FormEntryViewProps {
   onSignIn: () => void;
   onStartSelf: () => void;
   onStartExtract: () => void;
-  onOpenAiGrant: () => void;
   onResumeCase: (caseSummary: CaseSummary) => void;
 }
 
@@ -30,7 +29,6 @@ export function FormEntryView({
   onSignIn,
   onStartSelf,
   onStartExtract,
-  onOpenAiGrant,
   onResumeCase,
 }: FormEntryViewProps): React.ReactElement {
   const { t, locale, formatDateTime, formatBytes } = useI18n();
@@ -198,8 +196,7 @@ export function FormEntryView({
                   </div>
                   <Button
                     variant="secondary"
-                    onClick={onOpenAiGrant}
-                    disabled={!modelEnabled}
+                    onClick={() => setAiModalOpen(true)}
                   >
                     {t("action.assist")}
                   </Button>

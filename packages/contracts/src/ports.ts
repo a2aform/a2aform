@@ -134,6 +134,13 @@ export interface WorkerEnv {
   NOTIFY_QUEUE?: QueueLike<unknown>;
   APP_ENV?: string;
   APP_ORIGIN?: string;
+  /** Explicitly opt in to one-use institution invitations on HTTPS. */
+  INVITE_LOGIN?: string;
+  EMAIL_PROVIDER?: string;
+  EMAIL_FROM?: string;
+  EMAIL_ALLOWED_RECIPIENTS?: string;
+  EMAIL?: { send(message: { from: string; to: string; subject: string; text: string }): Promise<{ messageId: string }> };
+  RESEND_API_KEY?: string;
   CORE_SHA?: string;
   OIDC_ISSUER?: string;
   OIDC_CLIENT_ID?: string;

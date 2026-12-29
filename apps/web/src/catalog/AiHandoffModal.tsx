@@ -61,9 +61,10 @@ export function AiHandoffModal({
     }
     return { names, structured };
   }, [definition, manifest, locale]);
-  const intro = [m("ask"), title, pageUrl, purpose].filter(Boolean).join("\n");
+  const connected = !!manifest && !manifest.paused && (manifest.capabilities.mcp || manifest.capabilities.a2a);
+  const intro = connected ? [m("liveAsk"), pageUrl].join("\n") : [m("ask"), title, pageUrl, purpose].filter(Boolean).join("\n");
   const prompts = {
-    prompt: [intro, ...fields.names].join("\n"),
+    prompt: connected ? intro : [intro, ...fields.names].join("\n"),
     structured: [intro, m("structured"), ...fields.structured].join("\n"),
     mcp: JSON.stringify(
       { mcpServers: { a2aform: { type: "streamable-http", url: origin + "/mcp" } } },
@@ -90,9 +91,9 @@ export function AiHandoffModal({
     select("prompt");
     onClose();
   };
-  const copy = async () => {
+  const copy = async (onlyLink = false) => {
     try {
-      await navigator.clipboard.writeText(area.current?.value ?? prompts[mode]);
+      await navigator.clipboard.writeText(onlyLink ? pageUrl : area.current?.value ?? prompts[mode]);
       setStatus("ready");
     } catch {
       area.current?.select();
@@ -109,14 +110,15 @@ export function AiHandoffModal({
           <Button variant="secondary" onClick={close}>
             {t("common.close")}
           </Button>
-          <Button variant="primary" onClick={copy}>
+          {connected && <Button variant="secondary" onClick={() => copy(true)}>{m("linkOnly")}</Button>}
+          <Button variant="primary" onClick={() => copy()}>
             {status === "ready" ? <IconCheck size={15} /> : <IconCopy size={15} />}
             <span>{m("copy")}</span>
           </Button>
         </>
       }
     >
-      <p className="a2a-small">{m("share")}</p>
+      <p className="a2a-small">{m(connected ? "linkedHelp" : "share")}</p>
       <textarea
         className="help-prompt"
         key={mode + pageUrl + locale}
@@ -136,7 +138,8 @@ export function AiHandoffModal({
         <summary>{m("integration")}</summary>
         <div className="a2a-row">
           {(["prompt", "structured", "mcp", "a2a"] as const).map((option) =>
-            option === "structured" && !fields.names.length ? null : (
+            (option === "structured" && !fields.names.length) ||
+            (manifest && (option === "mcp" || option === "a2a") && (!connected || !manifest.capabilities[option])) ? null : (
               <Button
                 key={option}
                 variant={option === mode ? "primary" : "ghost"}

@@ -69,9 +69,10 @@ import { LocalHeuristicScanner } from "../../../packages/adapters/files/scanner.
 import type { ObjectStore, UploadMetadataStore } from "../../../packages/adapters/files/ports.ts";
 import { extractPdfText } from "../../../packages/adapters/extract/pdf-text.ts";
 import { parseDocumentText } from "../../../packages/adapters/extract/parse.ts";
-import { DisabledMailProvider, StubMailProvider, type MailProvider } from "../../../packages/adapters/notify/mail.ts";
+import { configuredMailProvider, StubMailProvider, type MailProvider } from "../../../packages/adapters/notify/mail.ts";
 import { localControls, localNow, LocalFakeDnsVerifier, configuredDomainVerifier } from "./round4.ts";
 import { handleIdentityRoutes, type IdentityWorkerDeps } from "./identity/routes.ts";
+import { handleInviteLogin } from "./identity/invite-login.ts";
 import { handleExtendedIdentityRoutes } from "./identity/authorization-hooks.ts";
 import { handleBuilderQuickPublish, handleDemoRoleRoutes } from "./demo-role-login.ts";
 import { localAccountsEnabled, offlineHttpAllowed } from "./offline-mode.ts";
@@ -116,6 +117,7 @@ import {
   MemoryJournal,
   MemoryOutboxStore,
   SqlOutboxStore,
+  dispatchDueOutbox,
   handleDeadLetterBatch,
   handleNotifyBatch,
   runScheduledJobs,
@@ -989,7 +991,7 @@ export function createIntegratedWorkerHandler(
   const localMailStub = new StubMailProvider();
   localControls.mailStub = localMailStub;
   const mailProviderFor = (env: WorkerEnv): MailProvider =>
-    opts.mailProvider ?? (env.APP_ENV === "local" ? localMailStub : new DisabledMailProvider());
+    opts.mailProvider ?? (env.APP_ENV === "local" ? localMailStub : configuredMailProvider(env));
   const precheckEvaluator = createDomainPrecheckEvaluator();
 
   const resolveDb = (env: WorkerEnv): D1Database | null =>
@@ -1061,6 +1063,11 @@ export function createIntegratedWorkerHandler(
       const { pathname } = rc.url;
       const method = rc.request.method.toUpperCase();
       const { store, domainService, sessionManager, deps } = buildIdentityStack(rc.env, rc.url);
+
+      if (rc.env.INVITE_LOGIN === "true" && (pathname === "/auth/login" || pathname === "/auth/invite")) {
+        const invitation = await handleInviteLogin(rc.request, rc.env, deps);
+        if (invitation) return invitation;
+      }
 
       // GET /auth/session — returns current browser session metadata & CSRF token for the SPA
       if (pathname === "/auth/session") {
@@ -1602,7 +1609,8 @@ export function createIntegratedWorkerHandler(
       if (!email && env.APP_ENV === "local") email = `${principalId}@${row.tenantId}.example.invalid`.toLowerCase();
       if (!email) return null;
       const origin = (policy.publicOrigin ?? env.APP_ORIGIN ?? "https://localhost").replace(/\/$/, "");
-      return { email, locale: policy.defaultLocale ?? null, organizationName: c.display_name, entryLink: `${origin}/f/${encodeURIComponent(c.slug)}` };
+      const path = aud === "REVIEWER" || aud === "SPECIALIST" ? "/staff/inbox" : `/f/${encodeURIComponent(c.slug)}`;
+      return { email, locale: policy.defaultLocale ?? null, organizationName: c.display_name, entryLink: origin + path };
     },
   }) as RecipientDirectory;
   const defaultValidity: NotificationValidity = {
@@ -1695,5 +1703,28 @@ export function createIntegratedWorkerHandler(
     jobs,
   };
 
-  return createWorkerHandler(deps);
+  const worker = createWorkerHandler(deps);
+  const serve = worker.fetch!;
+  // Dispatch only after a successful human action has committed its outbox rows.
+  // Conditional leases serialize this fast path with the scheduled retry sweep.
+  return {
+    ...worker,
+    async fetch(request, env, ctx) {
+      const response = await serve(request, env, ctx);
+      if (response.ok && request.method === "POST" && env.NOTIFY_QUEUE && env.EMAIL_PROVIDER &&
+          /^\/api\/v1\/(confirmations\/[^/]+\/approve|cases\/[^/]+\/(corrections|review|withdraw))$/.test(new URL(request.url).pathname)) {
+        const db = resolveDb(env);
+        if (db && env.APP_ENV !== "local") {
+          const queue = env.NOTIFY_QUEUE;
+          const outbox = opts.outboxStore ?? new SqlOutboxStore(d1SqlExecutor(db));
+          ctx.waitUntil(dispatchDueOutbox({
+            outbox, queue: { send: (body) => queue.send(body) }, now: () => Math.floor(Date.now() / 1000),
+          }, { batchLimit: 5, leaseSeconds: 300 }).catch(() => {
+            console.warn(JSON.stringify({ event: "notifications.deferred" }));
+          }));
+        }
+      }
+      return response;
+    },
+  };
 }
