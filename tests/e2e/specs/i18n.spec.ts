@@ -1,3 +1,4 @@
+import { selectedLanguage, switchLanguage } from "../support/fill";
 import { expect, test } from "@playwright/test";
 import { FILES, LOCALES, SLUG, interpolate, manifest, messages, requireReachable, requireTarget, trace } from "../support/fixtures";
 import { Api } from "../support/api";
@@ -62,6 +63,30 @@ test.describe("AF-005 四语错误提示与变量", () => {
 });
 
 test.describe("AF-035 长文本与移动端辅助操作", () => {
+  test("AF-035 homepage keyboard reaches the language picker at 320px", async ({ page, browserName }, testInfo) => {
+    const origin = requireTarget(testInfo);
+    await requireReachable(testInfo, page.request, origin);
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto(origin + "/");
+    const picker = page.getByTestId("language-switcher");
+    await expect(picker).toHaveRole("combobox");
+    await expect(picker).toHaveAccessibleName(/.+/);
+    const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+    for (let i = 0; i < 8 && !(await picker.evaluate((el) => el === document.activeElement)); i++) {
+      await page.keyboard.press(tab);
+    }
+    await expect(picker).toBeFocused();
+    for (const locale of LOCALES) {
+      await switchLanguage(page, locale);
+      await expect(picker).toBeInViewport();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    }
+    await picker.focus();
+    await page.keyboard.press(tab);
+    await expect(picker).not.toBeFocused();
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+  });
+
   test("AF-035 narrow viewport keeps long labels and language switch reachable by keyboard", async ({ page, browserName }, testInfo) => {
     const origin = requireTarget(testInfo);
     await requireReachable(testInfo, page.request, origin);
@@ -74,7 +99,8 @@ test.describe("AF-035 长文本与移动端辅助操作", () => {
     const html = page.locator("html");
     // macOS WebKit uses Option+Tab to include links, buttons and radio groups.
     const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
-    const selected = languages.locator("input:checked");
+    await expect(languages).toHaveRole("radiogroup");
+    const selected = selectedLanguage(page);
     for (let i = 0; i < 8 && !(await selected.evaluate((el) => el === document.activeElement)); i++) {
       await page.keyboard.press(tab);
     }

@@ -1,21 +1,23 @@
-import React, { useEffect, useMemo, useState } from "react";
-import type { SimulationResult, SimulationScenarioId, SimulationSession } from "@a2aform/contracts";
+import React, { useMemo, useState } from "react";
+import type { SimulationScenario, SimulationScenarioId } from "@a2aform/contracts";
 import { AiAssistPanel, GenericFormRenderer } from "../applicant";
 import { resolveLocalizedText, useI18n } from "../i18n";
-import { AlertBanner, Badge, Button, Modal } from "../ui";
+import { Button, Modal } from "../ui";
 import { IconCheck, IconExternal, IconGrid, IconSparkles, IconTrash } from "../ui/Icons";
 import { AiHandoffModal } from "./AiHandoffModal";
 import { CatalogI18nBridge } from "./CatalogI18nBridge";
 import { CatalogNavHeader, navigatePath } from "./CatalogNavHeader";
-import { ContributionModal } from "./ContributionModal";
 import { getSharedCatalogClient, type CatalogClient } from "./client";
+import { practiceCopy } from "./practiceCopy";
 import {
   ALL_SIMULATION_SCENARIOS,
-  clearSimulationSession,
   createInitialSimulationSession,
   evaluateSimulationTurn,
+  getPracticeSuggestion,
   getSimulationScenario,
+  type PracticeSuggestion,
 } from "./scenarios";
+import "./practice.css";
 
 const scenarioGroups = [...new Set(ALL_SIMULATION_SCENARIOS.map((item) => item.jurisdiction))]
   .map((country) => ({
@@ -29,149 +31,99 @@ export interface DualAgentSimulatePageProps {
   client?: CatalogClient;
 }
 
-function focusFieldOnPage(fieldPath: string): void {
-  if (typeof document === "undefined") return;
-  const baseKey = fieldPath.split(/[.[[]/)[0] ?? fieldPath;
-  const candidates = [
-    `field-${fieldPath}`,
-    `field-${baseKey}`,
-    `gfr-field-${fieldPath}`,
-    `gfr-field-${baseKey}`,
-  ];
-  for (const id of candidates) {
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      el.focus();
-      return;
-    }
-  }
+type Answers = Record<string, unknown>;
+
+function ReviewSuggestion({ scenario, suggestion, onConfirm }: {
+  scenario: SimulationScenario;
+  suggestion: PracticeSuggestion;
+  onConfirm: () => void;
+}) {
+  const { locale } = useI18n();
+  const copy = practiceCopy(locale);
+  const group = /^(.+)\[(\d+)\]\.(.+)$/.exec(suggestion.fieldPath);
+  const parent = scenario.definition.fields.find((f) => f.key === (group?.[1] ?? suggestion.fieldPath));
+  const field = group ? parent?.children?.find((f) => f.key === group[3]) : parent;
+  if (!field) return null;
+  const name = resolveLocalizedText(field.label, locale).text;
+  const display = (value: unknown) => {
+    const option = field.options?.find((item) => item.value === value);
+    if (option) return resolveLocalizedText(option.label, locale).text;
+    return value === "" || value == null ? copy.empty : String(value);
+  };
+  return (
+    <div className="practice-proposal" data-testid="sim-issue-list">
+      <div aria-live="polite">
+        <strong>{copy.review}</strong>
+        <p className="practice-change">
+          <span>{group ? name + " #" + (Number(group[2]) + 1) : name}</span>
+          <s>{display(suggestion.before)}</s>
+          <span>→</span>
+          <strong>{display(suggestion.after)}</strong>
+        </p>
+        <p className="a2a-small" data-testid="personal-assistant-guidance">{copy.unchanged}</p>
+      </div>
+      <Button data-testid="sim-apply-fix-btn" onClick={onConfirm}>{copy.confirm}</Button>
+    </div>
+  );
 }
 
-function DualAgentSimulatePageInner({
-  slug,
+function PracticeSession({
+  scenario,
   onNavigate,
   client: injectedClient,
-}: DualAgentSimulatePageProps): React.ReactElement {
+}: DualAgentSimulatePageProps & { scenario: SimulationScenario }): React.ReactElement {
   const { locale, t } = useI18n();
+  const copy = practiceCopy(locale);
   const client = useMemo(() => injectedClient ?? getSharedCatalogClient(), [injectedClient]);
-  const [snapshot, setSnapshot] = useState(() => client.getSnapshot());
-  const [contribOpen, setContribOpen] = useState(false);
+  const snapshot = client.getSnapshot();
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [switchTrigger, setSwitchTrigger] = useState<HTMLButtonElement | null>(null);
-
-  const scenario = useMemo(() => getSimulationScenario(slug), [slug]);
   const [activeMode, setActiveMode] = useState<"dual" | "self" | "ai">("dual");
-
-  const [session, setSession] = useState<SimulationSession>(() =>
+  const [session, setSession] = useState(() =>
     createInitialSimulationSession(scenario.scenarioId as SimulationScenarioId, locale),
   );
-  const [values, setValues] = useState<Record<string, unknown>>({});
-  const [historyStack, setHistoryStack] = useState<Array<Record<string, unknown>>>([]);
-  const [lastResult, setLastResult] = useState<SimulationResult | null>(null);
-  const [clearedBanner, setClearedBanner] = useState(false);
+  const [values, setValues] = useState<Answers>({});
+  const [undo, setUndo] = useState<Answers | null>(null);
+  const [sample, setSample] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [reset, setReset] = useState(0);
+  const blank = Object.keys(values).length === 0;
 
-  useEffect(() => {
+  // Derive the check from the latest answers and locale. A previous diagnosis
+  // must not survive a manual change or an accepted assistant suggestion.
+  const result = useMemo(
+    () => checked ? evaluateSimulationTurn(scenario, session, values, locale).result : null,
+    [checked, locale, scenario, session, values],
+  );
+  const suggestion = sample && result && !result.passed
+    ? getPracticeSuggestion(scenario, values, result.issues)
+    : null;
+
+  const edit = (next: Answers) => {
+    setValues(next);
+    setUndo(null);
+  };
+  const loadExample = (example: Answers) => {
+    if (!blank) return;
+    setValues(structuredClone(example));
+    setSample(true);
+    setChecked(true);
+  };
+  const clear = () => {
+    edit({});
+    setSample(false);
+    setChecked(false);
     setSession(createInitialSimulationSession(scenario.scenarioId as SimulationScenarioId, locale));
-    setValues({});
-    setHistoryStack([]);
-    setLastResult(null);
-    setClearedBanner(false);
-  }, [scenario.scenarioId]);
-
-  useEffect(() => {
-    if (lastResult && Object.keys(values).length > 0) {
-      const evaluated = evaluateSimulationTurn(
-        scenario,
-        { ...session, turnCount: Math.max(0, session.turnCount - 1) },
-        values,
-        locale,
-      );
-      setSession(evaluated.session);
-      setLastResult(evaluated.result);
-    }
-  }, [locale]);
-
-  const runCheckWithValues = (nextVals: Record<string, unknown>, recordHistory = true) => {
-    if (recordHistory) {
-      setHistoryStack((prev) => [...prev, { ...values }]);
-    }
-    setClearedBanner(false);
-    setValues(nextVals);
-    const { session: nextSession, result } = evaluateSimulationTurn(
-      scenario,
-      session,
-      nextVals,
-      locale,
-    );
-    setSession(nextSession);
-    setLastResult(result);
-  };
-
-  const handleLoadSample = (patch: Record<string, unknown>) => {
-    runCheckWithValues({ ...values, ...patch });
-  };
-
-  const handleTriggerError = () => {
-    runCheckWithValues(structuredClone(scenario.typicalErrorPayload));
-  };
-
-  const handleApplyFix = () => {
-    const nextVals = { ...values, ...structuredClone(scenario.correctedPayload) };
-    runCheckWithValues(nextVals);
-  };
-
-  const handlePrevStep = () => {
-    if (historyStack.length === 0) return;
-    const prevVals = historyStack[historyStack.length - 1]!;
-    setHistoryStack((h) => h.slice(0, -1));
-    setValues(prevVals);
-    if (Object.keys(prevVals).length === 0) {
-      setLastResult(null);
-    } else {
-      const evaluated = evaluateSimulationTurn(scenario, session, prevVals, locale);
-      setSession(evaluated.session);
-      setLastResult(evaluated.result);
-    }
-  };
-
-  const handleClearPractice = () => {
-    const cleared = clearSimulationSession(session);
-    setSession(cleared);
-    setValues({});
-    setHistoryStack([]);
-    setLastResult(null);
-    setClearedBanner(true);
+    // Also reset steps, expanded review, AI suggestions and renderer errors.
+    setReset((key) => key + 1);
   };
 
   const title = resolveLocalizedText(scenario.title, locale).text;
-  const formUrl =
-    typeof window !== "undefined"
-      ? `${window.location.origin}/simulate/${scenario.scenarioId}`
-      : `https://a2aform.com/simulate/${scenario.scenarioId}`;
-
-  const fieldLabelMap = useMemo(
-    () =>
-      new Map(
-        scenario.definition.fields.map((f) => [
-          f.key,
-          resolveLocalizedText(f.label, locale, scenario.definition.defaultLocale).text,
-        ]),
-      ),
-    [scenario.definition, locale],
-  );
-
-  const unresolvedFieldNames = useMemo(() => {
-    if (!lastResult) return "";
-    return lastResult.issues
-      .filter((i) => i.blocking)
-      .map((i) => fieldLabelMap.get(i.fieldPath) ?? i.fieldPath)
-      .filter((v, idx, arr) => arr.indexOf(v) === idx)
-      .join(", ");
-  }, [lastResult, fieldLabelMap]);
+  const origin = typeof window === "undefined" ? "https://a2aform.com" : window.location.origin;
+  const formUrl = origin + "/simulate/" + scenario.scenarioId;
 
   return (
-    <div className="a2a-wide-page" style={{ gap: "14px" }} data-testid={`g04-simulate-${scenario.scenarioId}`}>
+    <div className="a2a-wide-page practice-page" data-testid={"g04-simulate-" + scenario.scenarioId}>
       <CatalogNavHeader
         active="simulate"
         connectionMode={snapshot.connectionMode}
@@ -179,318 +131,110 @@ function DualAgentSimulatePageInner({
         onNavigate={onNavigate}
       />
 
-      <section className="a2a-sim-studio-header">
-        <div className="a2a-row-between">
-          <div className="a2a-row" style={{ gap: "10px", minWidth: 0 }}>
-            <Badge tone="attention">{t("catalog.kind.simulation")}</Badge>
-            <h1 style={{ fontSize: "1.25rem", lineHeight: "1.6rem" }}>{title}</h1>
-            <Badge tone="neutral">{t(`catalog.country.${scenario.jurisdiction}`)}</Badge>
-          </div>
-
-          <div className="a2a-row" style={{ gap: "8px" }}>
-            <Button
-              variant="secondary"
-              size="sm"
-              aria-haspopup="dialog"
-              data-testid="sim-switcher"
-              onClick={(event) => setSwitchTrigger(event.currentTarget)}
-            >
-              <IconGrid size={15} />
-              {t("catalog.sim.scenarioSwitcher")}
+      <header className="practice-intro">
+        <div className="practice-actions">
+          <Button variant="ghost" size="sm" aria-haspopup="dialog" data-testid="sim-switcher"
+            onClick={(event) => setSwitchTrigger(event.currentTarget)}>
+            <IconGrid size={15} /> {copy.switch}
+          </Button>
+          {scenario.sourceUrl && (
+            <a href={scenario.sourceUrl} target="_blank" rel="noopener noreferrer" data-testid="sim-official-site-link">
+              {copy.source} <IconExternal size={13} />
+            </a>
+          )}
+          {scenario.scenarioId === "relocation" && (
+            <Button variant="ghost" size="sm" data-testid="sim-open-live-relocation"
+              onClick={() => navigatePath("/f/relocation", onNavigate)}>
+              {t("catalog.sim.goLiveRelocation")}
             </Button>
+          )}
+          <Button variant="ghost" size="sm" className="practice-clear" data-testid="sim-clear-btn"
+            disabled={blank && !checked && activeMode !== "ai"} onClick={clear}>
+            <IconTrash size={14} /> {t("catalog.sim.clearPractice")}
+          </Button>
+        </div>
+        <h1>{title}</h1>
+        <p className="a2a-small" data-testid="sim-no-formal-submit-note">{copy.note}</p>
+      </header>
 
-            <Button variant="secondary" size="sm" onClick={() => setAiModalOpen(true)}>
-              <IconSparkles size={14} />
-              <span>AI / MCP</span>
-            </Button>
+      <div className="practice-modes" role="group" aria-label={t("catalog.mode.label")}>
+        {(["dual", "self", "ai"] as const).map((mode) => (
+          <button key={mode} type="button" aria-pressed={activeMode === mode}
+            data-testid={"mode-tab-" + mode} onClick={() => setActiveMode(mode)}>
+            {mode === "dual" ? copy.guided : t("catalog.mode." + mode)}
+          </button>
+        ))}
+      </div>
 
-            {scenario.sourceUrl ? (
-              <a
-                className="a2a-btn a2a-btn-secondary a2a-btn-sm"
-                href={scenario.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="sim-official-site-link"
-              >
-                <span>{t("catalog.sim.goOfficialSite")}</span>
-                <IconExternal size={13} />
-              </a>
-            ) : null}
-
-            {scenario.scenarioId === "relocation" ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                data-testid="sim-open-live-relocation"
-                onClick={() => navigatePath("/f/relocation", onNavigate)}
-              >
-                {t("catalog.sim.goLiveRelocation")}
+      {blank && reset > 0 && !checked && <p role="status" className="a2a-small">{copy.restart}</p>}
+      {activeMode === "dual" && (blank || result) && (
+        <aside data-testid="dual-agent-panel" aria-label={copy.guided}>
+          {blank && !checked && scenario.syntheticMaterials.map((mat) => (
+            <div className="practice-sample" key={mat.materialId}>
+              <p className="a2a-small" data-testid="personal-assistant-guidance">{copy.sample}</p>
+              <Button size="sm" data-testid={"sim-load-material-" + mat.materialId}
+                onClick={() => loadExample(mat.fieldsPatch)}>
+                {copy.load}
               </Button>
-            ) : null}
-
-            <button
-              type="button"
-              className="a2a-btn a2a-btn-subtle-danger a2a-btn-sm"
-              data-testid="sim-clear-btn"
-              onClick={handleClearPractice}
-            >
-              <IconTrash size={14} />
-              <span>{t("catalog.sim.clearPractice")}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Single-line safety & non-official notice + Mode Switcher */}
-        <div className="a2a-sim-safety-strip" role="status">
-          <span>
-            <strong>{t("catalog.sim.zeroSideEffectsTitle")}</strong>
-            {scenario.publicAffairsPracticeOnly && scenario.officialDisclaimer
-              ? ` · ${resolveLocalizedText(scenario.officialDisclaimer, locale).text}`
-              : ""}
-          </span>
-          <span className="a2a-small a2a-tabular" data-testid="sim-turn-meta">
-            {t("catalog.sim.turnCounter", {
-              turn: session.turnCount,
-              status: t(`catalog.sim.status.${session.status}`),
-              sideEffects: 0,
-            })}
-          </span>
-        </div>
-
-        <div className="a2a-tabs" style={{ paddingBottom: 0, borderBottom: "none" }} role="tablist" aria-label={t("catalog.mode.label")}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeMode === "dual"}
-            className="a2a-tab"
-            data-testid="mode-tab-dual"
-            onClick={() => setActiveMode("dual")}
-          >
-            {t("catalog.mode.dual")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeMode === "self"}
-            className="a2a-tab"
-            data-testid="mode-tab-self"
-            onClick={() => setActiveMode("self")}
-          >
-            {t("catalog.mode.self")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeMode === "ai"}
-            className="a2a-tab"
-            data-testid="mode-tab-ai"
-            onClick={() => setActiveMode("ai")}
-          >
-            {t("catalog.mode.ai")}
-          </button>
-        </div>
-      </section>
-
-      {clearedBanner ? (
-        <AlertBanner tone="success" role="status" title={t("catalog.sim.clearedNotice")} />
-      ) : null}
-
-      {/* Above-the-Fold 2-Column Studio: Left 62% Interactive Form + Right 38% Sticky AI Coach */}
-      <div className={activeMode === "self" ? "a2a-stack" : "a2a-sim-workbench"}>
-        <div className="a2a-stack">
-          <GenericFormRenderer
-            definition={scenario.definition}
-            values={values}
-            issues={lastResult?.issues}
-            practiceOnly
-            allowFormalSubmit={false}
-            hideErrorSummary={activeMode === "dual"}
-            statusLabel={t(`catalog.mode.${activeMode}`)}
-            onChangeValues={(next) => {
-              setValues(next);
-              setClearedBanner(false);
-            }}
-            onValidate={(validatedIssues) => {
-              const evaluated = evaluateSimulationTurn(scenario, session, values, locale);
-              setSession(evaluated.session);
-              setLastResult({ ...evaluated.result, issues: validatedIssues });
-            }}
-          />
-        </div>
-
-        {activeMode === "dual" ? (
-          <aside className="a2a-sim-sidebar a2a-dual-grid" data-testid="dual-agent-panel">
-            {/* Personal Assistant */}
-            <section className="a2a-assistant-box" aria-label={t("catalog.sim.personalAssistant")}>
-              <div className="a2a-row-between">
-                <h2 style={{ fontSize: "1rem" }}>{t("catalog.sim.personalAssistant")}</h2>
-                <Badge tone="info">{t("catalog.sim.status." + session.status)}</Badge>
-              </div>
-
-              <p className="a2a-small" data-testid="personal-assistant-guidance">
-                {lastResult?.applicantAssistantGuidance ?? t("catalog.mode.dualDesc")}
-              </p>
-
-              {unresolvedFieldNames ? (
-                <div className="a2a-alert a2a-alert-attention" role="status" style={{ padding: "10px 12px" }}>
-                  <div className="a2a-alert-body a2a-small">
-                    {t("catalog.sim.followUpOnly", { items: unresolvedFieldNames })}
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="a2a-stack" style={{ gap: "6px" }}>
-                <strong className="a2a-small">{t("catalog.sim.materialsTitle")}</strong>
-                {scenario.syntheticMaterials.map((mat) => (
-                  <div
-                    key={mat.materialId}
-                    className="a2a-row-between"
-                    style={{
-                      padding: "8px 10px",
-                      border: "1px solid var(--line-subtle)",
-                      borderRadius: "8px",
-                      background: "var(--surface-subtle)",
-                    }}
-                  >
-                    <div className="a2a-stack" style={{ gap: "1px", minWidth: 0, flex: 1 }}>
-                      <strong className="a2a-small">{resolveLocalizedText(mat.label, locale).text}</strong>
-                      <span className="a2a-small" style={{ fontSize: "0.75rem" }}>
-                        {resolveLocalizedText(mat.summary, locale).text}
-                      </span>
-                    </div>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      data-testid={`sim-load-material-${mat.materialId}`}
-                      onClick={() => handleLoadSample(mat.fieldsPatch)}
-                    >
-                      {t("catalog.sim.loadSample")}
-                    </Button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="a2a-row" style={{ gap: "6px" }}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  data-testid="sim-apply-fix-btn"
-                  onClick={handleApplyFix}
-                >
-                  {t("catalog.sim.applyFix")}
+            </div>
+          ))}
+          {suggestion && (
+            <ReviewSuggestion scenario={scenario} suggestion={suggestion} onConfirm={() => {
+              setUndo(values);
+              setValues(suggestion.next);
+            }} />
+          )}
+          {!suggestion && result && (
+            <div className={result.passed ? "practice-success" : "practice-hint"} role="status">
+              {result.passed && <IconCheck size={18} />}
+              <p data-testid="intake-assistant-feedback">{result.passed ? copy.done : copy.check}</p>
+              {undo && (
+                <Button variant="ghost" size="sm" data-testid="sim-prev-step-btn" onClick={() => edit(undo)}>
+                  {copy.undo}
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  data-testid="sim-trigger-error-btn"
-                  onClick={handleTriggerError}
-                >
-                  {t("catalog.sim.triggerError")}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={historyStack.length === 0}
-                  data-testid="sim-prev-step-btn"
-                  onClick={handlePrevStep}
-                >
-                  {t("catalog.sim.prevStep")}
-                </Button>
-              </div>
-            </section>
-
-            {/* Intake Assistant (Single deduplicated error feedback with click-to-focus!) */}
-            <section className="a2a-assistant-box" aria-label={t("catalog.sim.intakeAssistant")}>
-              <div className="a2a-row-between">
-                <h2 style={{ fontSize: "1rem" }}>{t("catalog.sim.intakeAssistant")}</h2>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  data-testid="sim-run-check-btn"
-                  onClick={() => runCheckWithValues(values, false)}
-                >
-                  {t("catalog.sim.runCheck")}
-                </Button>
-              </div>
-
-              {lastResult ? (
-                lastResult.passed ? (
-                  <AlertBanner tone="success" role="status" title={t("catalog.sim.passedTitle")}>
-                    <p className="a2a-small" data-testid="intake-assistant-feedback">
-                      {lastResult.intakeAssistantFeedback}
-                    </p>
-                  </AlertBanner>
-                ) : (
-                  <AlertBanner
-                    tone="danger"
-                    role="alert"
-                    title={t("catalog.sim.needsFixTitle", {
-                      count: lastResult.issues.filter((i) => i.blocking).length,
-                    })}
-                  >
-                    <p className="a2a-small" data-testid="intake-assistant-feedback">
-                      {lastResult.intakeAssistantFeedback}
-                    </p>
-                    <ul className="a2a-issue-list" data-testid="sim-issue-list">
-                      {lastResult.issues.map((iss, idx) => {
-                        const fieldLabel = fieldLabelMap.get(iss.fieldPath) ?? iss.fieldPath;
-                        return (
-                          <li key={`${iss.errorCode}-${idx}`} className="a2a-issue-item" data-code={iss.errorCode}>
-                            <div className="a2a-row-between">
-                              <strong>{fieldLabel}</strong>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => focusFieldOnPage(iss.fieldPath)}
-                              >
-                                {t("action.firstIssue")} →
-                              </Button>
-                            </div>
-                            <span className="a2a-small">{iss.reason}</span>
-                            <span className="a2a-small" style={{ color: "var(--ink)" }}>
-                              {iss.suggestedAction}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </AlertBanner>
-                )
-              ) : (
-                <p className="a2a-small">{t("catalog.mode.dualDesc")}</p>
               )}
+            </div>
+          )}
+        </aside>
+      )}
 
-              <p className="a2a-small" style={{ fontSize: "0.75rem" }} data-testid="sim-no-formal-submit-note">
-                {t("catalog.sim.noFormalSubmit")}
-              </p>
-            </section>
-          </aside>
-        ) : activeMode === "ai" ? (
+      <div className={activeMode === "ai" ? "a2a-sim-workbench" : "practice-form"} key={reset}>
+        <GenericFormRenderer
+          definition={scenario.definition}
+          values={values}
+          issues={result?.issues}
+          practiceOnly
+          allowFormalSubmit={false}
+          hideErrorSummary={activeMode === "dual" && Boolean(suggestion) && result?.issues.length === 1}
+          statusLabel={t("catalog.country." + scenario.jurisdiction)}
+          onChangeValues={edit}
+          onValidate={() => setChecked(true)}
+        />
+        {activeMode === "ai" && (
           <aside className="a2a-sim-sidebar">
+            <Button variant="ghost" onClick={() => setAiModalOpen(true)}>
+              <IconSparkles size={15} /> {copy.ai}
+            </Button>
             <AiAssistPanel
               definition={scenario.definition}
               formUrl={formUrl}
               currentValues={values}
-              onApplyPatch={(patch) => {
-                const merged = { ...values, ...patch };
-                setValues(merged);
-                setClearedBanner(false);
-              }}
+              onApplyPatch={(patch) => edit({ ...values, ...patch })}
             />
           </aside>
-        ) : null}
+        )}
       </div>
 
-      <Modal
-        open={switchTrigger !== null}
-        title={t("catalog.sim.scenarioSwitcher")}
-        onClose={() => setSwitchTrigger(null)}
-        returnFocusTo={switchTrigger}
-      >
+      {scenario.officialDisclaimer && (
+        <p className="a2a-small practice-disclaimer">{resolveLocalizedText(scenario.officialDisclaimer, locale).text}</p>
+      )}
+
+      <Modal open={switchTrigger !== null} title={copy.switch}
+        onClose={() => setSwitchTrigger(null)} returnFocusTo={switchTrigger}>
         {scenarioGroups.map(({ country, items }) => (
-          <section className="a2a-stack" key={country} style={{ gap: "8px" }}>
-            <h3 className="a2a-small">{t(`catalog.country.${country}`)}</h3>
-            <div className="a2a-grid-2" style={{ gap: "8px" }}>
+          <section className="a2a-stack" key={country}>
+            <h3 className="a2a-small">{t("catalog.country." + country)}</h3>
+            <div className="a2a-grid-2">
               {items.map((item) => {
                 const current = item.scenarioId === scenario.scenarioId;
                 return (
@@ -498,14 +242,11 @@ function DualAgentSimulatePageInner({
                     key={item.scenarioId}
                     variant={current ? "primary" : "secondary"}
                     aria-current={current ? "page" : undefined}
-                    data-testid={`sim-switch-${item.scenarioId}`}
-                    style={{
-                      justifyContent: "space-between", textAlign: "start", whiteSpace: "normal",
-                      minHeight: "44px", padding: "8px 12px",
-                    }}
+                    data-testid={"sim-switch-" + item.scenarioId}
+                    className="practice-switch"
                     onClick={() => {
                       setSwitchTrigger(null);
-                      if (!current) navigatePath(`/simulate/${item.scenarioId}`, onNavigate);
+                      if (!current) navigatePath("/simulate/" + item.scenarioId, onNavigate);
                     }}
                   >
                     {resolveLocalizedText(item.title, locale).text}
@@ -517,19 +258,6 @@ function DualAgentSimulatePageInner({
           </section>
         ))}
       </Modal>
-
-      <ContributionModal
-        open={contribOpen}
-        client={client}
-        initialKind="correction"
-        initialTitle={title}
-        initialSourceUrl={scenario.sourceUrl ?? ""}
-        initialCategory={scenario.category}
-        initialJurisdiction={scenario.jurisdiction}
-        onClose={() => setContribOpen(false)}
-        onSubmitted={() => setSnapshot(client.getSnapshot())}
-      />
-
       <AiHandoffModal
         open={aiModalOpen}
         onClose={() => setAiModalOpen(false)}
@@ -541,10 +269,23 @@ function DualAgentSimulatePageInner({
   );
 }
 
+function PracticeUnavailable({ onNavigate }: DualAgentSimulatePageProps) {
+  const { locale, t } = useI18n();
+  return (
+    <div className="practice-page a2a-stack" data-testid="practice-unavailable">
+      <h1>{practiceCopy(locale).unavailable}</h1>
+      <Button onClick={() => navigatePath("/catalog", onNavigate)}>{t("catalog.detail.backToCatalog")}</Button>
+    </div>
+  );
+}
+
 export function DualAgentSimulatePage(props: DualAgentSimulatePageProps): React.ReactElement {
+  const scenario = getSimulationScenario(props.slug);
   return (
     <CatalogI18nBridge>
-      <DualAgentSimulatePageInner {...props} />
+      {scenario
+        ? <PracticeSession key={scenario.scenarioId} {...props} scenario={scenario} />
+        : <PracticeUnavailable {...props} />}
     </CatalogI18nBridge>
   );
 }

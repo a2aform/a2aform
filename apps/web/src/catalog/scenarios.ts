@@ -1037,7 +1037,7 @@ export const SIMULATION_SCENARIOS: Record<SimulationScenarioId, SimulationScenar
       {
         materialId: "leave-mat-1",
         label: L("日期倒置示例（7/8 至 7/6）", "Inverted Dates Sample (Jul 8 to Jul 6)", "日付逆転サンプル（7/8〜7/6）", "Fechas invertidas (8 jul a 6 jul)"),
-        summary: L("起止日期倒置，调整为 7 月 6 日至 8 日即可通过。", "Inverted dates; align to July 6–8.", "開始日と終了日が逆転しています。", "Fechas invertidas; ajustar del 6 al 8 de julio."),
+        summary: L("示例中的结束日期早于开始日期，请核对结束日。", "The end date precedes the start. Check the end date.", "終了日が開始日より前です。終了日を確認してください。", "La fecha final es anterior a la inicial. Revisa la fecha final."),
         fieldsPatch: {
           leaveType: "annual",
           startDate: "2026-07-08",
@@ -1055,8 +1055,8 @@ export const SIMULATION_SCENARIOS: Record<SimulationScenarioId, SimulationScenar
     expectedErrorCodes: ["INVALID_DATE_ORDER"],
     correctedPayload: {
       leaveType: "annual",
-      startDate: "2026-07-06",
-      endDate: "2026-07-08",
+      startDate: "2026-07-08",
+      endDate: "2026-07-09",
       handoverPerson: "林夏（虚构）",
     },
     completionCriteria: ["INVALID_DATE_ORDER resolved"],
@@ -1523,11 +1523,66 @@ export const ALL_SIMULATION_SCENARIOS: SimulationScenario[] = SIM_SCENARIO_ORDER
   (id) => SIMULATION_SCENARIOS[id],
 );
 
-export function getSimulationScenario(slug: string): SimulationScenario {
-  if (slug in SIMULATION_SCENARIOS) {
-    return SIMULATION_SCENARIOS[slug as SimulationScenarioId];
+export function getSimulationScenario(slug: string): SimulationScenario | undefined {
+  return Object.hasOwn(SIMULATION_SCENARIOS, slug)
+    ? SIMULATION_SCENARIOS[slug as SimulationScenarioId]
+    : undefined;
+}
+
+export interface PracticeSuggestion {
+  fieldPath: string;
+  before: unknown;
+  after: string | number;
+  next: Record<string, unknown>;
+}
+
+/**
+ * Propose one edit from the fictional exercise. Never replace the user's other
+ * answers, even when the fixture contains different values for those fields.
+ * The caller only enables this after explicitly loading the sample.
+ */
+export function getPracticeSuggestion(
+  scenario: SimulationScenario,
+  values: Record<string, unknown>,
+  issues: UnifiedValidationIssue[],
+): PracticeSuggestion | null {
+  const { typicalErrorPayload: sample, correctedPayload: example } = scenario;
+  const issue = issues.find((i) => i.blocking && scenario.expectedErrorCodes.includes(i.errorCode));
+  if (!issue) return null;
+  const fieldPath = issue.fieldPath;
+  const rule = scenario.definition.validationRules.find(
+    (r) => r.targetPath === fieldPath && r.errorCode === issue.errorCode,
+  );
+  if (!rule) return null;
+
+  if (issue.errorCode === "DUPLICATE_RECEIPT_NO") {
+    // This rule reports a group. Its example only replaces the second receipt.
+    const rows = values[fieldPath];
+    const originals = sample[fieldPath];
+    const repaired = example[fieldPath];
+    if (!Array.isArray(rows) || !Array.isArray(originals) || !Array.isArray(repaired)) return null;
+    const before = originals[1]?.receiptNo;
+    const after = repaired[1]?.receiptNo;
+    if (
+      typeof before !== "string" || typeof after !== "string" ||
+      rows[0]?.receiptNo !== before || rows[1]?.receiptNo !== before ||
+      rows.some((row) => String(row?.receiptNo ?? "").trim().toUpperCase() === after)
+    ) return null;
+    const expenses = [...rows];
+    expenses[1] = { ...rows[1], receiptNo: after };
+    return { fieldPath: fieldPath + "[1].receiptNo", before, after, next: { ...values, [fieldPath]: expenses } };
   }
-  return SIMULATION_SCENARIOS["us-ds160"];
+
+  // If the user changed either side of a comparison (including a date),
+  // they must decide what is correct. A sample is no evidence of their answer.
+  const { fieldPath: source, compareToFieldPath: peer } = rule.condition;
+  for (const key of [fieldPath, source, peer]) {
+    if (key && (!Object.hasOwn(sample, key) || values[key] !== sample[key])) return null;
+  }
+  const before = values[fieldPath];
+  const after = example[fieldPath];
+  if (before === after || (typeof after !== "string" && typeof after !== "number")) return null;
+  return { fieldPath, before, after, next: { ...values, [fieldPath]: after } };
 }
 
 export function createInitialSimulationSession(

@@ -1,3 +1,5 @@
+import { interpret } from "./assist/interpret";
+import { msg } from "./assist/words";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   getLanguageDisplayName,
@@ -47,6 +49,9 @@ function GlobalCatalogPageInner({
     ...readLocation().filter,
     ...initialFilter,
   }));
+  // A pasted link is kept out of the query string, history and remote registry.
+  const [pastedLink, setPastedLink] = useState<string>();
+  const linkHelp = pastedLink ? interpret(pastedLink,locale) : undefined;
   const [viewMode, setViewMode] = useState(() => readLocation().view);
   const [panel, setPanel] = useState(() => readLocation().panel);
   const filtersOpen = panel === true;
@@ -83,6 +88,7 @@ function GlobalCatalogPageInner({
     const restore = () => {
       if (matchRoute(window.location.pathname).kind !== "catalog") return;
       const { filter, view, panel } = readLocation();
+      setPastedLink(undefined);
       setPanel(panel);
       setFilter(filter);
       setViewMode(view);
@@ -272,7 +278,7 @@ function GlobalCatalogPageInner({
           <p className="a2a-clamp-3">{purpose}</p>
           <details className="a2a-source-details">
             <summary>{t("catalog.detail.sourceOrigin")} · {item.sourceOrigin}</summary>
-            <p>{item.publisher ?? item.sourceOrigin} · {t(`catalog.category.${item.category}`)} · v{item.version}</p>
+            <p>{item.publisher ?? item.sourceOrigin} · {t(`catalog.category.${item.category}`)}{item.version && " · v"+item.version}</p>
             <p>{item.originalTitle} · {item.license.spdxId ?? item.license.reusePolicy}</p>
             {item.checkedAt && <p>{t("catalog.detail.checkedAt")} · {formatDateTime(item.checkedAt)}</p>}
           </details>
@@ -317,9 +323,20 @@ function GlobalCatalogPageInner({
           </Button>
         </div>
         <CatalogSearch
-          query={filter.q} onChange={(q) => updateFilter({ q })} suggestions={suggestions}
+          query={pastedLink ?? filter.q} onChange={(q) => {
+            if (/https?:\/\/|www\./i.test(q)) {
+              const result=interpret(q,locale);
+              setPastedLink(q);
+              updateFilter({ q: result.query });
+            } else {
+              setPastedLink(undefined);
+              updateFilter({ q });
+            }
+          }} suggestions={suggestions}
           onSelect={detail}
           onSearch={() => {
+            if (linkHelp && !linkHelp.query) return;
+            setPastedLink(undefined);
             if (filter.q.trim()) {
               client.addSearchHistory(filter.q);
               setSnapshot(client.getSnapshot());
@@ -328,7 +345,8 @@ function GlobalCatalogPageInner({
             focusResults();
           }}
         />
-        {snapshot.searchHistory.length > 0 && (
+        {linkHelp && !linkHelp.query && <p role="status">{linkHelp.hint}</p>}
+        {!pastedLink && snapshot.searchHistory.length > 0 && (
           <details className="a2a-history" data-testid="search-history-bar">
             <summary>{t("catalog.search.history")}</summary>
             <div className="a2a-row">
@@ -347,7 +365,7 @@ function GlobalCatalogPageInner({
       {statusMsg ? <AlertBanner tone="success" role="status" title={statusMsg} /> : null}
       {errorMsg ? <AlertBanner tone="danger" role="alert" title={errorMsg} /> : null}
 
-      <div className="a2a-catalog-layout">
+      {(!linkHelp || linkHelp.query) && <div className="a2a-catalog-layout">
         <section className="a2a-filter-panel" aria-label={t("catalog.filter.toggle")}>
           {primary.map(choiceRow)}
           <div id="catalog-filters" hidden={!filtersOpen}>
@@ -431,7 +449,9 @@ function GlobalCatalogPageInner({
             >
               <div className="a2a-row" data-testid="catalog-empty-actions">
                 <Button
-                  variant="primary"
+                  variant="primary" onClick={() => navigatePath("/", onNavigate)}>{msg(locale)("assist")}</Button>
+                <Button
+                  variant="secondary"
                   onClick={() => navigatePath("/builder?mode=blank", onNavigate)}
                 >
                   {t("catalog.nav.createBlank")}
@@ -504,7 +524,7 @@ function GlobalCatalogPageInner({
             </div>
           ) : null}
         </section>
-      </div>
+      </div>}
 
       <ContributionModal
         open={contribOpen}
