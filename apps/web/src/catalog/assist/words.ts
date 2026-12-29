@@ -152,6 +152,19 @@ export const words = {
     "下記の文だけをコピーします。共有前にご確認ください。",
     "Solo se copiará este texto. Revísalo antes de compartirlo.",
   ],
+  linkOnly: ["只复制链接", "Copy link only", "リンクだけをコピー", "Copiar solo el enlace"],
+  linkedHelp: [
+    "把这个链接发给支持 MCP 或 A2A 的助手。登录授权后，助手可以代填和检查。提交前请亲自核对并确认。",
+    "Share the link with an MCP or A2A assistant. Authorize it to fill and check your form, then review and confirm submission yourself.",
+    "MCP または A2A 対応の AI にリンクを送ってください。許可すると記入と確認を手伝います。提出はご本人が確認してください。",
+    "Envía el enlace a un asistente compatible con MCP o A2A. Autorízalo para rellenar y comprobar el formulario. Revisa y confirma tú el envío.",
+  ],
+  liveAsk: [
+    "请打开这个表单链接，读取办理要求，引导我在原站授权。先查已有申请，缺什么就问我，不要猜。填写后预检并给我本人确认链接。如果被退回，只改要求补充的项目，重新检查后由我确认。不要向我索要密码或邀请码。",
+    "Open this form and guide me through authorization on the original site. Check for an existing application first. Ask for missing details, fill the draft, run precheck and send me the confirmation link. For corrections, update only requested items, recheck and let me confirm. Never ask for passwords or invite codes.",
+    "リンク先での認可を案内し、既存の申請を確認してください。不明点を質問し、記入と事前確認の後、本人確認用リンクをください。差し戻し時は指定項目だけを直して再確認してください。パスワードや招待コードは聞かないでください。",
+    "Abre el formulario y guíame para autorizarte en el sitio original. Busca una solicitud previa, pregunta lo que falte, rellena y comprueba el borrador. Dame el enlace para confirmar personalmente. Si piden cambios, corrige solo lo indicado, comprueba y espera mi confirmación. No pidas contraseñas ni códigos.",
+  ],
   ask: [
     "请用中文帮助我填表。先解释这个事项，列出需要我确认的信息。逐项问我，不要猜测或代替我提交。",
     "Help me with this form in English. Explain it, list what to check, then ask one question at a time. Never guess or submit for me.",

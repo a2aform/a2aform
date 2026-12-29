@@ -461,7 +461,6 @@ function ApplicantAppInner({
           onSignIn={() => void handleSignIn()}
           onStartSelf={() => void handleCreateDraft(false)}
           onStartExtract={() => void handleCreateDraft(true)}
-          onOpenAiGrant={() => setRoute({ name: "my-cases" })}
           onResumeCase={(c) => void openCaseBySummary(c)}
         />
       ) : null}
